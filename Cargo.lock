@@ -278,6 +278,12 @@ dependencies = [
 [[package]]
 name = "argos-core"
 version = "0.1.0"
+dependencies = [
+ "hades-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "arraydeque"
@@ -2730,6 +2736,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "hades-core"
+version = "0.2.7"
+source = "git+https://github.com/The-Hades-Organization/Hades-Core?tag=v0.2.7#a62a7b4c97f76b07037eeb7a0a17bde0ba7393f8"
+dependencies = [
+ "regex",
+ "rustix",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
