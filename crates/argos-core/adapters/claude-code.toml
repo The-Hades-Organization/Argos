@@ -1,1 +1,69 @@
+# Adaptador de fábrica do Claude Code. Contrato v1.
+# Conferido na máquina (claude 2.1.332): `claude --help` (prompt posicional, `--resume <id>`, `--model`,
+# `--permission-mode`), capturas de terminal da tela ociosa e trabalhando, hooks e arquivo de sessão (JSONL).
+# Não conferido: o diálogo de permissão (padrões `verificado = false`) e as teclas de resposta.
 
+[identidade]
+id = "claude-code"
+nome = "Claude Code"
+contrato = 1
+
+[iniciar]
+comando = "claude"
+argumentos = []
+ambiente = ["ANTHROPIC_API_KEY"]
+retomar = ["--resume", "{sessao}"]
+prazo_pronto_s = 60
+
+[prompt]
+modo = "colar"
+marcadores_de_colagem = true
+enviar = "\r"
+
+[comandos]
+pasta = ".claude/commands"
+
+[[comandos.lista]]
+nome = "clear"
+descricao = "Limpa o histórico da conversa"
+
+[[comandos.lista]]
+nome = "compact"
+descricao = "Resume a conversa para liberar contexto"
+argumento = "opcional"
+dica = "[instruções]"
+
+[estado]
+eventos = "claude-code"
+arquivo_sessao = "claude-code"
+linhas_de_tela = 30
+
+# Spinner de trabalho com "esc to interrupt": visto na captura real.
+[[estado.tela]]
+padrao = 'esc to interrupt'
+resultado = "trabalhando"
+verificado = true
+
+# Diálogo de permissão: texto inferido da documentação, não visto na máquina.
+[[estado.tela]]
+padrao = '(?i)(?P<descricao>do you want to (proceed|make this edit|create)[^\n]*)'
+resultado = "permissao"
+verificado = false
+
+# Caixa de entrada vazia: visto na captura real.
+[[estado.tela]]
+padrao = '^[│\s]*❯'
+resultado = "ocioso"
+verificado = true
+
+[responder.permissao]
+sim = "1"
+nao = "\u001b"
+sempre = "2"
+
+[responder.pergunta]
+opcao = "{numero}"
+texto = "{texto}\r"
+
+[custo]
+leitor = "claude-code"

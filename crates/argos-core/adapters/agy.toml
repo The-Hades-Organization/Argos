@@ -1,1 +1,37 @@
+# Adaptador de fábrica do agy (Antigravity CLI). Contrato v1.
+# Conferido na máquina por `agy --help`: `--continue`, `--conversation <id>`, `--model`, `--mode`,
+# `-i/--prompt-interactive` e `--dangerously-skip-permissions`; as conversas ficam em
+# `~/.gemini/antigravity-cli/{conversations,brain,log}`, cujo formato não foi aberto: não há leitor de sessão nem custo.
+# Não conferido: os padrões de tela (`verificado = false`) e as teclas de resposta.
 
+[identidade]
+id = "agy"
+nome = "agy"
+contrato = 1
+
+[iniciar]
+comando = "agy"
+retomar = ["--conversation", "{sessao}"]
+prazo_pronto_s = 60
+
+[prompt]
+modo = "colar"
+marcadores_de_colagem = true
+enviar = "\r"
+
+[estado]
+linhas_de_tela = 30
+
+[[estado.tela]]
+padrao = '(?i)esc to (interrupt|cancel)'
+resultado = "trabalhando"
+verificado = false
+
+[[estado.tela]]
+padrao = '(?i)(?P<descricao>(allow|approve)[^\n]*\?)'
+resultado = "permissao"
+verificado = false
+
+[responder.permissao]
+sim = "y"
+nao = "n"

@@ -144,11 +144,13 @@ pub struct PadraoDeTela {
     pub texto: String,
     pub regex: Regex,
     pub resultado: ResultadoDeTela,
+    /// O padrão foi conferido contra o agente real. `false` é o que o arquivo diz quando só se inferiu.
+    pub verificado: bool,
 }
 
 impl PartialEq for PadraoDeTela {
     fn eq(&self, outro: &Self) -> bool {
-        self.texto == outro.texto && self.resultado == outro.resultado
+        self.texto == outro.texto && self.resultado == outro.resultado && self.verificado == outro.verificado
     }
 }
 
@@ -164,8 +166,6 @@ pub struct LerEstado {
     pub janela_de_saida_s: Option<u32>,
     /// Saída de tela já prova que o agente está pronto (o caso do adaptador genérico).
     pub saida_prova_pronto: bool,
-    /// Os padrões de tela foram conferidos contra o agente real. `false` é o que o arquivo diz quando só se inferiu.
-    pub padroes_verificados: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -359,8 +359,7 @@ fn ler_identidade(raiz: &mut Tabela<'_>, contrato: u32, arquivo: &str) -> Result
 fn conferir_marcadores(texto: &str, permitidos: &[&str]) -> Result<(), String> {
     let mut resto = texto;
     while let Some(posicao) = resto.find(['{', '}']) {
-        let (antes, depois) = resto.split_at(posicao);
-        let _ = antes;
+        let depois = &resto[posicao..];
         if let Some(r) = depois.strip_prefix("{{").or_else(|| depois.strip_prefix("}}")) {
             resto = r;
             continue;
@@ -592,6 +591,7 @@ fn ler_padrao(mut p: Tabela<'_>) -> Result<PadraoDeTela, ErroDeCarga> {
     let texto = p.texto("padrao")?;
     let regex = compilar_padrao(&p, &texto)?;
     let resultado = p.texto("resultado")?;
+    let verificado = p.booleano_opc("verificado")?.unwrap_or(false);
     let resultado_lido = match resultado.valor.as_str() {
         "trabalhando" => ResultadoDeTela::Trabalhando,
         "ocioso" => ResultadoDeTela::Ocioso,
@@ -614,6 +614,7 @@ fn ler_padrao(mut p: Tabela<'_>) -> Result<PadraoDeTela, ErroDeCarga> {
         texto: texto.valor,
         regex,
         resultado: resultado_lido,
+        verificado,
     })
 }
 
@@ -669,7 +670,6 @@ fn ler_estado(mut t: Tabela<'_>) -> Result<LerEstado, ErroDeCarga> {
         }
     };
     let saida_prova_pronto = t.booleano_opc("saida_prova_pronto")?.unwrap_or(false);
-    let padroes_verificados = t.booleano_opc("padroes_verificados")?.unwrap_or(false);
     let mut tela = Vec::new();
     for p in t.lista_de_tabelas("tela")? {
         if tela.len() == PADROES_MAXIMOS {
@@ -689,7 +689,6 @@ fn ler_estado(mut t: Tabela<'_>) -> Result<LerEstado, ErroDeCarga> {
         linhas_de_tela,
         janela_de_saida_s,
         saida_prova_pronto,
-        padroes_verificados,
     })
 }
 

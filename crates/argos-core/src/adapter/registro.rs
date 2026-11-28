@@ -87,7 +87,9 @@ pub struct Registro {
 
 fn situacao_do(adaptador: &Adaptador, path: &dyn ProgramaNoPath) -> SituacaoDoTipo {
     let programa = &adaptador.iniciar.comando;
-    if path.existe(programa) {
+    // O shell de fábrica sempre funciona: `/bin/sh` é do sistema, não depende do PATH de quem abriu o Argos.
+    let shell_de_fabrica = adaptador.identidade.id == "shell" && programa == "/bin/sh";
+    if shell_de_fabrica || path.existe(programa) {
         SituacaoDoTipo::Pronto
     } else {
         SituacaoDoTipo::ProgramaForaDoPath {

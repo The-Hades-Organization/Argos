@@ -8,7 +8,7 @@ use super::contrato::{Adaptador, LINHAS_DE_TELA_MAXIMO, ResultadoDeTela};
 use super::responder::opcoes_do_tipo;
 use crate::estado::Estado;
 use crate::maquina::Sinal;
-use crate::pendencia::{ErroPendencia, Pendencia, TipoPendencia};
+use crate::pendencia::{ErroPendencia, Pendencia};
 
 /// Linhas mais longas que isto são cortadas antes do casamento.
 pub const TAMANHO_MAXIMO_DA_LINHA: usize = 2_000;
@@ -162,13 +162,5 @@ fn leitura(estado: Estado) -> LeituraDeTela {
     LeituraDeTela {
         estado,
         descricao: None,
-    }
-}
-
-/// O tipo de pendência de um estado, quando ele é de espera.
-pub fn tipo_de_espera(estado: Estado) -> Option<TipoPendencia> {
-    match estado {
-        Estado::EsperandoVoce(tipo) => Some(tipo),
-        Estado::Iniciando | Estado::Trabalhando | Estado::Ocioso | Estado::Erro | Estado::Encerrado => None,
     }
 }
