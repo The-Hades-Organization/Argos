@@ -3,6 +3,7 @@
 //! Os nomes seguem o vocabulário de `docs/proposta/conceitos.md`. Tudo que decide é função pura sobre dados e um
 //! instante recebido por parâmetro; disco e relógio ficam nas bordas (`armazem`, `hades`, `relogio`).
 
+pub mod adapter;
 pub mod armazem;
 pub mod canvas;
 pub mod estado;
