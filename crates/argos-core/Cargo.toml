@@ -9,6 +9,9 @@ repository.workspace = true
 hades-core = { git = "https://github.com/The-Hades-Organization/Hades-Core", tag = "v0.2.7" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+toml_edit = "0.22"
+regex = "1"
+notify = "8"
 
 [dev-dependencies]
 tempfile = "3"

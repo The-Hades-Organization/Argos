@@ -280,9 +280,12 @@ name = "argos-core"
 version = "0.1.0"
 dependencies = [
  "hades-core",
+ "notify",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
+ "toml_edit 0.22.27",
 ]
 
 [[package]]

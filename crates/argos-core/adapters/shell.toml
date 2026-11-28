@@ -1,0 +1,18 @@
+# Adaptador de fábrica do shell: qualquer comando num terminal. Contrato v1. Sempre disponível.
+# Sem padrões de tela: qualquer saída já prova que o shell está pronto.
+
+[identidade]
+id = "shell"
+nome = "Shell"
+contrato = 1
+
+[iniciar]
+comando = "/bin/sh"
+
+[prompt]
+modo = "colar"
+marcadores_de_colagem = false
+enviar = "\n"
+
+[estado]
+saida_prova_pronto = true

@@ -1,0 +1,34 @@
+# Adaptador de fábrica do OpenCode. Contrato v1.
+# O OpenCode não está instalado nesta máquina: nada abaixo foi conferido. O comando e os padrões de tela são
+# inferidos; por isso `verificado = false` em todo padrão e não há leitor de arquivo de sessão, custo nem retomada.
+
+[identidade]
+id = "opencode"
+nome = "OpenCode"
+contrato = 1
+
+[iniciar]
+comando = "opencode"
+prazo_pronto_s = 60
+
+[prompt]
+modo = "colar"
+marcadores_de_colagem = true
+enviar = "\r"
+
+[estado]
+linhas_de_tela = 30
+
+[[estado.tela]]
+padrao = '(?i)esc interrupt'
+resultado = "trabalhando"
+verificado = false
+
+[[estado.tela]]
+padrao = '(?i)(?P<descricao>permission required[^\n]*)'
+resultado = "permissao"
+verificado = false
+
+[responder.permissao]
+sim = "\r"
+nao = "\u001b"

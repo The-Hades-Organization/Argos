@@ -1,0 +1,35 @@
+# Adaptador de fábrica do Gemini CLI. Contrato v1.
+# O Gemini CLI não está instalado nesta máquina: nada abaixo foi conferido. O comando e os padrões de tela são
+# inferidos; por isso `verificado = false` em todo padrão e não há leitor de arquivo de sessão, custo nem retomada.
+
+[identidade]
+id = "gemini-cli"
+nome = "Gemini CLI"
+contrato = 1
+
+[iniciar]
+comando = "gemini"
+ambiente = ["GEMINI_API_KEY"]
+prazo_pronto_s = 60
+
+[prompt]
+modo = "colar"
+marcadores_de_colagem = true
+enviar = "\r"
+
+[estado]
+linhas_de_tela = 30
+
+[[estado.tela]]
+padrao = '(?i)esc to cancel'
+resultado = "trabalhando"
+verificado = false
+
+[[estado.tela]]
+padrao = '(?i)(?P<descricao>allow execution[^\n]*)'
+resultado = "permissao"
+verificado = false
+
+[responder.permissao]
+sim = "\r"
+nao = "\u001b"
