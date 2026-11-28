@@ -138,7 +138,8 @@ pub struct AgenteRegistrado {
 }
 
 /// O que o Argos grava ao recrutar. Os nomes dos campos são os que o diário do Hades usa para achar o agente
-/// (`worktree`, `state`).
+/// (`name`, `worktree`, `state`, `createdAt`, as mesmas chaves do registro do loop); `adapter` e `origem` são chaves
+/// novas, só do Argos, e a leitura tolera chaves que não conhece.
 #[derive(Clone, Copy, Debug)]
 pub struct NovoAgente<'a> {
     pub nome: &'a str,
@@ -206,11 +207,12 @@ impl RegistroDeAgentes {
             return Err(ErroDoHades::AgenteJaRegistrado(agente.nome.to_owned()));
         }
         let mut registro = Json::new();
+        registro.insert("name".into(), agente.nome.into());
         registro.insert("worktree".into(), agente.diretorio.into());
         registro.insert("state".into(), "working".into());
         registro.insert("origem".into(), "argos".into());
-        registro.insert("adaptador".into(), agente.adaptador.into());
-        registro.insert("criadoEm".into(), iso_de(relogio)?.into());
+        registro.insert("adapter".into(), agente.adaptador.into());
+        registro.insert("createdAt".into(), iso_de(relogio)?.into());
         ensure_dirs(&self.work)?;
         reg_replace(&self.work, agente.nome, registro)?;
         Ok(())
@@ -411,11 +413,46 @@ mod tests {
             valor_de(campos, "worktree").as_deref(),
             Some("/tmp/projeto")
         );
+        assert_eq!(valor_de(campos, "name").as_deref(), Some("revisor-1"));
+        assert_eq!(valor_de(campos, "adapter").as_deref(), Some("claude-code"));
         assert_eq!(valor_de(campos, "state").as_deref(), Some("working"));
         assert_eq!(
-            valor_de(campos, "criadoEm").as_deref(),
+            valor_de(campos, "createdAt").as_deref(),
             Some("2026-11-20T12:00:00Z")
         );
+    }
+
+    #[test]
+    fn registro_real_do_loop_e_lido_e_dispensado_sem_perder_chaves() {
+        let pasta = tempfile::tempdir().unwrap();
+        let registro = registro_de_teste(pasta.path());
+        let pasta_agentes = registro.work_env().orch.join("agents");
+        std::fs::create_dir_all(&pasta_agentes).unwrap();
+        std::fs::write(
+            pasta_agentes.join("nucleo.json"),
+            include_str!("../tests/fixtures/agente-do-loop.json"),
+        )
+        .unwrap();
+        let agentes = registro.listar();
+        assert_eq!(agentes.len(), 1);
+        let campos = &agentes[0].campos;
+        assert_eq!(valor_de(campos, "name").as_deref(), Some("nucleo"));
+        assert_eq!(
+            valor_de(campos, "branch").as_deref(),
+            Some("feat/argos-nucleo")
+        );
+        assert_eq!(
+            valor_de(campos, "createdAt").as_deref(),
+            Some("2026-11-28T17:29:53Z")
+        );
+        registro
+            .marcar_dispensado("nucleo", &RelogioManual::new(T0))
+            .unwrap();
+        let campos = &registro.listar()[0].campos;
+        assert_eq!(valor_de(campos, "state").as_deref(), Some("done"));
+        assert_eq!(valor_de(campos, "phase").as_deref(), Some("impl"));
+        assert_eq!(valor_de(campos, "pane").as_deref(), Some("wF2:p1"));
+        assert!(campos.contains_key("orchestrator"));
     }
 
     #[test]

@@ -1,0 +1,24 @@
+{
+  "name": "nucleo",
+  "mode": "deliver",
+  "role": "impl",
+  "phase": "impl",
+  "card": "",
+  "key": "feat_argos-nucleo",
+  "branch": "feat/argos-nucleo",
+  "base": "origin/main",
+  "worktree": "/home/hadsonr/.herdr/worktrees/Argos/nucleo",
+  "pane": "wF2:p1",
+  "lock": "deliver-feat_argos-nucleo.lock",
+  "pr": 2,
+  "state": "working",
+  "createdAt": "2026-11-28T17:29:53Z",
+  "orchestrator": {
+    "session": "default",
+    "pane": "wDN:p1"
+  },
+  "promptedAt": "2026-11-28T17:46:34Z",
+  "parkedAt": "2026-11-28T17:38:07Z",
+  "clears": 1,
+  "resumes": 1
+}
