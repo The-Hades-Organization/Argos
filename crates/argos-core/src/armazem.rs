@@ -99,7 +99,10 @@ pub struct ArmazemDoCanvas {
 }
 
 fn com_sufixo(arquivo: &Path, sufixo: &str) -> PathBuf {
-    let mut nome = arquivo.file_name().map(|n| n.to_owned()).unwrap_or_default();
+    let mut nome = arquivo
+        .file_name()
+        .map(|n| n.to_owned())
+        .unwrap_or_default();
     nome.push(sufixo);
     arquivo.with_file_name(nome)
 }
@@ -151,8 +154,8 @@ impl ArmazemDoCanvas {
         match interpretar(&bytes) {
             Ok(canvas) => Ok(Carregamento::Lido(canvas)),
             Err(motivo) => {
-                let copia_boa = ler_arquivo(&self.copia_boa_path())?
-                    .and_then(|b| interpretar(&b).ok());
+                let copia_boa =
+                    ler_arquivo(&self.copia_boa_path())?.and_then(|b| interpretar(&b).ok());
                 Ok(Carregamento::Ilegivel { motivo, copia_boa })
             }
         }
@@ -185,8 +188,8 @@ impl ArmazemDoCanvas {
         novo.revisao = revisao_no_disco
             .checked_add(1)
             .ok_or(ErroDoArmazem::RevisaoEsgotada)?;
-        let valor = serde_json::to_value(&novo)
-            .map_err(|e| ErroDoArmazem::Serializacao(e.to_string()))?;
+        let valor =
+            serde_json::to_value(&novo).map_err(|e| ErroDoArmazem::Serializacao(e.to_string()))?;
         write_json_atomic(&self.arquivo, &valor)?;
         Ok(novo)
     }
@@ -290,7 +293,10 @@ mod tests {
         a.gravar(&r1).unwrap();
         let mut nomes = hades_core::fsx::list_dir(a.arquivo().parent().unwrap());
         nomes.sort();
-        assert_eq!(nomes, ["canvas.json", "canvas.json.bom", "canvas.json.lock"]);
+        assert_eq!(
+            nomes,
+            ["canvas.json", "canvas.json.bom", "canvas.json.lock"]
+        );
     }
 
     #[test]
@@ -451,7 +457,10 @@ mod tests {
         let _segurando = hades_core::lock::lock(&lock).unwrap();
         let t0 = std::time::Instant::now();
         let resultado = a.gravar(&Canvas::vazio());
-        assert!(matches!(resultado, Err(ErroDoArmazem::Lock(LockError::Timeout(_)))));
+        assert!(matches!(
+            resultado,
+            Err(ErroDoArmazem::Lock(LockError::Timeout(_)))
+        ));
         assert!(t0.elapsed() >= std::time::Duration::from_secs(4));
         assert!(matches!(a.carregar().unwrap(), Carregamento::Ausente));
     }

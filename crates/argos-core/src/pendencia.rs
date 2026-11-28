@@ -201,7 +201,9 @@ pub struct SituacaoDoAgente {
 pub enum ConteudoDoItem {
     Decisao(Pendencia),
     /// Agente em erro: "precisa de atenção".
-    PrecisaDeAtencao { motivo: Option<MotivoErro> },
+    PrecisaDeAtencao {
+        motivo: Option<MotivoErro>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,8 +296,14 @@ mod tests {
         let pergunta = TipoPendencia::Pergunta;
         let plano = TipoPendencia::Plano;
         let casos = [
-            (Pendencia::nova("", "a1", pergunta, "", vec![], 0), "pendencia.id_vazio"),
-            (Pendencia::nova("p", "", pergunta, "", vec![], 0), "pendencia.agente_vazio"),
+            (
+                Pendencia::nova("", "a1", pergunta, "", vec![], 0),
+                "pendencia.id_vazio",
+            ),
+            (
+                Pendencia::nova("p", "", pergunta, "", vec![], 0),
+                "pendencia.agente_vazio",
+            ),
             (
                 Pendencia::nova("p", "a1", plano, "", duas, 0),
                 "pendencia.mais_de_uma_recomendada",

@@ -12,7 +12,9 @@ use hades_core::journal::{
 };
 use hades_core::paths::{hades_home, work_root};
 use hades_core::registry::{iso_from_epoch, reg_replace, reg_set};
-use hades_core::work::{Json, WorkEnv, WorkOptions, agent_file, agent_files, ensure_dirs, load_work_env, read_json};
+use hades_core::work::{
+    Json, WorkEnv, WorkOptions, agent_file, agent_files, ensure_dirs, load_work_env, read_json,
+};
 use serde_json::Value;
 
 use crate::relogio::Relogio;
@@ -215,11 +217,7 @@ impl RegistroDeAgentes {
     }
 
     /// Marca o agente como encerrado (`state: done`), como o Hades faz, e guarda quando.
-    pub fn marcar_dispensado(
-        &self,
-        nome: &str,
-        relogio: &dyn Relogio,
-    ) -> Result<(), ErroDoHades> {
+    pub fn marcar_dispensado(&self, nome: &str, relogio: &dyn Relogio) -> Result<(), ErroDoHades> {
         validar_nome(nome)?;
         if !is_file(&agent_file(&self.work, nome)) {
             return Err(ErroDoHades::AgenteNaoRegistrado(nome.to_owned()));
@@ -409,9 +407,15 @@ mod tests {
         assert_eq!(agentes.len(), 1);
         assert_eq!(agentes[0].nome, "revisor-1");
         let campos = &agentes[0].campos;
-        assert_eq!(valor_de(campos, "worktree").as_deref(), Some("/tmp/projeto"));
+        assert_eq!(
+            valor_de(campos, "worktree").as_deref(),
+            Some("/tmp/projeto")
+        );
         assert_eq!(valor_de(campos, "state").as_deref(), Some("working"));
-        assert_eq!(valor_de(campos, "criadoEm").as_deref(), Some("2026-11-20T12:00:00Z"));
+        assert_eq!(
+            valor_de(campos, "criadoEm").as_deref(),
+            Some("2026-11-20T12:00:00Z")
+        );
     }
 
     #[test]
@@ -446,8 +450,14 @@ mod tests {
         registro.marcar_dispensado("a1", &relogio).unwrap();
         let campos = &registro.listar()[0].campos;
         assert_eq!(valor_de(campos, "state").as_deref(), Some("done"));
-        assert_eq!(valor_de(campos, "dispensadoEm").as_deref(), Some("2026-11-20T12:01:00Z"));
-        assert_eq!(valor_de(campos, "worktree").as_deref(), Some("/tmp/projeto"));
+        assert_eq!(
+            valor_de(campos, "dispensadoEm").as_deref(),
+            Some("2026-11-20T12:01:00Z")
+        );
+        assert_eq!(
+            valor_de(campos, "worktree").as_deref(),
+            Some("/tmp/projeto")
+        );
     }
 
     #[test]
@@ -480,7 +490,11 @@ mod tests {
         let eventos = ler_eventos(&raiz, "a1", None, 0);
         let tipos: Vec<_> = eventos.iter().map(|e| e.kind.as_str()).collect();
         assert_eq!(tipos, ["recrutado", "respondido", "dispensado"]);
-        assert!(eventos.iter().all(|e| e.agent == "a1" && e.v.as_u64() == Some(1)));
+        assert!(
+            eventos
+                .iter()
+                .all(|e| e.agent == "a1" && e.v.as_u64() == Some(1))
+        );
         assert_eq!(eventos[0].ts, "2026-11-20T12:00:01.000Z");
         assert_eq!(eventos[1].summary, "permissão: sim");
     }
@@ -494,7 +508,11 @@ mod tests {
         };
         let relogio = RelogioManual::new(T0);
         registro.registrar(&novo("a1"), &relogio).unwrap();
-        for evento in [EventoProprio::Recrutado, EventoProprio::Respondido, EventoProprio::Dispensado] {
+        for evento in [
+            EventoProprio::Recrutado,
+            EventoProprio::Respondido,
+            EventoProprio::Dispensado,
+        ] {
             relogio.avancar_ms(1_000);
             registrar_evento(&raiz, "a1", evento, "x", "/tmp/projeto", &relogio).unwrap();
         }

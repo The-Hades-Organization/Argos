@@ -118,11 +118,15 @@ impl std::error::Error for ErroDoModelo {}
 /// Por que um arquivo de canvas não vira `Canvas`.
 #[derive(Debug)]
 pub enum ErroDeLeitura {
-    GrandeDemais { bytes: usize },
+    GrandeDemais {
+        bytes: usize,
+    },
     JsonInvalido(String),
     SemVersao,
     /// Versão maior que a que este núcleo conhece: ler e regravar perderia campos.
-    VersaoNova { encontrada: u64 },
+    VersaoNova {
+        encontrada: u64,
+    },
     Formato(String),
     Modelo(ErroDoModelo),
 }
@@ -187,16 +191,14 @@ impl Canvas {
         if texto.len() > TAMANHO_MAXIMO_BYTES {
             return Err(ErroDeLeitura::GrandeDemais { bytes: texto.len() });
         }
-        let valor: Value = serde_json::from_str(texto)
-            .map_err(|e| ErroDeLeitura::JsonInvalido(e.to_string()))?;
+        let valor: Value =
+            serde_json::from_str(texto).map_err(|e| ErroDeLeitura::JsonInvalido(e.to_string()))?;
         let versao = valor
             .get("versao")
             .and_then(Value::as_u64)
             .ok_or(ErroDeLeitura::SemVersao)?;
         if versao > VERSAO_DO_FORMATO {
-            return Err(ErroDeLeitura::VersaoNova {
-                encontrada: versao,
-            });
+            return Err(ErroDeLeitura::VersaoNova { encontrada: versao });
         }
         let canvas: Canvas =
             serde_json::from_value(valor).map_err(|e| ErroDeLeitura::Formato(e.to_string()))?;
@@ -227,7 +229,9 @@ impl Canvas {
                 no.tamanho.largura,
                 no.tamanho.altura,
             ];
-            if !medidas.iter().copied().all(finito) || no.tamanho.largura <= 0.0 || no.tamanho.altura <= 0.0
+            if !medidas.iter().copied().all(finito)
+                || no.tamanho.largura <= 0.0
+                || no.tamanho.altura <= 0.0
             {
                 return Err(ErroDoModelo::GeometriaInvalida(no.id.clone()));
             }
@@ -569,8 +573,14 @@ mod tests {
         assert_eq!(c.nos[0].posicao, Ponto { x: -5.0, y: 8.0 });
         let antes = c.clone();
         assert!(
-            c.mover_no("n1", Ponto { x: f64::INFINITY, y: 0.0 })
-                .is_err()
+            c.mover_no(
+                "n1",
+                Ponto {
+                    x: f64::INFINITY,
+                    y: 0.0
+                }
+            )
+            .is_err()
         );
         assert_eq!(c, antes);
         assert_eq!(

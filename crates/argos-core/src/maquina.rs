@@ -220,7 +220,10 @@ mod tests {
         s.arquivo_sessao = Some(Sinal::new(Estado::Ocioso, T0 + 20));
         s.tela = Some(Sinal::new(Estado::Trabalhando, T0 + 30));
         let e = resolver(&s, &com_prazo(), T0 + 40);
-        assert_eq!((e.estado, e.origem), (Estado::Ocioso, Origem::ArquivoSessao));
+        assert_eq!(
+            (e.estado, e.origem),
+            (Estado::Ocioso, Origem::ArquivoSessao)
+        );
     }
 
     #[test]
@@ -286,7 +289,10 @@ mod tests {
             em_ms: T0 + 9,
             codigo: Some(0),
         });
-        assert_eq!(resolver(&s, &com_prazo(), T0 + 50).estado, Estado::Encerrado);
+        assert_eq!(
+            resolver(&s, &com_prazo(), T0 + 50).estado,
+            Estado::Encerrado
+        );
     }
 
     #[test]

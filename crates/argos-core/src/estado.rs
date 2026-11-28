@@ -120,8 +120,7 @@ mod tests {
 
     #[test]
     fn esperando_voce_serializa_com_o_tipo() {
-        let json =
-            serde_json::to_string(&Estado::EsperandoVoce(TipoPendencia::Permissao)).unwrap();
+        let json = serde_json::to_string(&Estado::EsperandoVoce(TipoPendencia::Permissao)).unwrap();
         assert_eq!(json, r#"{"esperando_voce":"permissao"}"#);
         let volta: Estado = serde_json::from_str(&json).unwrap();
         assert_eq!(volta, Estado::EsperandoVoce(TipoPendencia::Permissao));
