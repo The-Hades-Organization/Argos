@@ -1,0 +1,791 @@
+//! Integração de verdade: o binário `argos`, o supervisor desacoplado, PTYs reais, o adaptador shell e um agente
+//! falso (script que pede permissão pelo diário do Hades-Core e faz pergunta pela tela). Tudo em pastas temporárias;
+//! nada de `claude` nem de rede.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use argos_core::caminhos::Caminhos;
+use argos_core::estado::{Estado, TipoPendencia};
+use argos_core::protocolo::{CorpoPedido, CorpoServidor, ResumoSessao, TipoCliente};
+use argos_sessao::{Cliente, Conexao, EventoCliente, OpcoesCliente, Vida};
+
+const BIN: &str = env!("CARGO_BIN_EXE_argos");
+
+const FALSO_SH: &str = r#"#!/bin/sh
+# Agente falso: $1 = --sessao, $2 = id da sessão do agente.
+SESSAO="$2"
+J="$HADES_WORK_ROOT/_maquina/journal/_sessions/$SESSAO.jsonl"
+mkdir -p "$(dirname "$J")"
+ev() {
+  printf '{"v":1,"ts":"%s","agent":"","session":"%s","source":"guard","kind":"%s","tool":"Bash","summary":"%s","cwd":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$SESSAO" "$1" "$2" "$PWD" >> "$J"
+}
+echo "falso pronto"
+while IFS= read -r cmd; do
+  case "$cmd" in
+    permissao)
+      ev tool_pre "ls"
+      ev permission "rodar ls"
+      echo "Permitir rodar ls? (s/n)"
+      IFS= read -r r
+      echo "resposta: $r"
+      ev tool_post "ls"
+      ;;
+    pergunta)
+      printf '\033[2J\033[H'
+      echo "Qual cor?"
+      echo "  1. azul"
+      echo "  2. verde"
+      IFS= read -r r
+      printf '\033[2J\033[H'
+      echo "escolheu $r"
+      ev stop "fim"
+      ;;
+  esac
+done
+"#;
+
+fn falso_toml(script: &Path) -> String {
+    format!(
+        r#"contrato = 1
+
+[identidade]
+id = "falso"
+nome = "Agente falso"
+
+[iniciar]
+programa = "{}"
+prazo_pronto_s = 20
+argumentos_modelo = ["--modelo", "{{modelo}}"]
+
+[iniciar.prompt_inicial]
+modo = "colar"
+
+[iniciar.sessao]
+fixar = ["--sessao", "{{sessao}}"]
+
+[mandar_prompt]
+modo = "digitar"
+enviar = "<enter>"
+
+[ler_estado]
+pronto_por = "primeira_saida"
+saida_trabalhando_s = 2
+
+[ler_estado.eventos]
+trabalhando = ["tool_pre", "tool_post"]
+ocioso = ["stop"]
+permissao = ["permission"]
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "Qual cor\\?"
+opcoes = '''^\s*(?P<n>\d)\.\s+(?P<rotulo>.+?)\s*$'''
+linhas = 10
+
+[responder.permissao]
+permitir = "s<enter>"
+negar = "n<enter>"
+
+[responder.pergunta]
+opcao = "{{n}}<enter>"
+texto = true
+"#,
+        script.display()
+    )
+}
+
+/// Pastas temporárias e o ambiente que os processos do teste recebem.
+struct Ambiente {
+    _tmp: tempfile::TempDir,
+    raiz: PathBuf,
+    caminhos: Caminhos,
+    work: PathBuf,
+    proj: PathBuf,
+}
+
+impl Ambiente {
+    fn novo() -> Ambiente {
+        let tmp = tempfile::tempdir().unwrap();
+        // caminho curto: o socket Unix tem limite de ~100 bytes
+        let raiz = tmp.path().to_path_buf();
+        let caminhos = Caminhos::em(raiz.join("c"), raiz.join("e"));
+        caminhos.garantir().unwrap();
+        let work = raiz.join("w");
+        let proj = raiz.join("p");
+        for d in [&work, &proj, &raiz.join("h")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        Ambiente {
+            _tmp: tmp,
+            raiz,
+            caminhos,
+            work,
+            proj,
+        }
+    }
+
+    fn com_falso(self) -> Ambiente {
+        let script = self.raiz.join("falso.sh");
+        std::fs::write(&script, FALSO_SH).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(self.caminhos.adaptadores()).unwrap();
+        std::fs::write(
+            self.caminhos.adaptadores().join("falso.toml"),
+            falso_toml(&script),
+        )
+        .unwrap();
+        self
+    }
+
+    fn vars(&self) -> Vec<(&'static str, String)> {
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        vec![
+            ("HOME", s(&self.raiz.join("h"))),
+            ("ARGOS_CONFIG_DIR", s(&self.caminhos.config)),
+            ("ARGOS_STATE_DIR", s(&self.caminhos.estado)),
+            ("HADES_WORK_ROOT", s(&self.work)),
+            ("SHELL", "/bin/sh".into()),
+            ("XDG_CONFIG_HOME", s(&self.raiz.join("h/.config"))),
+            ("XDG_STATE_HOME", s(&self.raiz.join("h/.state"))),
+        ]
+    }
+
+    fn cmd(&self, args: &[&str]) -> Command {
+        let mut c = Command::new(BIN);
+        c.args(args);
+        for (k, v) in self.vars() {
+            c.env(k, v);
+        }
+        for k in [
+            "HADES_NOW",
+            "CLAUDECODE",
+            "ARGOS_SESSAO",
+            "ARGOS_PAPEL",
+            "ARGOS_BIN",
+        ] {
+            c.env_remove(k);
+        }
+        c
+    }
+
+    fn argos(&self, args: &[&str]) -> Output {
+        self.cmd(args).output().unwrap()
+    }
+
+    /// Roda e exige sucesso; devolve a saída padrão.
+    fn ok(&self, args: &[&str]) -> String {
+        let o = self.argos(args);
+        assert!(
+            o.status.success(),
+            "argos {args:?} saiu com {}:\n{}\n{}",
+            o.status,
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        String::from_utf8_lossy(&o.stdout).trim().to_owned()
+    }
+
+    fn conexao(&self) -> Conexao {
+        Conexao::conectar(
+            &self.caminhos,
+            TipoCliente::Cli,
+            Some("teste"),
+            Duration::from_secs(5),
+        )
+        .unwrap()
+    }
+
+    fn sessoes(&self) -> Vec<ResumoSessao> {
+        match self.conexao().pedir(CorpoPedido::ListarSessoes).unwrap() {
+            CorpoServidor::Sessoes { sessoes } => sessoes,
+            o => panic!("{o:?}"),
+        }
+    }
+
+    fn sessao(&self, id: &str) -> ResumoSessao {
+        self.sessoes().into_iter().find(|s| s.sessao == id).unwrap()
+    }
+
+    /// Espera o agente chegar a um estado que satisfaz `pred`.
+    fn esperar(&self, id: &str, o_que: &str, pred: impl Fn(&ResumoSessao) -> bool) -> ResumoSessao {
+        let fim = Instant::now() + Duration::from_secs(20);
+        let mut ultimo = None;
+        while Instant::now() < fim {
+            let s = self.sessao(id);
+            if pred(&s) {
+                return s;
+            }
+            ultimo = Some(s);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let tela = self.argos(&["tela", id]);
+        panic!(
+            "esperava {o_que}; último: {:?}\ntela:\n{}",
+            ultimo.map(|s| s.estado),
+            String::from_utf8_lossy(&tela.stdout)
+        );
+    }
+
+    fn pid_supervisor(&self) -> u32 {
+        match argos_sessao::vida(&self.caminhos) {
+            Vida::Vivo { pid: Some(p) } => p,
+            v => panic!("supervisor não está vivo: {v:?}"),
+        }
+    }
+
+    fn diario(&self, sessao_agente: &str) -> String {
+        std::fs::read_to_string(
+            self.work
+                .join("_maquina/journal/_sessions")
+                .join(format!("{sessao_agente}.jsonl")),
+        )
+        .unwrap_or_default()
+    }
+}
+
+impl Drop for Ambiente {
+    fn drop(&mut self) {
+        let _ = self.argos(&["parar"]);
+        if let Vida::Vivo { pid: Some(p) } = argos_sessao::vida(&self.caminhos) {
+            let _ = Command::new("kill").args(["-9", &p.to_string()]).status();
+        }
+    }
+}
+
+fn trabalhando(s: &ResumoSessao) -> bool {
+    matches!(s.estado.estado, Estado::Trabalhando)
+}
+
+fn esperando(tipo: TipoPendencia) -> impl Fn(&ResumoSessao) -> bool {
+    move |s| matches!(&s.estado.estado, Estado::EsperandoVoce { pendencia } if pendencia.tipo == tipo)
+}
+
+#[test]
+fn fluxo_completo_com_o_agente_falso() {
+    let a = Ambiente::novo().com_falso();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&["recrutar", "falso", "--dir", &proj, "--quieto"]);
+    assert_eq!(id.len(), 8, "id da sessão: {id}");
+    let s = a.esperar(&id, "trabalhando", trabalhando);
+    let sa = s
+        .sessao_agente
+        .clone()
+        .expect("o adaptador fixa a sessão do agente");
+
+    // permissão pelo diário (fonte 1, não inferida)
+    a.ok(&["prompt", &id, "permissao"]);
+    let s = a.esperar(
+        &id,
+        "esperando permissão",
+        esperando(TipoPendencia::Permissao),
+    );
+    assert!(!s.estado.inferido);
+    let est = a.ok(&["estado", &id]);
+    assert!(est.contains("Permitir uma vez (recomendada)"), "{est}");
+    a.ok(&["responder", &id, "permitir"]);
+    a.esperar(&id, "trabalhando depois de responder", trabalhando);
+    assert!(a.ok(&["tela", &id]).contains("resposta: s"));
+
+    // pergunta pela tela (fonte 3, inferida, com opções)
+    a.ok(&["prompt", &id, "pergunta"]);
+    let s = a.esperar(
+        &id,
+        "esperando pergunta",
+        esperando(TipoPendencia::Pergunta),
+    );
+    assert!(s.estado.inferido);
+    let Estado::EsperandoVoce { pendencia } = &s.estado.estado else {
+        unreachable!()
+    };
+    let rotulos: Vec<&str> = pendencia.opcoes.iter().map(|o| o.rotulo.as_str()).collect();
+    assert_eq!(rotulos, vec!["azul", "verde"]);
+    // responder fora da pendência é erro de uso
+    let o = a.argos(&["responder", &id, "talvez"]);
+    assert_eq!(o.status.code(), Some(2));
+    a.ok(&["responder", &id, "2"]);
+    a.esperar(&id, "ocioso pelo evento stop", |s| {
+        matches!(s.estado.estado, Estado::Ocioso)
+    });
+    assert!(a.ok(&["tela", &id, "--linhas", "1"]).contains("escolheu 2"));
+
+    // dispensar, desfazer, dispensar
+    let saida = a.ok(&["dispensar", &id]);
+    assert!(saida.contains("argos desfazer"), "{saida}");
+    assert!(a.sessao(&id).dispensando_ate_ms.is_some());
+    a.ok(&["desfazer"]);
+    assert!(a.sessao(&id).dispensando_ate_ms.is_none());
+    std::thread::sleep(Duration::from_millis(5_500));
+    assert!(
+        !a.sessao(&id).estado.estado.terminal(),
+        "desfeito não encerra"
+    );
+    a.ok(&["dispensar", &id]);
+    let s = a.esperar(&id, "encerrado", |s| s.estado.estado.terminal());
+    assert_eq!(
+        s.estado.estado,
+        Estado::Encerrado {
+            motivo: "Dispensado".into()
+        }
+    );
+    // desfazer depois da janela é recusado
+    assert_eq!(a.argos(&["desfazer"]).status.code(), Some(5));
+
+    // o diário registrou o que o Argos fez
+    let d = a.diario(&sa);
+    for k in ["argos.recrutado", "argos.respondido", "argos.dispensado"] {
+        let fim = Instant::now() + Duration::from_secs(5);
+        while !a.diario(&sa).contains(k) && Instant::now() < fim {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(a.diario(&sa).contains(k), "falta {k} no diário:\n{d}");
+    }
+}
+
+#[test]
+fn shell_supervisor_sobrevive_ao_cliente_e_erros_tem_codigo() {
+    let a = Ambiente::novo();
+    // sem supervisor: listar diz que não há; estado sai com 3
+    assert!(a.ok(&["listar"]).contains("supervisor não está rodando"));
+    assert_eq!(a.argos(&["estado", "x"]).status.code(), Some(3));
+
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&[
+        "recrutar",
+        "shell",
+        "--dir",
+        &proj,
+        "--quieto",
+        "--prompt",
+        "echo inicio-$((40+2))",
+    ]);
+    let pid = a.pid_supervisor();
+    // o cliente (o processo da CLI) já saiu; o supervisor e o agente seguem
+    let s = a.esperar(&id, "pronto", |s| {
+        !matches!(s.estado.estado, Estado::Iniciando)
+    });
+    assert!(s.pid.is_some());
+    let fim = Instant::now() + Duration::from_secs(10);
+    while !a.ok(&["tela", &id]).contains("inicio-42") {
+        assert!(
+            Instant::now() < fim,
+            "o prompt inicial não chegou:\n{}",
+            a.ok(&["tela", &id])
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    a.ok(&["prompt", &id, "echo ola-$((1+1))"]);
+    let fim = Instant::now() + Duration::from_secs(10);
+    while !a.ok(&["tela", &id]).contains("ola-2") {
+        assert!(
+            Instant::now() < fim,
+            "o prompt não chegou:\n{}",
+            a.ok(&["tela", &id])
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(a.pid_supervisor(), pid);
+    assert_eq!(a.ok(&["serve"]), "", "segundo serve só avisa");
+    assert_eq!(a.pid_supervisor(), pid, "um supervisor só por usuário");
+
+    // listar e --json
+    let t = a.ok(&["listar"]);
+    assert!(t.starts_with("SESSÃO") && t.contains(&id), "{t}");
+    let j: serde_json::Value = serde_json::from_str(&a.ok(&["listar", "--json"])).unwrap();
+    assert_eq!(j[0]["sessao"], serde_json::json!(id));
+
+    // erros com código: agente inexistente (4), adaptador inexistente (5), troca sem declarar (5)
+    assert_eq!(a.argos(&["estado", "nao-existe"]).status.code(), Some(4));
+    assert_eq!(
+        a.argos(&["recrutar", "nao-existe", "--dir", &proj])
+            .status
+            .code(),
+        Some(5)
+    );
+    let o = a.argos(&["trocar-modelo", &id, "opus"]);
+    assert_eq!(o.status.code(), Some(5));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("não declara como trocar o modelo"));
+    // o socket é só do dono
+    let modo = std::fs::metadata(a.caminhos.socket())
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(modo & 0o777, 0o600);
+
+    // adaptadores: listar e testar o shell (sobe um agente de prova e o dispensa)
+    let l = a.ok(&["adaptadores", "listar"]);
+    assert!(l.contains("shell") && l.contains("de fábrica"), "{l}");
+    let t = a.ok(&["adaptadores", "testar", "shell", "--dir", &proj]);
+    assert!(
+        t.contains("ok  Iniciar") && t.contains("Trocar modelo: O adaptador não declara"),
+        "{t}"
+    );
+
+    // parar encerra os agentes com o motivo
+    a.ok(&["parar"]);
+    assert_eq!(argos_sessao::vida(&a.caminhos), Vida::Morto);
+    assert!(!a.caminhos.socket().exists());
+}
+
+#[test]
+fn coordenador_propoe_e_so_executa_depois_de_aceitar() {
+    let a = Ambiente::novo();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let saida = a.ok(&[
+        "coordenador",
+        "--adaptador",
+        "shell",
+        "--sem-brief",
+        "--dir",
+        &proj,
+    ]);
+    let coord = saida.trim_start_matches("Coordenador: ").to_owned();
+    a.esperar(&coord, "coordenador pronto", |s| {
+        !matches!(s.estado.estado, Estado::Iniciando)
+    });
+    assert!(a.sessao(&coord).coordenador);
+    // um só coordenador vivo
+    assert_eq!(
+        a.ok(&[
+            "coordenador",
+            "--adaptador",
+            "shell",
+            "--sem-brief",
+            "--dir",
+            &proj
+        ]),
+        format!("Coordenador: {coord}")
+    );
+    // o coordenador roda a CLI no terminal dele: vira proposta
+    a.ok(&[
+        "prompt",
+        &coord,
+        &format!("argos recrutar shell --dir {proj} --nome via-coordenador; argos trocar-modelo Coordenador opus; echo fim-$?"),
+    ]);
+    let fim = Instant::now() + Duration::from_secs(15);
+    let propostas = loop {
+        let mut c = a.conexao();
+        if let CorpoServidor::Propostas { propostas } =
+            c.pedir(CorpoPedido::ListarPropostas).unwrap()
+            && !propostas.is_empty()
+        {
+            break propostas;
+        }
+        assert!(
+            Instant::now() < fim,
+            "a proposta não chegou:\n{}",
+            a.ok(&["tela", &coord])
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(propostas.len(), 1);
+    assert_eq!(propostas[0].autor.as_deref(), Some(coord.as_str()));
+    assert_eq!(propostas[0].pendencia.tipo, TipoPendencia::Proposta);
+    assert!(
+        a.sessoes().iter().all(|s| s.nome != "via-coordenador"),
+        "nada antes de aceitar"
+    );
+    // o que é só do dono é recusado ao coordenador (código 5)
+    let fim = Instant::now() + Duration::from_secs(10);
+    while !a.ok(&["tela", &coord]).contains("fim-5") {
+        assert!(Instant::now() < fim, "{}", a.ok(&["tela", &coord]));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let tela = a.ok(&["tela", &coord]);
+    assert!(tela.contains("Só o dono pode"), "{tela}");
+    assert!(
+        a.ok(&["proposta", "listar"])
+            .contains("Recrutar 1 agente (shell)")
+    );
+    let r = a.ok(&["proposta", "decidir", &propostas[0].id, "aceitar"]);
+    assert!(r.starts_with("Recrutou 1 agente"), "{r}");
+    assert!(a.sessoes().iter().any(|s| s.nome == "via-coordenador"));
+    assert_eq!(
+        a.argos(&["proposta", "decidir", &propostas[0].id, "aceitar"])
+            .status
+            .code(),
+        Some(4),
+        "decidida não volta"
+    );
+}
+
+fn proximo(
+    rx: &Receiver<EventoCliente>,
+    o_que: &str,
+    pred: impl Fn(&EventoCliente) -> bool,
+) -> EventoCliente {
+    let fim = Instant::now() + Duration::from_secs(20);
+    let mut vistos = Vec::new();
+    while Instant::now() < fim {
+        if let Ok(e) = rx.recv_timeout(Duration::from_millis(100)) {
+            if pred(&e) {
+                return e;
+            }
+            vistos.push(e);
+        }
+    }
+    panic!("esperava {o_que}; vieram {vistos:?}");
+}
+
+#[test]
+fn cliente_sobe_reconecta_e_percebe_supervisor_morto() {
+    let a = Ambiente::novo();
+    // o app sobe o supervisor com o próprio ambiente: um invólucro passa o do teste
+    let inv = a.raiz.join("argos-inv.sh");
+    let mut t = String::from("#!/bin/sh\n");
+    for (k, v) in a.vars() {
+        t.push_str(&format!("export {k}='{v}'\n"));
+    }
+    t.push_str(&format!("exec '{BIN}' \"$@\"\n"));
+    std::fs::write(&inv, t).unwrap();
+    std::fs::set_permissions(&inv, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut o = OpcoesCliente::novas(a.caminhos.clone(), "teste");
+    o.subir = Some(inv);
+    o.intervalo = Duration::from_millis(300);
+    o.prazo = Duration::from_millis(800);
+    let (cliente, rx) = Cliente::iniciar(o);
+
+    proximo(&rx, "sem supervisor", |e| {
+        matches!(e, EventoCliente::SupervisorMorreu { pid_anterior: None })
+    });
+    let EventoCliente::Conectado { pid, novo, .. } = proximo(&rx, "conectado", |e| {
+        matches!(e, EventoCliente::Conectado { .. })
+    }) else {
+        unreachable!()
+    };
+    assert!(!novo);
+    assert_eq!(a.pid_supervisor(), pid);
+    let id = cliente.pedir(CorpoPedido::ListarSessoes);
+    proximo(
+        &rx,
+        "resposta",
+        |e| matches!(e, EventoCliente::Resposta { id: i, corpo: CorpoServidor::Sessoes { .. } } if *i == id),
+    );
+
+    // parado (SIGSTOP): vivo, mas não responde
+    let p = pid.to_string();
+    Command::new("kill").args(["-STOP", &p]).status().unwrap();
+    proximo(
+        &rx,
+        "não responde",
+        |e| matches!(e, EventoCliente::NaoResponde { pid: Some(x), .. } if *x == pid),
+    );
+    assert!(!cliente.conectado());
+    Command::new("kill").args(["-CONT", &p]).status().unwrap();
+    let EventoCliente::Conectado { pid: p2, novo, .. } = proximo(&rx, "reconectado", |e| {
+        matches!(e, EventoCliente::Conectado { .. })
+    }) else {
+        unreachable!()
+    };
+    assert_eq!((p2, novo), (pid, false));
+
+    // morto (SIGKILL): percebe pelo pidfile e sobe outro
+    Command::new("kill").args(["-KILL", &p]).status().unwrap();
+    proximo(
+        &rx,
+        "morreu",
+        |e| matches!(e, EventoCliente::SupervisorMorreu { pid_anterior: Some(x) } if *x == pid),
+    );
+    proximo(&rx, "subindo", |e| matches!(e, EventoCliente::Subindo));
+    let EventoCliente::Conectado { pid: p3, novo, .. } = proximo(&rx, "outro supervisor", |e| {
+        matches!(e, EventoCliente::Conectado { .. })
+    }) else {
+        unreachable!()
+    };
+    assert!(novo && p3 != pid);
+    cliente.encerrar();
+}
+
+/// Próximo evento empurrado que satisfaz `pred`, numa conexão síncrona.
+fn evento(c: &mut Conexao, o_que: &str, pred: impl Fn(&CorpoServidor) -> bool) -> CorpoServidor {
+    let fim = Instant::now() + Duration::from_secs(15);
+    let mut vistos = Vec::new();
+    while Instant::now() < fim {
+        if let Some(e) = c.proximo_evento().unwrap() {
+            if pred(&e) {
+                return e;
+            }
+            vistos.push(format!("{e:?}").chars().take(120).collect::<String>());
+        }
+    }
+    panic!("esperava {o_que}; vieram {vistos:?}");
+}
+
+#[test]
+fn saida_por_assinatura_e_recarga_de_adaptador() {
+    let a = Ambiente::novo().com_falso();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&["recrutar", "falso", "--dir", &proj, "--quieto"]);
+    a.esperar(&id, "pronto", |s| {
+        !matches!(s.estado.estado, Estado::Iniciando)
+    });
+    let mut c = Conexao::conectar(
+        &a.caminhos,
+        TipoCliente::App,
+        Some("teste"),
+        Duration::from_millis(300),
+    )
+    .unwrap();
+    c.pedir(CorpoPedido::Assinar {
+        sessao: id.clone(),
+        saida: true,
+        estado: true,
+    })
+    .unwrap();
+    // cada cliente tem o seu tamanho; o PTY fica com o do último que pediu
+    c.pedir(CorpoPedido::Redimensionar {
+        sessao: id.clone(),
+        colunas: 40,
+        linhas: 5,
+    })
+    .unwrap();
+    let CorpoServidor::Trecho { trecho } = c
+        .pedir(CorpoPedido::Trecho {
+            sessao: id.clone(),
+            rolagem: 0,
+        })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!((trecho.colunas, trecho.linhas.len()), (40, 5));
+
+    // saída chega empurrada, sem pedir
+    a.ok(&["prompt", &id, "ola"]);
+    evento(
+        &mut c,
+        "saída",
+        |e| matches!(e, CorpoServidor::Saida { sessao, bytes } if *sessao == id && String::from_utf8_lossy(&bytes.0).contains("ola")),
+    );
+
+    // recarga: Ler estado vale na hora para o vivo; Iniciar, para os próximos
+    let arq = a.caminhos.adaptadores().join("falso.toml");
+    let texto = std::fs::read_to_string(&arq).unwrap();
+    let novo = texto
+        .replace("prazo_pronto_s = 20", "prazo_pronto_s = 25")
+        .replace("saida_trabalhando_s = 2", "saida_trabalhando_s = 1");
+    std::fs::write(&arq, novo).unwrap();
+    let CorpoServidor::AdaptadorRecarregado {
+        adaptador: aid,
+        mensagem,
+        erro,
+    } = evento(&mut c, "recarga", |e| {
+        matches!(e, CorpoServidor::AdaptadorRecarregado { .. })
+    })
+    else {
+        unreachable!()
+    };
+    assert_eq!((aid.as_str(), erro), ("falso", None));
+    assert!(
+        mensagem.contains("Ler estado vale agora para 1 agente vivo"),
+        "{mensagem}"
+    );
+    assert!(
+        mensagem.contains("Iniciar vale para os próximos recrutas"),
+        "{mensagem}"
+    );
+
+    // versão que não carrega: os vivos seguem, o erro vem junto
+    std::fs::write(&arq, "contrato = 1\n[identidade]\nid = \"falso\"\n").unwrap();
+    let CorpoServidor::AdaptadorRecarregado { mensagem, erro, .. } =
+        evento(&mut c, "erro de carga", |e| {
+            matches!(e, CorpoServidor::AdaptadorRecarregado { .. })
+        })
+    else {
+        unreachable!()
+    };
+    assert!(erro.is_some());
+    assert!(mensagem.contains("última versão válida"), "{mensagem}");
+    assert!(!a.sessao(&id).estado.estado.terminal());
+}
+
+const BRIEF: &str = "# Brief\n\n## Objetivo\nResolver {tarefa} em {dir}.\n\n## O que lê\nO código.\n\n## O que entrega\nArquivo em {entrega:autor}.\n\n## Pronto quando\nTeste passa.\n\n## Limites\nNão toca a main.\n";
+
+const MANIFESTO: &str = r#"contrato = 1
+id = "dupla"
+nome = "Dupla"
+especialidade = "Teste de convocação"
+estado = "ativo"
+revisao = 1
+pronto_quando = "As duas entregas existem"
+
+[entrada]
+tarefa = "A tarefa"
+dir = "Raiz do repositório"
+
+[[membros]]
+papel = "autor"
+adaptador = "falso"
+modelo = "m1"
+brief = "membros/autor.md"
+le = ["o código"]
+entrega = { descricao = "Mudança", arquivo = "autor.md" }
+
+[[membros]]
+papel = "revisor"
+adaptador = "falso"
+modelo = "m2"
+brief = "membros/revisor.md"
+le = ["{entrega:autor}"]
+entrega = { descricao = "Revisão", arquivo = "revisao.md" }
+depende_de = ["autor"]
+"#;
+
+#[test]
+fn squad_salvar_listar_convocar_e_aposentar() {
+    let a = Ambiente::novo().com_falso();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let pasta = a.raiz.join("squad-dupla");
+    std::fs::create_dir_all(pasta.join("membros")).unwrap();
+    std::fs::write(pasta.join("squad.toml"), MANIFESTO).unwrap();
+    for papel in ["autor", "revisor"] {
+        std::fs::write(pasta.join(format!("membros/{papel}.md")), BRIEF).unwrap();
+    }
+    let p = pasta.to_string_lossy().into_owned();
+    assert!(a.ok(&["squad", "salvar", &p]).contains("Squad dupla salvo"));
+    // salvar de novo sem a revisão base é conflito
+    assert_eq!(a.argos(&["squad", "salvar", &p]).status.code(), Some(5));
+    let l = a.ok(&["squad", "listar", "--dir", &proj]);
+    assert!(l.contains("dupla") && l.contains("ativo"), "{l}");
+    assert!(
+        a.ok(&["squad", "mostrar", "dupla", "--dir", &proj])
+            .contains("revisor · falso m2")
+    );
+
+    let r = a.ok(&[
+        "squad", "convocar", "dupla", "--tarefa", "issue 7", "--dir", &proj,
+    ]);
+    assert!(r.starts_with("Convocou o squad dupla"), "{r}");
+    let membros: Vec<ResumoSessao> = a
+        .sessoes()
+        .into_iter()
+        .filter(|s| s.convocacao.is_some())
+        .collect();
+    assert_eq!(membros.len(), 2);
+    let mut nomes: Vec<&str> = membros.iter().map(|s| s.nome.as_str()).collect();
+    nomes.sort();
+    assert_eq!(nomes, vec!["dupla · autor", "dupla · revisor"]);
+    let conv = membros[0].convocacao.clone().unwrap();
+    assert!(
+        a.proj
+            .join(".argos/convocacoes")
+            .join(&conv)
+            .join("convocacao.json")
+            .is_file()
+    );
+
+    assert!(
+        a.ok(&["squad", "aposentar", "dupla", "--dir", &proj])
+            .contains("aposentado")
+    );
+    let o = a.argos(&[
+        "squad", "convocar", "dupla", "--tarefa", "x", "--dir", &proj,
+    ]);
+    assert_eq!(o.status.code(), Some(5));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("aposentado"));
+}
