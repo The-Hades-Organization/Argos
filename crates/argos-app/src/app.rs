@@ -1,33 +1,94 @@
 //! A janela do Argos: trilho | coluna do coordenador | área trocável (com a camada de faixas no topo e a camada
 //! flutuante), e a barra de estado no pé.
+//!
+//! O [`Argos`] segura a [`Fonte`] e um relógio de ~30 quadros por segundo: a cada tique drena a fonte
+//! ([`Fonte::passo`], sem IO), refaz os view-models quando o retrato muda, anda a câmera e avisa os terminais que
+//! a tela deles mudou. Os gestos viram [`Comando`] para a fonte.
 
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use argos_core::canvas::{Detalhe, Ponto, detalhe};
+use argos_core::estado::Escolha;
+use argos_core::proposta::{PedidoRecrutar, Proposta};
 use gpui::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyContext, ParentElement, Render, Styled, Subscription, Window, div, px,
+    App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyContext, KeyDownEvent, KeyUpEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Render,
+    ScrollEvent, Styled, Subscription, Task, Window, div, px,
 };
 
 use crate::acoes::{self, *};
 use crate::componentes::{
-    BarraDeEstado, Campo, CampoDePrompt, ColunaDoCoordenador, Destino, Entrada, EventoDoPrompt,
-    Faixa, Trilho,
+    BarraDeEstado, Campo, CampoDePrompt, ColunaDoCoordenador, Decisao, Destino, Entrada,
+    EventoDoPrompt, Faixa, ListaDeComandos, Trilho,
 };
 use crate::estado::{Area, EstadoDoApp, Teclado};
+use crate::fonte::mapear::{self, AcaoDaFaixa, AcaoDaResposta, FaixaDoSistema, TextoPedido};
+use crate::fonte::{Comando, Espera, Evento, Fonte};
+use crate::modelo::comandos::{Comando as ComandoDaLista, ConteudoDaLista, ListaDeComandosVm};
+use crate::modelo::{FaixaVm, Pedido, TomDaFaixa};
 use crate::telas;
-use crate::tema::{self, fonte, tema, tipo};
+use crate::telas::canvas::{Arrasto, Proposto, Toast, camera, layout};
+use crate::tema::{self, fonte, medida, tema, tipo};
+use crate::terminal::{EventoDoTerminal, Terminal};
+
+/// Intervalo do relógio da janela.
+const QUADRO: Duration = Duration::from_millis(33);
+/// Quanto dura uma faixa verde (o supervisor voltou, a pasta foi criada).
+const FAIXA_VERDE_MS: i64 = 5_000;
+/// Quanto dura o aviso de um erro de um pedido.
+const FAIXA_DE_ERRO_MS: i64 = 8_000;
+/// Abaixo desta largura de janela a coluna estreita.
+const JANELA_ESTREITA: f32 = 1200.0;
+/// Altura da coluna tomada pelo pedido ao time, pela decisão aberta e pelos pés.
+const ALTURA_SEM_RECOLHIDAS: f32 = 580.0;
+const ALTURA_DA_RECOLHIDA: f32 = 44.0;
+const COLUNA_ESTREITA: f32 = 320.0;
 
 pub struct Argos {
     pub estado: EstadoDoApp,
     /// De onde vêm os dados (supervisor ou demo).
-    pub fonte: Box<dyn crate::fonte::Fonte>,
+    pub fonte: Box<dyn Fonte>,
     campo_do_coordenador: Entity<CampoDePrompt>,
+    campo_livre: Entity<CampoDePrompt>,
+    campo_do_no: Entity<CampoDePrompt>,
+    /// Lista de comandos do campo do nó (`/`).
+    lista_do_no: Option<ListaDeComandosVm>,
+    /// Terminal de cada sessão.
+    pub terminais: HashMap<String, Entity<Terminal>>,
+    /// (geração, linhas novas) vistas de cada terminal, para só redesenhar o que mudou.
+    vistos: HashMap<String, (u64, u32)>,
+    /// Área do canvas na janela, medida no desenho.
+    pub medida_area: Rc<Cell<Option<Bounds<Pixels>>>>,
+    enquadrou_no_inicio: bool,
+    /// A câmera que a abertura escolheu; se ainda é a atual, ninguém mexeu nela.
+    camera_da_abertura: Option<argos_core::canvas::Camera>,
+    /// "Argos · 3 a recrutar", enquanto há proposta de recrutar aberta.
+    rotulo_da_proposta: Option<String>,
+    /// As esperas na ordem da caixa (a mesma de `estado.coluna.decisoes`).
+    esperas: Vec<Espera>,
+    /// Id da decisão aberta, para ela não pular quando a fila muda.
+    aberta_id: Option<String>,
+    texto_da_decisao: Option<(String, TextoPedido)>,
+    faixas_do_sistema: Vec<FaixaDoSistema>,
+    /// Faixa passageira (verde de 5 s, aviso de erro de um pedido) e até quando.
+    faixa_passageira: Option<(FaixaVm, i64)>,
+    versao_vista: u64,
+    /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
+    pedir_foco_raiz: bool,
+    relogio: (Instant, i64),
     foco: FocusHandle,
     _assinaturas: Vec<Subscription>,
+    _tique: Task<()>,
 }
 
 impl Argos {
     pub fn new(
         estado: EstadoDoApp,
-        fonte: Box<dyn crate::fonte::Fonte>,
+        fonte: Box<dyn Fonte>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -39,40 +100,1172 @@ impl Argos {
                 cx,
             )
         });
-        let assinatura = cx.subscribe_in(
+        let campo_livre = cx.new(|cx| CampoDePrompt::new("Ou responda com texto", 1, window, cx));
+        let campo_do_no =
+            cx.new(|cx| CampoDePrompt::new("Mande um prompt; / lista os comandos", 4, window, cx));
+        let mut assinaturas = Vec::new();
+        assinaturas.push(cx.subscribe_in(
             &campo,
             window,
             |this, _, ev: &EventoDoPrompt, window, cx| {
                 match ev {
-                    EventoDoPrompt::Fechar => {
-                        this.estado.teclado = Teclado::Argos;
-                        window.focus(&this.foco, cx);
+                    EventoDoPrompt::Fechar => this.devolver_ao_canvas(window, cx),
+                    EventoDoPrompt::Enviar(texto) => {
+                        // "Mudar" na proposta da conversa: o texto vai como a mudança pedida.
+                        let mudar = match (
+                            &this.texto_da_decisao,
+                            this.fonte.modelo().proposta_na_conversa(),
+                        ) {
+                            (Some((id, TextoPedido::Mudar)), Some(p))
+                                if *id == Espera::Proposta(p.clone()).id() =>
+                            {
+                                Some(Espera::Proposta(p.clone()))
+                            }
+                            _ => None,
+                        };
+                        match mudar {
+                            Some(e) => this.mandar_escolha(&e, Escolha::Mudar(texto.clone())),
+                            None => this.fonte.enviar(Comando::PedirAoTime {
+                                texto: texto.clone(),
+                            }),
+                        }
                     }
-                    // O envio ao coordenador entra com o núcleo; por ora o campo só esvazia.
-                    EventoDoPrompt::Enviar(_) => {}
                     _ => {}
                 }
                 cx.notify();
             },
-        );
+        ));
+        assinaturas.push(cx.subscribe_in(
+            &campo_livre,
+            window,
+            |this, _, ev: &EventoDoPrompt, window, cx| {
+                match ev {
+                    EventoDoPrompt::Fechar => {
+                        this.texto_da_decisao = None;
+                        this.devolver_ao_canvas(window, cx);
+                    }
+                    EventoDoPrompt::Enviar(texto) => this.responder_com_texto(texto, window, cx),
+                    _ => {}
+                }
+                cx.notify();
+            },
+        ));
+        assinaturas.push(cx.subscribe_in(
+            &campo_do_no,
+            window,
+            |this, _, ev: &EventoDoPrompt, window, cx| {
+                this.evento_do_campo_do_no(ev, window, cx);
+                cx.notify();
+            },
+        ));
         let foco = cx.focus_handle();
         window.focus(&foco, cx);
+
+        let agora_inicial = fonte.modelo().agora_ms;
         let mut estado = estado;
         {
             let m = fonte.modelo();
-            estado.canvas.agentes = m
-                .agentes
-                .iter()
-                .map(|a| crate::fonte::mapear::no_de_agente(a, m))
-                .collect();
+            estado.canvas.canvas = m.canvas.clone();
+            estado.canvas.camera = m.canvas.camera;
+            estado.canvas.detalhe = detalhe(m.canvas.camera.zoom);
         }
-        Self {
+        let tique = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(QUADRO).await;
+                if this.update(cx, |a, cx| a.tique(cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut a = Self {
             estado,
             fonte,
             campo_do_coordenador: campo,
+            campo_livre,
+            campo_do_no,
+            lista_do_no: None,
+            terminais: HashMap::new(),
+            vistos: HashMap::new(),
+            medida_area: Rc::new(Cell::new(None)),
+            enquadrou_no_inicio: false,
+            camera_da_abertura: None,
+            rotulo_da_proposta: None,
+            esperas: Vec::new(),
+            aberta_id: None,
+            texto_da_decisao: None,
+            faixas_do_sistema: Vec::new(),
+            faixa_passageira: None,
+            versao_vista: u64::MAX,
+            pedir_foco_raiz: false,
+            relogio: (Instant::now(), agora_inicial),
             foco,
-            _assinaturas: vec![assinatura],
+            _assinaturas: assinaturas,
+            _tique: tique,
+        };
+        a.sincronizar(cx);
+        a
+    }
+
+    /// Relógio da janela: o instante da fonte no começo mais o tempo que passou.
+    fn agora(&self) -> i64 {
+        self.relogio.1 + self.relogio.0.elapsed().as_millis() as i64
+    }
+
+    // ── Relógio e sincronização ─────────────────────────────────────────────────────────────────────────────
+
+    fn tique(&mut self, cx: &mut Context<Self>) {
+        let agora = self.agora();
+        let passo = self.fonte.passo(agora);
+        let mut redesenhar = false;
+        if passo.mudou || self.fonte.modelo().versao != self.versao_vista {
+            self.sincronizar(cx);
+            redesenhar = true;
         }
+        for ev in passo.eventos {
+            self.evento(ev, cx);
+            redesenhar = true;
+        }
+        // A área mudou de tamanho.
+        if let Some(b) = self.medida_area.get() {
+            let area = argos_core::canvas::Tamanho {
+                w: f32::from(b.size.width),
+                h: f32::from(b.size.height),
+            };
+            let c = &mut self.estado.canvas;
+            let mudou = (area.w - c.area.w).abs() > 0.5 || (area.h - c.area.h).abs() > 0.5;
+            if mudou {
+                c.area = area;
+                redesenhar = true;
+            }
+            c.origem = (f32::from(b.origin.x), f32::from(b.origin.y));
+            // Enquadra na abertura e, enquanto ninguém mexeu na câmera, de novo quando a janela muda de tamanho
+            // (a primeira medida pode vir antes do tamanho final da janela).
+            let intocada = self.camera_da_abertura == Some(self.estado.canvas.camera);
+            if area.w > 0.0 && area.h > 0.0 && (!self.enquadrou_no_inicio || (mudou && intocada)) {
+                self.enquadrou_no_inicio = true;
+                self.enquadrar_no_inicio();
+                self.camera_da_abertura = Some(self.estado.canvas.camera);
+                redesenhar = true;
+            }
+        }
+        let m_agora = self.fonte.modelo().agora_ms;
+        if self.estado.canvas.animar(m_agora.max(agora)) {
+            redesenhar = true;
+        }
+        // Faixa passageira e toast vencidos.
+        if let Some((_, ate)) = &self.faixa_passageira
+            && agora >= *ate
+        {
+            self.faixa_passageira = None;
+            self.montar_faixas();
+            redesenhar = true;
+        }
+        if self.estado.canvas.toast.is_some() {
+            redesenhar = true;
+        }
+        // Terminais que mudaram.
+        for (sessao, term) in &self.terminais {
+            let tela = term.read(cx).tela();
+            let agora_visto = (tela.geracao(), tela.linhas_novas());
+            let visto = self.vistos.entry(sessao.clone()).or_insert((u64::MAX, 0));
+            if *visto != agora_visto {
+                if visto.1 != agora_visto.1 {
+                    redesenhar = true;
+                }
+                *visto = agora_visto;
+                term.update(cx, |_, cx| cx.notify());
+            }
+        }
+        if redesenhar {
+            cx.notify();
+        }
+    }
+
+    /// Refaz o que vem do retrato da fonte.
+    fn sincronizar(&mut self, cx: &mut Context<Self>) {
+        let m = self.fonte.modelo();
+        let m_agora = m.agora_ms;
+        self.versao_vista = m.versao;
+        let agentes = m
+            .agentes
+            .iter()
+            .map(|a| mapear::no_de_agente(a, m))
+            .collect();
+        // Canvas: a cópia local segue a fonte, menos o nó que está sendo arrastado.
+        let arrastado = match &self.estado.canvas.arrasto {
+            Some(Arrasto::No { id, .. }) => self
+                .estado
+                .canvas
+                .canvas
+                .no(id)
+                .map(|n| (id.clone(), n.pos)),
+            _ => None,
+        };
+        let mut canvas = m.canvas.clone();
+        if let Some((id, pos)) = arrastado {
+            canvas.mover(&id, pos);
+        }
+        // Os nós tracejados das propostas de recrutar abertas.
+        let mut propostos = Vec::new();
+        let mut rotulo_da_proposta = None;
+        for p in &m.propostas {
+            if let Proposta::Recrutar { agentes, .. } = &p.proposta {
+                for ((_, caixa), pedido) in layout::posicoes_da_proposta(&canvas, agentes)
+                    .into_iter()
+                    .zip(agentes)
+                {
+                    let tipo = [
+                        Some(pedido.adaptador.clone()),
+                        pedido.modelo.clone(),
+                        pedido.esforco.clone(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                    propostos.push(Proposto {
+                        nome: pedido
+                            .nome
+                            .clone()
+                            .unwrap_or_else(|| pedido.adaptador.clone()),
+                        tipo,
+                        pasta: mapear::encurtar_casa(&pedido.dir),
+                        projeto: pedido.projeto.clone(),
+                        caixa,
+                    });
+                }
+                let n = agentes.len();
+                let onde = agentes
+                    .first()
+                    .and_then(|a| a.projeto.clone())
+                    .unwrap_or_else(|| "proposta".into());
+                rotulo_da_proposta = Some(format!("{onde} · {n} a recrutar"));
+            }
+        }
+        // Coluna e caixa de decisões, mantendo a aberta pela identidade.
+        let esperas = m.esperas();
+        let aberta = self
+            .aberta_id
+            .as_ref()
+            .and_then(|id| esperas.iter().position(|e| &e.id() == id))
+            .unwrap_or(0);
+        let fonte = &self.fonte;
+        let ultimas = |s: &str| -> Vec<String> {
+            fonte
+                .tela(s)
+                .map(|t| t.ultimas_linhas(8))
+                .unwrap_or_default()
+        };
+        let coluna = mapear::coluna(m, &esperas, aberta, &ultimas);
+        let barra = mapear::barra(m, mapear::esperando(&esperas));
+        self.faixas_do_sistema = mapear::faixas_com_acao(m);
+        let toast_vale = self
+            .estado
+            .canvas
+            .toast
+            .as_ref()
+            .is_some_and(|t| m.dispensa(&t.sessao).is_some());
+        let sessoes: Vec<String> = m.agentes.iter().map(|a| a.id().to_owned()).collect();
+        let ja_usado = m.ja_usado || !m.agentes.is_empty();
+        let dispensados = m.dispensados_hoje;
+
+        self.aberta_id = esperas.get(coluna.aberta).map(Espera::id);
+        self.esperas = esperas;
+        let convocacoes: Vec<String> = m.convocacoes.iter().map(|c| c.id.clone()).collect();
+        let e = &mut self.estado;
+        // Squads convocados nascem dobrados em faixa.
+        for c in convocacoes {
+            if e.canvas.conhecidas.insert(c.clone()) {
+                e.canvas.dobradas.insert(c);
+            }
+        }
+        e.canvas.agentes = agentes;
+        e.canvas.canvas = canvas;
+        let novos_propostos = e.canvas.propostos.is_empty() && !propostos.is_empty();
+        e.canvas.propostos = propostos;
+        if novos_propostos
+            && self.enquadrou_no_inicio
+            && let Some(r) = rotulo_da_proposta.clone()
+        {
+            e.canvas.enquadrar_propostos(r, m_agora);
+        }
+        self.rotulo_da_proposta = rotulo_da_proposta;
+        e.canvas.ja_usado = ja_usado;
+        e.canvas.dispensados_hoje = dispensados;
+        if !toast_vale {
+            e.canvas.toast = None;
+        }
+        e.coluna = coluna;
+        e.barra = barra;
+        if let Some(s) = &e.canvas.selecionado
+            && !s.starts_with("conv:")
+            && !sessoes.contains(s)
+        {
+            e.canvas.selecionado = None;
+        }
+        if let Some((id, _)) = &self.texto_da_decisao
+            && !self.esperas.iter().any(|x| &x.id() == id)
+        {
+            self.texto_da_decisao = None;
+        }
+        self.montar_faixas();
+        self.sincronizar_terminais(&sessoes, cx);
+    }
+
+    fn montar_faixas(&mut self) {
+        let mut v: Vec<FaixaVm> = self
+            .faixas_do_sistema
+            .iter()
+            .map(|f| f.vm.clone())
+            .collect();
+        if let Some((f, _)) = &self.faixa_passageira {
+            v.push(f.clone());
+        }
+        self.estado.faixas = v;
+    }
+
+    /// Um terminal por sessão viva; os de quem saiu vão embora.
+    fn sincronizar_terminais(&mut self, sessoes: &[String], cx: &mut Context<Self>) {
+        self.terminais.retain(|s, _| sessoes.contains(s));
+        self.vistos.retain(|s, _| sessoes.contains(s));
+        for s in sessoes {
+            if self.terminais.contains_key(s) {
+                continue;
+            }
+            let Some(tela) = self.fonte.tela(s) else {
+                continue;
+            };
+            let term = cx.new(|cx| Terminal::new(tela, cx));
+            let sessao = s.clone();
+            let assinatura =
+                cx.subscribe(&term, move |a: &mut Argos, _, ev: &EventoDoTerminal, cx| {
+                    a.evento_do_terminal(&sessao, ev, cx);
+                });
+            self._assinaturas.push(assinatura);
+            self.terminais.insert(s.clone(), term);
+        }
+    }
+
+    fn evento(&mut self, ev: Evento, cx: &mut Context<Self>) {
+        let agora = self.agora();
+        match ev {
+            Evento::Recrutado { sessao } => {
+                // O nó nasce ao lado do projeto; se ficou fora do quadro, a câmera vai até ele.
+                self.estado.canvas.selecionado = Some(sessao.clone());
+                let c = &self.estado.canvas;
+                let fora = c
+                    .caixa_do_agente(&sessao)
+                    .is_some_and(|r| !camera::inteiro(&c.camera, c.area, &r));
+                if fora {
+                    let rotulo = self.rotulo_do_agente(&sessao);
+                    let m_agora = self.fonte.modelo().agora_ms;
+                    self.estado
+                        .canvas
+                        .enquadrar_agente(&sessao, rotulo, m_agora);
+                }
+            }
+            Evento::Dispensando {
+                sessao,
+                token,
+                ate_ms,
+            } => {
+                let nome = self
+                    .fonte
+                    .modelo()
+                    .agente(&sessao)
+                    .map(|a| a.resumo.nome.clone())
+                    .unwrap_or_else(|| sessao.clone());
+                self.estado.canvas.toast = Some(Toast {
+                    sessao,
+                    nome,
+                    token,
+                    ate_ms,
+                });
+            }
+            Evento::Desfeito { sessao } => {
+                if self
+                    .estado
+                    .canvas
+                    .toast
+                    .as_ref()
+                    .is_some_and(|t| t.sessao == sessao)
+                {
+                    self.estado.canvas.toast = None;
+                }
+            }
+            Evento::SupervisorVoltou => {
+                self.faixa_passageira = Some((
+                    FaixaVm::new(TomDaFaixa::Sucesso, "O supervisor voltou.")
+                        .texto("Os agentes seguem de onde estavam."),
+                    agora + FAIXA_VERDE_MS,
+                ));
+            }
+            Evento::WorkRootCriado { caminho } => {
+                self.faixa_passageira = Some((
+                    FaixaVm::new(
+                        TomDaFaixa::Sucesso,
+                        format!("Hades-Core criado em {}.", mapear::encurtar_casa(&caminho)),
+                    ),
+                    agora + FAIXA_VERDE_MS,
+                ));
+            }
+            Evento::Erro { mensagem, .. } => {
+                self.faixa_passageira = Some((
+                    FaixaVm::new(TomDaFaixa::Aviso, "O pedido não foi.").texto(mensagem),
+                    agora + FAIXA_DE_ERRO_MS,
+                ));
+            }
+            Evento::Respondido { .. } | Evento::Encerrado { .. } | Evento::CanvasGravado { .. } => {
+            }
+        }
+        self.montar_faixas();
+        let _ = cx;
+    }
+
+    fn evento_do_terminal(&mut self, sessao: &str, ev: &EventoDoTerminal, cx: &mut Context<Self>) {
+        match ev {
+            EventoDoTerminal::Bytes(b) => self.fonte.enviar(Comando::Escrever {
+                sessao: sessao.to_owned(),
+                bytes: b.clone(),
+            }),
+            EventoDoTerminal::Redimensionar { colunas, linhas } => {
+                self.fonte.enviar(Comando::Redimensionar {
+                    sessao: sessao.to_owned(),
+                    colunas: *colunas,
+                    linhas: *linhas,
+                })
+            }
+            EventoDoTerminal::PegouTeclado => {
+                self.estado.canvas.selecionado = Some(sessao.to_owned());
+                self.estado.teclado = Teclado::Terminal {
+                    agente: sessao.to_owned(),
+                };
+                self.estado.canvas.prompt = None;
+                self.estado.decisao_em_foco = false;
+            }
+            EventoDoTerminal::Devolver => {
+                self.estado.devolver_teclado();
+                self.estado.decisao_em_foco = true;
+                self.pedir_foco_raiz = true;
+            }
+        }
+        cx.notify();
+    }
+
+    // ── Teclado e foco ──────────────────────────────────────────────────────────────────────────────────────
+
+    fn devolver_ao_canvas(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.estado.teclado = Teclado::Argos;
+        self.estado.canvas.prompt = None;
+        self.lista_do_no = None;
+        self.estado.decisao_em_foco = true;
+        window.focus(&self.foco, cx);
+    }
+
+    /// O teclado com quem a tela diz; quem perdeu o foco (clicou fora) devolve.
+    fn conferir_teclado(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.pedir_foco_raiz) {
+            window.focus(&self.foco, cx);
+        }
+        match self.estado.teclado.clone() {
+            Teclado::Terminal { agente } => {
+                let focado = self
+                    .terminais
+                    .get(&agente)
+                    .is_some_and(|t| t.read(cx).focado(window));
+                if !focado {
+                    self.estado.teclado = Teclado::Argos;
+                    self.estado.decisao_em_foco = true;
+                }
+            }
+            Teclado::Prompt { .. } => {
+                let f = self.campo_do_no.focus_handle(cx);
+                if !f.contains_focused(window, cx) && !f.is_focused(window) {
+                    self.estado.teclado = Teclado::Argos;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn focar_terminal(&mut self, sessao: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(t) = self.terminais.get(sessao).cloned() {
+            if self.fonte.modelo().supervisor.ligado() {
+                let h = t.read(cx).focus_handle(cx);
+                window.focus(&h, cx);
+                self.estado.teclado = Teclado::Terminal {
+                    agente: sessao.to_owned(),
+                };
+                self.estado.decisao_em_foco = false;
+            }
+            self.estado.canvas.selecionado = Some(sessao.to_owned());
+        }
+    }
+
+    fn rotulo_do_agente(&self, sessao: &str) -> String {
+        let m = self.fonte.modelo();
+        match m.agente(sessao) {
+            Some(a) => match a
+                .resumo
+                .convocacao
+                .as_ref()
+                .and_then(|c| m.convocacoes.iter().find(|v| &v.id == c))
+            {
+                Some(conv) => format!("{} · {}", a.resumo.nome, conv.titulo),
+                None => match &a.resumo.projeto {
+                    Some(p) => format!("{} · {p}", a.resumo.nome),
+                    None => a.resumo.nome.clone(),
+                },
+            },
+            None => sessao.to_owned(),
+        }
+    }
+
+    // ── Decisões ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// Na abertura, com a área já medida: enquadra o agente da decisão aberta (sem roubar o
+    /// foco do teclado) ou, sem decisão de agente, mostra todos os grupos.
+    fn enquadrar_no_inicio(&mut self) {
+        let agora = self.fonte.modelo().agora_ms;
+        let sessao = self
+            .esperas
+            .get(self.estado.coluna.aberta)
+            .and_then(|e| e.sessao())
+            .map(str::to_owned);
+        let rotulo = sessao
+            .as_deref()
+            .map(|s| self.rotulo_do_agente(s))
+            .unwrap_or_default();
+        let proposta = self.rotulo_da_proposta.clone();
+        let c = &mut self.estado.canvas;
+        let movimento = std::mem::replace(&mut c.movimento, false);
+        if let Some(s) = &sessao {
+            c.selecionado = Some(s.clone());
+        }
+        match proposta {
+            // A proposta na conversa vem antes: os nós tracejados é que precisam de você.
+            Some(r) if !c.propostos.is_empty() => {
+                c.selecionado = None;
+                c.enquadrar_propostos(r, agora);
+            }
+            _ => c.enquadrar_na_abertura(sessao.as_deref(), rotulo, agora),
+        }
+        let c = &mut self.estado.canvas;
+        c.detalhe = argos_core::canvas::detalhe(c.camera.zoom);
+        c.movimento = movimento;
+    }
+
+    /// `J`/`K` e clique: abre a decisão `i` e enquadra o agente dela.
+    fn abrir_decisao(&mut self, i: usize) {
+        if i >= self.esperas.len() {
+            return;
+        }
+        self.estado.coluna.aberta = i;
+        self.estado.decisao_em_foco = true;
+        self.aberta_id = Some(self.esperas[i].id());
+        self.texto_da_decisao = None;
+        if let Some(s) = self.esperas[i].sessao().map(str::to_owned) {
+            let rotulo = self.rotulo_do_agente(&s);
+            let agora = self.fonte.modelo().agora_ms;
+            self.estado.canvas.selecionado = Some(s.clone());
+            self.estado.canvas.enquadrar_agente(&s, rotulo, agora);
+        }
+    }
+
+    fn mandar_escolha(&mut self, e: &Espera, escolha: Escolha) {
+        match e {
+            Espera::Pendencia { sessao, pendencia } => self.fonte.enviar(Comando::Responder {
+                sessao: sessao.clone(),
+                pendencia: pendencia.id.clone(),
+                escolha,
+            }),
+            Espera::Proposta(p) => self.fonte.enviar(Comando::DecidirProposta {
+                proposta: p.id.clone(),
+                escolha,
+            }),
+            Espera::Atencao { .. } => {}
+        }
+        self.texto_da_decisao = None;
+    }
+
+    /// Enter na caixa: a proposta da conversa (o que o dono acabou de pedir) vence; senão a recomendada da
+    /// decisão aberta. Pergunta inferida sem o terminal aberto pede para olhar antes.
+    fn aceitar_recomendada(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Faixa de erro com ação: Enter faz a ação.
+        if let Some(f) = self.faixa_com_acao_em_destaque() {
+            self.agir_na_faixa(f, cx);
+            return;
+        }
+        if let Some(p) = self.fonte.modelo().proposta_na_conversa().cloned() {
+            self.mandar_escolha(&Espera::Proposta(p), Escolha::Aceitar);
+            return;
+        }
+        let Some(e) = self.esperas.get(self.estado.coluna.aberta).cloned() else {
+            return;
+        };
+        if let Espera::Atencao { sessao, .. } = &e {
+            self.recrutar_de_novo(sessao, cx);
+            return;
+        }
+        match mapear::escolha_recomendada(&e) {
+            Some(escolha) => self.mandar_escolha(&e, escolha),
+            None => {
+                // Sem recomendada (pergunta sem opções): o texto livre recebe o teclado.
+                self.texto_da_decisao = Some((e.id(), TextoPedido::Livre));
+                focar_campo(&self.campo_livre, window, cx);
+            }
+        }
+    }
+
+    /// Faz o que um botão ou número da decisão `i` pede.
+    fn fazer(
+        &mut self,
+        i: usize,
+        acao: AcaoDaResposta,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(e) = self.esperas.get(i).cloned() else {
+            return;
+        };
+        let sessao = e.sessao().map(str::to_owned);
+        match acao {
+            AcaoDaResposta::Escolher(esc) => self.mandar_escolha(&e, esc),
+            AcaoDaResposta::PedirTexto(t) => {
+                self.texto_da_decisao = Some((e.id(), t));
+                self.estado.teclado = Teclado::CampoDoCoordenador;
+                focar_campo(&self.campo_livre, window, cx);
+            }
+            AcaoDaResposta::RecrutarDeNovo => {
+                if let Some(s) = sessao {
+                    self.recrutar_de_novo(&s, cx);
+                }
+            }
+            AcaoDaResposta::VerUltimas => {
+                if let Some(s) = sessao {
+                    self.estado.canvas.selecionado = Some(s);
+                    self.estado.abrir_foco();
+                }
+            }
+            AcaoDaResposta::Dispensar => {
+                if let Some(s) = sessao {
+                    self.dispensar(&s, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Botão de resposta `r` da decisão `i`.
+    fn responder(&mut self, i: usize, r: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(e), Some(d)) = (self.esperas.get(i), self.estado.coluna.decisoes.get(i)) else {
+            return;
+        };
+        if let Some(a) = mapear::acao_da_resposta(e, &d.pedido, r) {
+            self.fazer(i, a, window, cx);
+        }
+    }
+
+    /// Número 1–9: opção da pergunta (na ordem mostrada) ou botão numerado.
+    fn escolher_opcao(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let i = self.estado.coluna.aberta;
+        let (Some(e), Some(d)) = (self.esperas.get(i), self.estado.coluna.decisoes.get(i)) else {
+            return;
+        };
+        if let Some(a) = mapear::acao_do_numero(e, &d.pedido, n) {
+            self.fazer(i, a, window, cx);
+        }
+    }
+
+    fn responder_com_texto(&mut self, texto: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let i = self.estado.coluna.aberta;
+        let Some(e) = self.esperas.get(i).cloned() else {
+            return;
+        };
+        let modo = match &self.texto_da_decisao {
+            Some((id, m)) if *id == e.id() => *m,
+            _ => TextoPedido::Livre,
+        };
+        self.mandar_escolha(&e, modo.escolha(texto));
+        self.devolver_ao_canvas(window, cx);
+    }
+
+    /// `T`: o terminal do agente da decisão aberta recebe o teclado.
+    fn abrir_terminal_da_decisao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self
+            .esperas
+            .get(self.estado.coluna.aberta)
+            .and_then(|e| e.sessao())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let rotulo = self.rotulo_do_agente(&s);
+        let agora = self.fonte.modelo().agora_ms;
+        self.estado.canvas.dobradas.retain(|c| {
+            self.fonte
+                .modelo()
+                .agente(&s)
+                .and_then(|a| a.resumo.convocacao.as_ref())
+                != Some(c)
+        });
+        self.estado.canvas.enquadrar_agente(&s, rotulo, agora);
+        if self.estado.canvas.detalhe == Detalhe::Resumo {
+            self.estado.canvas.detalhe = Detalhe::Terminal;
+        }
+        self.focar_terminal(&s, window, cx);
+        cx.notify();
+    }
+
+    // ── Faixas ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// A faixa do sistema que aparece, quando ela tem ação e é de erro (Enter faz a ação).
+    fn faixa_com_acao_em_destaque(&self) -> Option<AcaoDaFaixa> {
+        let visivel = self.estado.faixa_visivel()?;
+        let f = self.faixas_do_sistema.iter().find(|f| &f.vm == visivel)?;
+        let sem_decisao = self.esperas.is_empty();
+        match (&f.acao, f.vm.tom) {
+            (Some(a), TomDaFaixa::Erro) => Some(a.clone()),
+            (Some(a), _) if sem_decisao => Some(a.clone()),
+            _ => None,
+        }
+    }
+
+    fn acao_da_faixa_visivel(&self) -> Option<AcaoDaFaixa> {
+        let visivel = self.estado.faixa_visivel()?;
+        self.faixas_do_sistema
+            .iter()
+            .find(|f| &f.vm == visivel)
+            .and_then(|f| f.acao.clone())
+    }
+
+    fn agir_na_faixa(&mut self, a: AcaoDaFaixa, cx: &mut Context<Self>) {
+        match a {
+            AcaoDaFaixa::TentarSupervisor => self.fonte.enviar(Comando::TentarSupervisor),
+            AcaoDaFaixa::RecrutarDeNovo => {
+                let parados: Vec<String> = self
+                    .estado
+                    .canvas
+                    .canvas
+                    .nos
+                    .iter()
+                    .filter_map(|n| n.agente())
+                    .filter(|a| a.fica_ate_decidir)
+                    .map(|a| a.sessao.clone())
+                    .collect();
+                for s in parados {
+                    self.recrutar_de_novo(&s, cx);
+                }
+            }
+            AcaoDaFaixa::UsarUltimaBoa => self.fonte.enviar(Comando::RestaurarUltimaBoa),
+            AcaoDaFaixa::FicarComEsta => self.fonte.enviar(Comando::SubstituirCanvas(Box::new(
+                self.canvas_para_gravar(),
+            ))),
+            AcaoDaFaixa::CriarWorkRoot => self.fonte.enviar(Comando::CriarWorkRoot),
+            AcaoDaFaixa::GravarDeNovo => self
+                .fonte
+                .enviar(Comando::GravarCanvas(Box::new(self.canvas_para_gravar()))),
+        }
+        cx.notify();
+    }
+
+    // ── Agentes ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// Recruta de novo com o mesmo pedido (retomando a sessão do agente quando o adaptador declara) e tira o nó
+    /// antigo do canvas.
+    pub fn recrutar_de_novo(&mut self, sessao: &str, cx: &mut Context<Self>) {
+        let Some(a) = self.fonte.modelo().agente(sessao) else {
+            return;
+        };
+        let pedido = PedidoRecrutar {
+            adaptador: a.resumo.adaptador.clone(),
+            dir: a.resumo.dir.clone(),
+            modelo: a.resumo.estado.modelo.clone(),
+            esforco: a.esforco.clone(),
+            nome: Some(a.resumo.nome.clone()),
+            retomar_sessao: a
+                .retomavel
+                .then(|| a.resumo.sessao_agente.clone())
+                .flatten(),
+            projeto: a.resumo.projeto.clone(),
+            convocacao: a.resumo.convocacao.clone(),
+            prompt_inicial: None,
+        };
+        self.fonte.enviar(Comando::TirarDoCanvas {
+            sessao: sessao.to_owned(),
+        });
+        self.fonte.enviar(Comando::Recrutar(pedido));
+        cx.notify();
+    }
+
+    pub fn dispensar(&mut self, sessao: &str, cx: &mut Context<Self>) {
+        self.fonte.enviar(Comando::Dispensar {
+            sessao: sessao.to_owned(),
+        });
+        cx.notify();
+    }
+
+    /// O canvas local com a câmera atual, para gravar.
+    fn canvas_para_gravar(&self) -> argos_core::canvas::Canvas {
+        let mut c = self.estado.canvas.canvas.clone();
+        c.camera = self.estado.canvas.camera;
+        c
+    }
+
+    pub fn nova_nota(&mut self, cx: &mut Context<Self>) {
+        let c = &mut self.estado.canvas;
+        let centro = c.camera.centro;
+        let id = format!(
+            "nota-{}",
+            self.relogio.0.elapsed().as_millis() + self.relogio.1 as u128
+        );
+        let t = argos_core::canvas::TAMANHO_NOTA;
+        c.canvas.adicionar_nota(
+            id,
+            Ponto {
+                x: centro.x - t.w / 2.0,
+                y: centro.y - t.h / 2.0,
+            },
+            "Nota",
+        );
+        let gravar = self.canvas_para_gravar();
+        self.fonte.enviar(Comando::GravarCanvas(Box::new(gravar)));
+        cx.notify();
+    }
+
+    // ── Campo de prompt do nó (`P`) ─────────────────────────────────────────────────────────────────────────
+
+    fn abrir_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.estado.canvas.selecionado.clone() else {
+            return;
+        };
+        if s.starts_with("conv:") || self.fonte.modelo().agente(&s).is_none() {
+            return;
+        }
+        self.estado.canvas.prompt = Some(s.clone());
+        self.estado.teclado = Teclado::Prompt { agente: s };
+        self.lista_do_no = None;
+        focar_campo(&self.campo_do_no, window, cx);
+        cx.notify();
+    }
+
+    /// Comandos do adaptador do agente para a lista do `/`.
+    fn comandos_do_agente(&self, sessao: &str) -> (String, Vec<ComandoDaLista>) {
+        let m = self.fonte.modelo();
+        let Some(a) = m.agente(sessao) else {
+            return (String::new(), Vec::new());
+        };
+        let tipo = a.resumo.adaptador.clone();
+        let comandos = m
+            .registro
+            .adaptador(&tipo)
+            .and_then(|ad| ad.comandos.clone())
+            .map(|c| {
+                c.nativos
+                    .iter()
+                    .map(|k| {
+                        let mut d = ComandoDaLista::new(k.nome.0.clone(), k.descricao.clone());
+                        if let Some(arg) = &k.argumento {
+                            d = d.argumento(&arg.nome, arg.obrigatorio);
+                            let vals: Vec<&str> = arg.valores.iter().map(String::as_str).collect();
+                            d = d.valores(&vals, a.resumo.estado.modelo.as_deref());
+                        }
+                        d
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        (tipo, comandos)
+    }
+
+    fn evento_do_campo_do_no(
+        &mut self,
+        ev: &EventoDoPrompt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(sessao) = self.estado.canvas.prompt.clone() else {
+            return;
+        };
+        match ev {
+            EventoDoPrompt::Enviar(texto) => {
+                self.fonte.enviar(Comando::MandarPrompt {
+                    sessao,
+                    texto: texto.clone(),
+                });
+                self.lista_do_no = None;
+                self.campo_do_no
+                    .update(cx, |c, _| c.definir_lista_aberta(false));
+            }
+            EventoDoPrompt::Fechar => self.devolver_ao_canvas(window, cx),
+            EventoDoPrompt::Mudou(texto) => {
+                if crate::modelo::comandos::abre_lista(texto) {
+                    let (tipo, comandos) = self.comandos_do_agente(&sessao);
+                    self.lista_do_no =
+                        Some(ListaDeComandosVm::para_texto(&tipo, comandos, None, texto));
+                } else {
+                    self.lista_do_no = None;
+                }
+                let aberta = self.lista_do_no.is_some();
+                self.campo_do_no
+                    .update(cx, |c, _| c.definir_lista_aberta(aberta));
+            }
+            EventoDoPrompt::Mover(d) => {
+                if let Some(ListaDeComandosVm {
+                    conteudo:
+                        ConteudoDaLista::Itens {
+                            visiveis,
+                            escolhido,
+                        },
+                    ..
+                }) = &mut self.lista_do_no
+                {
+                    let n = visiveis.len() as i32;
+                    *escolhido = (*escolhido as i32 + d).rem_euclid(n.max(1)) as usize;
+                }
+            }
+            EventoDoPrompt::Completar => {
+                if let Some(ListaDeComandosVm {
+                    comandos,
+                    conteudo:
+                        ConteudoDaLista::Itens {
+                            visiveis,
+                            escolhido,
+                        },
+                    ..
+                }) = &self.lista_do_no
+                    && let Some(c) = visiveis.get(*escolhido).and_then(|i| comandos.get(*i))
+                {
+                    let texto = format!("/{} ", c.nome);
+                    self.campo_do_no
+                        .update(cx, |campo, cx| campo.definir_texto(&texto, window, cx));
+                    self.lista_do_no = None;
+                    self.campo_do_no
+                        .update(cx, |c, _| c.definir_lista_aberta(false));
+                }
+            }
+        }
+    }
+
+    /// O campo do nó com a lista de comandos acima, na escala do zoom (o campo em si fica em 100%: é para
+    /// digitar).
+    pub fn campo_do_no_elemento(
+        &mut self,
+        _sessao: &str,
+        _z: f32,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut v = div().relative().w_full().flex().flex_col().gap(px(4.0));
+        if let Some(l) = &self.lista_do_no {
+            let eu = cx.entity().downgrade();
+            v = v.child(div().absolute().bottom(px(44.0)).left_0().right_0().child(
+                ListaDeComandos::new(l).ao_escolher(move |i, _, w, cx| {
+                    if let Some(e) = eu.upgrade() {
+                        e.update(cx, |a, cx| {
+                            let nome = a
+                                .lista_do_no
+                                .as_ref()
+                                .and_then(|l| l.comandos.get(i))
+                                .map(|c| format!("/{} ", c.nome));
+                            if let Some(texto) = nome {
+                                a.campo_do_no
+                                    .update(cx, |c, cx| c.definir_texto(&texto, w, cx));
+                                a.lista_do_no = None;
+                                a.campo_do_no
+                                    .update(cx, |c, _| c.definir_lista_aberta(false));
+                            }
+                            cx.notify();
+                        });
+                    }
+                }),
+            ));
+        }
+        v.child(Campo::new(
+            Entrada::Prompt(self.campo_do_no.clone()),
+            "Prompt para o agente",
+        ))
+        .child(crate::componentes::campo::dica_do_prompt(&tema(cx)))
+        .into_any_element()
+    }
+
+    // ── Gestos do canvas ────────────────────────────────────────────────────────────────────────────────────
+
+    fn ponto_local(&self, p: gpui::Point<Pixels>) -> (f32, f32) {
+        let (ox, oy) = self.estado.canvas.origem;
+        (f32::from(p.x) - ox, f32::from(p.y) - oy)
+    }
+
+    pub fn canvas_mouse_desce(
+        &mut self,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Clique fora do terminal ou do campo devolve o teclado ao canvas.
+        if self.estado.teclado != Teclado::Argos {
+            self.devolver_ao_canvas(window, cx);
+        }
+        let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+        self.estado.canvas.arrasto = Some(Arrasto::Fundo { x, y });
+        if ev.button == MouseButton::Left && !self.estado.canvas.espaco {
+            self.estado.canvas.selecionado = None;
+        }
+        cx.notify();
+    }
+
+    /// Clique num nó (fora do cabeçalho e do terminal): seleciona.
+    pub fn no_clicado(&mut self, sessao: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.estado.teclado != Teclado::Argos
+            && self.estado.teclado
+                != (Teclado::Prompt {
+                    agente: sessao.to_owned(),
+                })
+        {
+            self.devolver_ao_canvas(window, cx);
+        }
+        self.estado.canvas.selecionado = Some(sessao.to_owned());
+        cx.notify();
+    }
+
+    pub fn cabecalho_desce(
+        &mut self,
+        id_no: &str,
+        sessao: &str,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        if self.estado.teclado != Teclado::Argos {
+            self.devolver_ao_canvas(window, cx);
+        }
+        self.estado.canvas.selecionado = Some(sessao.to_owned());
+        // Clique duplo no cabeçalho abre o foco.
+        if ev.click_count >= 2 {
+            self.estado.canvas.arrasto = None;
+            self.estado.abrir_foco();
+            cx.notify();
+            return;
+        }
+        if self.estado.canvas.espaco {
+            let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+            self.estado.canvas.arrasto = Some(Arrasto::Fundo { x, y });
+            return;
+        }
+        let c = &self.estado.canvas;
+        let (lx, ly) = self.ponto_local(ev.position);
+        let p = camera::para_canvas(&c.camera, c.area, lx, ly);
+        let exib = c.exibicao();
+        if let (Some(no), Some(na_tela)) = (c.canvas.no(id_no), exib.no(id_no)) {
+            // Distância do mouse ao canto do nó na exibição, mais o deslocamento da exibição (squad dobrado acima).
+            let dx = p.x - na_tela.caixa.x + (na_tela.caixa.x - no.pos.x);
+            let dy = p.y - na_tela.caixa.y + (na_tela.caixa.y - no.pos.y);
+            self.estado.canvas.arrasto = Some(Arrasto::No {
+                id: id_no.to_owned(),
+                dx,
+                dy,
+                moveu: false,
+            });
+        }
+        cx.notify();
+    }
+
+    pub fn canvas_mouse_move(
+        &mut self,
+        ev: &MouseMoveEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if ev.pressed_button.is_none() {
+            if self.estado.canvas.arrasto.is_some() {
+                self.terminar_arrasto(cx);
+            }
+            return;
+        }
+        let (lx, ly) = self.ponto_local(ev.position);
+        let c = &mut self.estado.canvas;
+        match c.arrasto.clone() {
+            Some(Arrasto::Fundo { x, y }) => {
+                let (nx, ny) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                let cam = camera::arrastar(c.camera, nx - x, ny - y);
+                c.mexer(cam);
+                c.arrasto = Some(Arrasto::Fundo { x: nx, y: ny });
+                cx.notify();
+            }
+            Some(Arrasto::No { id, dx, dy, .. }) => {
+                let p = camera::para_canvas(&c.camera, c.area, lx, ly);
+                c.canvas.mover(
+                    &id,
+                    Ponto {
+                        x: (p.x - dx).round(),
+                        y: (p.y - dy).round(),
+                    },
+                );
+                c.arrasto = Some(Arrasto::No {
+                    id,
+                    dx,
+                    dy,
+                    moveu: true,
+                });
+                cx.notify();
+            }
+            None => {}
+        }
+    }
+
+    pub fn canvas_mouse_sobe(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
+        self.terminar_arrasto(cx);
+    }
+
+    fn terminar_arrasto(&mut self, cx: &mut Context<Self>) {
+        if let Some(Arrasto::No { moveu: true, .. }) = self.estado.canvas.arrasto.take() {
+            let gravar = self.canvas_para_gravar();
+            self.fonte.enviar(Comando::GravarCanvas(Box::new(gravar)));
+        }
+        self.estado.canvas.arrasto = None;
+        cx.notify();
+    }
+
+    pub fn canvas_roda(&mut self, ev: &ScrollEvent, cx: &mut Context<Self>) {
+        let d = ev.delta.pixel_delta(px(20.0));
+        let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+        let c = &mut self.estado.canvas;
+        if ev.modifiers.control || ev.modifiers.platform {
+            let (lx, ly) = {
+                let (ox, oy) = c.origem;
+                (f32::from(ev.position.x) - ox, f32::from(ev.position.y) - oy)
+            };
+            let z = c.camera.zoom * camera::fator_da_roda(-dy);
+            let cam = camera::zoom_em(c.camera, c.area, lx, ly, z);
+            c.mexer(cam);
+        } else if ev.modifiers.shift && dx == 0.0 {
+            let cam = camera::arrastar(c.camera, dy, 0.0);
+            c.mexer(cam);
+        } else {
+            let cam = camera::arrastar(c.camera, dx, dy);
+            c.mexer(cam);
+        }
+        cx.notify();
+    }
+
+    pub fn canvas_pinca(&mut self, ev: &PinchEvent, cx: &mut Context<Self>) {
+        let c = &mut self.estado.canvas;
+        let (ox, oy) = c.origem;
+        let (lx, ly) = (f32::from(ev.position.x) - ox, f32::from(ev.position.y) - oy);
+        let cam = camera::zoom_em(c.camera, c.area, lx, ly, c.camera.zoom * (1.0 + ev.delta));
+        c.mexer(cam);
+        cx.notify();
+    }
+
+    pub fn zoom_passo(&mut self, mais: bool, cx: &mut Context<Self>) {
+        let c = &mut self.estado.canvas;
+        let z = camera::passo(c.camera.zoom, mais);
+        let cam = camera::zoom_em(c.camera, c.area, c.area.w / 2.0, c.area.h / 2.0, z);
+        let agora = self.fonte.modelo().agora_ms;
+        c.ir_para(cam, agora);
+        c.enquadrado = None;
+        cx.notify();
     }
 
     fn ir(&mut self, d: Destino, window: &mut Window, cx: &mut Context<Self>) {
@@ -82,18 +1275,57 @@ impl Argos {
         }
     }
 
-    fn escolher_opcao(&mut self, n: usize, cx: &mut Context<Self>) {
-        // A resposta ao agente entra com o núcleo; aqui só a seleção da opção existe.
-        let _ = n;
-        cx.notify();
-    }
-
     fn contexto_de_teclas(&self) -> KeyContext {
         let mut k = KeyContext::default();
         k.add(acoes::CONTEXTO);
         k.add(self.estado.area.contexto());
         k
     }
+
+    /// A proposta da conversa como cartão, com Aceitar, Mudar e Cancelar.
+    fn proposta_na_conversa(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let m = self.fonte.modelo();
+        let p = m.proposta_na_conversa()?.clone();
+        let espera = Espera::Proposta(p.clone());
+        let vm = mapear::decisao(&espera, m, &[]);
+        let eu = cx.entity().downgrade();
+        let id = p.id.clone();
+        let mut card = Decisao::new(&vm).ao_responder(move |r, _, w, cx| {
+            if let Some(e) = eu.upgrade() {
+                e.update(cx, |a, cx| {
+                    let Some(p) = a
+                        .fonte
+                        .modelo()
+                        .propostas
+                        .iter()
+                        .find(|x| x.id == id)
+                        .cloned()
+                    else {
+                        return;
+                    };
+                    let e = Espera::Proposta(p);
+                    match r {
+                        0 => a.mandar_escolha(&e, Escolha::Aceitar),
+                        1 => {
+                            a.texto_da_decisao = Some((e.id(), TextoPedido::Mudar));
+                            focar_campo(&a.campo_do_coordenador, w, cx);
+                            a.estado.teclado = Teclado::CampoDoCoordenador;
+                        }
+                        _ => a.mandar_escolha(&e, Escolha::Cancelar),
+                    }
+                    cx.notify();
+                });
+            }
+        });
+        card = card.em_foco(false);
+        Some(card.into_any_element())
+    }
+}
+
+/// Dá o teclado a um campo de prompt.
+fn focar_campo(c: &Entity<CampoDePrompt>, window: &mut Window, cx: &mut App) {
+    let e = c.read(cx).estado().clone();
+    e.update(cx, |e, cx| e.focus(window, cx));
 }
 
 impl Focusable for Argos {
@@ -104,46 +1336,117 @@ impl Focusable for Argos {
 
 impl Render for Argos {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.conferir_teclado(window, cx);
         let t = tema(cx);
-        let estado = &self.estado;
         let eu = cx.entity().downgrade();
-        let trilho =
-            Trilho::new(estado.area.destino(), estado.esperando()).ao_ir(move |d, _, w, cx| {
+        let trilho = Trilho::new(self.estado.area.destino(), self.estado.esperando()).ao_ir(
+            move |d, _, w, cx| {
                 if let Some(e) = eu.upgrade() {
                     e.update(cx, |a, cx| a.ir(d, w, cx));
                 }
-            });
+            },
+        );
 
-        let campo = Campo::new(
-            Entrada::Prompt(self.campo_do_coordenador.clone()),
-            "Peça ao time",
-        )
-        .icone(hades_ui::IconName::MessagesSquare);
-        let campo = match &estado.coluna.erro_do_coordenador {
-            Some(e) => campo.desativado(e.clone()),
-            None => campo,
+        let largura_janela = f32::from(window.viewport_size().width);
+        let largura_coluna = if largura_janela < JANELA_ESTREITA {
+            COLUNA_ESTREITA
+        } else {
+            medida::COLUNA
         };
-        let coluna = ColunaDoCoordenador::new(&estado.coluna)
-            .campo(campo)
-            .em_foco(estado.decisao_em_foco)
-            .ao_abrir({
-                let eu = cx.entity().downgrade();
-                move |i, _, _, cx| {
-                    if let Some(e) = eu.upgrade() {
-                        e.update(cx, |a, cx| {
-                            a.estado.coluna.aberta = i;
-                            cx.notify();
-                        });
-                    }
+        // Recolhidas que cabem abaixo da aberta (cada uma ~44 px); o resto vira "+N abaixo".
+        let altura_janela = f32::from(window.viewport_size().height);
+        let cabem = (((altura_janela - ALTURA_SEM_RECOLHIDAS) / ALTURA_DA_RECOLHIDA).floor() as i32)
+            .max(1) as usize;
+        let mut coluna = ColunaDoCoordenador::new(&self.estado.coluna)
+            .cabem(cabem)
+            .recrutando(self.estado.canvas.propostos.len())
+            .campo(
+                Campo::new(
+                    Entrada::Prompt(self.campo_do_coordenador.clone()),
+                    "Peça ao time",
+                )
+                .icone(hades_ui::IconName::MessagesSquare),
+            )
+            .largura(largura_coluna)
+            .em_foco(self.estado.decisao_em_foco && self.estado.teclado == Teclado::Argos);
+        {
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_abrir(move |i, _, _, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| {
+                        a.abrir_decisao(i);
+                        cx.notify();
+                    });
                 }
             });
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_ver_historico(move |_, w, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| a.ir(Destino::Historico, w, cx));
+                }
+            });
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_responder(move |i, r, _, w, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| a.responder(i, r, w, cx));
+                }
+            });
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_escolher(move |i, k, _, w, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| {
+                        a.estado.coluna.aberta = i;
+                        a.escolher_opcao(k + 1, w, cx);
+                    });
+                }
+            });
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_abrir_terminal(move |i, _, w, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| {
+                        a.estado.coluna.aberta = i;
+                        a.abrir_terminal_da_decisao(w, cx);
+                    });
+                }
+            });
+        }
+        if let Some(e) = &self.estado.coluna.erro_do_coordenador {
+            coluna = coluna.campo(
+                Campo::new(
+                    Entrada::Prompt(self.campo_do_coordenador.clone()),
+                    "Peça ao time",
+                )
+                .icone(hades_ui::IconName::MessagesSquare)
+                .desativado(e.clone()),
+            );
+        }
+        // Texto livre da decisão aberta: pergunta que aceita texto, ou depois de "Pedir mudança"/"Mudar".
+        let aberta = self.estado.coluna.aberta;
+        let mostra_livre = match (
+            self.estado.coluna.decisoes.get(aberta).map(|d| &d.pedido),
+            &self.texto_da_decisao,
+            self.esperas.get(aberta),
+        ) {
+            (_, Some((id, _)), Some(e)) if *id == e.id() => true,
+            (Some(Pedido::Pergunta { texto_livre, .. }), _, _) => *texto_livre,
+            _ => false,
+        };
+        if mostra_livre {
+            coluna = coluna.campo_livre(Campo::new(
+                Entrada::Prompt(self.campo_livre.clone()),
+                "Responder com texto",
+            ));
+        }
+        if let Some(p) = self.proposta_na_conversa(cx) {
+            coluna = coluna.proposta(p);
+        }
 
-        let conteudo = match estado.area {
-            Area::Canvas => telas::canvas::render(estado, window, cx),
-            Area::Foco => telas::foco::render(estado, window, cx),
-            Area::Adaptadores => telas::adaptadores::render(estado, window, cx),
-            Area::Historico => telas::historico::render(estado, window, cx),
-            Area::Squads => telas::squads::render(estado, window, cx),
+        let conteudo = match self.estado.area {
+            Area::Canvas => telas::canvas::render(self, window, cx),
+            Area::Foco => telas::foco::render(&self.estado, window, cx),
+            Area::Adaptadores => telas::adaptadores::render(&self.estado, window, cx),
+            Area::Historico => telas::historico::render(&self.estado, window, cx),
+            Area::Squads => telas::squads::render(&self.estado, window, cx),
         };
         let mut area = div()
             .id("area")
@@ -154,17 +1457,18 @@ impl Render for Argos {
             .overflow_hidden()
             .bg(t.canvas)
             .child(conteudo);
-        if let Some(f) = estado.faixa_visivel() {
-            area = area.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .child(Faixa::new("faixa-da-area", f)),
-            );
+        if let Some(f) = self.estado.faixa_visivel() {
+            let mut faixa = Faixa::new("faixa-da-area", f);
+            if self.acao_da_faixa_visivel().is_some() {
+                faixa = faixa.ao_agir(cx.listener(|a: &mut Argos, _: &ClickEvent, _, cx| {
+                    if let Some(acao) = a.acao_da_faixa_visivel() {
+                        a.agir_na_faixa(acao, cx);
+                    }
+                }));
+            }
+            area = area.child(div().absolute().top_0().left_0().right_0().child(faixa));
         }
-        if let Some(flutuante) = telas::recrutar::render(estado, window, cx) {
+        if let Some(flutuante) = telas::recrutar::render(&self.estado, window, cx) {
             area = area.child(div().absolute().inset_0().child(flutuante));
         }
 
@@ -179,30 +1483,54 @@ impl Render for Argos {
             .font_family(fonte::SANS)
             .text_size(px(tipo::BODY.tamanho))
             .line_height(px(tipo::BODY.linha))
+            .on_key_down(cx.listener(|a, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "space"
+                    && a.estado.teclado == Teclado::Argos
+                    && a.estado.area == Area::Canvas
+                    && !a.estado.canvas.espaco
+                {
+                    a.estado.canvas.espaco = true;
+                    cx.notify();
+                }
+            }))
+            .on_key_up(cx.listener(|a, ev: &KeyUpEvent, _, cx| {
+                if ev.keystroke.key == "space" && a.estado.canvas.espaco {
+                    a.estado.canvas.espaco = false;
+                    cx.notify();
+                }
+            }))
             .on_action(cx.listener(|a, _: &FocarCoordenador, window, cx| {
                 a.estado.teclado = Teclado::CampoDoCoordenador;
-                let entrada = a.campo_do_coordenador.read(cx).estado().clone();
-                entrada.update(cx, |e, cx| e.focus(window, cx));
+                focar_campo(&a.campo_do_coordenador, window, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &ProximaDecisao, _, cx| {
-                a.estado.proxima_decisao();
+                let i = (a.estado.coluna.aberta + 1).min(a.esperas.len().saturating_sub(1));
+                a.abrir_decisao(i);
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &DecisaoAnterior, _, cx| {
-                a.estado.decisao_anterior();
+                let i = a.estado.coluna.aberta.saturating_sub(1);
+                a.abrir_decisao(i);
                 cx.notify();
             }))
-            .on_action(cx.listener(|a, _: &AceitarRecomendada, _, cx| a.escolher_opcao(1, cx)))
-            .on_action(cx.listener(|a, _: &Opcao1, _, cx| a.escolher_opcao(1, cx)))
-            .on_action(cx.listener(|a, _: &Opcao2, _, cx| a.escolher_opcao(2, cx)))
-            .on_action(cx.listener(|a, _: &Opcao3, _, cx| a.escolher_opcao(3, cx)))
-            .on_action(cx.listener(|a, _: &Opcao4, _, cx| a.escolher_opcao(4, cx)))
-            .on_action(cx.listener(|a, _: &Opcao5, _, cx| a.escolher_opcao(5, cx)))
-            .on_action(cx.listener(|a, _: &Opcao6, _, cx| a.escolher_opcao(6, cx)))
-            .on_action(cx.listener(|a, _: &Opcao7, _, cx| a.escolher_opcao(7, cx)))
-            .on_action(cx.listener(|a, _: &Opcao8, _, cx| a.escolher_opcao(8, cx)))
-            .on_action(cx.listener(|a, _: &Opcao9, _, cx| a.escolher_opcao(9, cx)))
+            .on_action(cx.listener(|a, _: &AceitarRecomendada, w, cx| {
+                a.aceitar_recomendada(w, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|a, _: &Opcao1, w, cx| a.escolher_opcao(1, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao2, w, cx| a.escolher_opcao(2, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao3, w, cx| a.escolher_opcao(3, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao4, w, cx| a.escolher_opcao(4, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao5, w, cx| a.escolher_opcao(5, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao6, w, cx| a.escolher_opcao(6, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao7, w, cx| a.escolher_opcao(7, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao8, w, cx| a.escolher_opcao(8, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao9, w, cx| a.escolher_opcao(9, w, cx)))
+            .on_action(cx.listener(|a, _: &AbrirTerminalDaDecisao, w, cx| {
+                a.abrir_terminal_da_decisao(w, cx);
+            }))
+            .on_action(cx.listener(|a, _: &PromptNoNo, w, cx| a.abrir_prompt(w, cx)))
             .on_action(cx.listener(|a, _: &AbrirFoco, _, cx| {
                 if a.estado.abrir_foco() {
                     cx.notify();
@@ -210,7 +1538,15 @@ impl Render for Argos {
             }))
             .on_action(cx.listener(|a, _: &Voltar, window, cx| {
                 if a.estado.voltar() {
+                    a.estado.canvas.prompt = None;
                     window.focus(&a.foco, cx);
+                    cx.notify();
+                } else if a.estado.area == Area::Canvas && a.estado.canvas.selecionado.is_some() {
+                    a.estado.canvas.selecionado = None;
+                    cx.notify();
+                } else if let Some(p) = a.fonte.modelo().proposta_na_conversa().cloned() {
+                    // Proposta na conversa: Esc cancela e volta às decisões.
+                    a.mandar_escolha(&Espera::Proposta(p), Escolha::Cancelar);
                     cx.notify();
                 }
             }))
@@ -220,6 +1556,7 @@ impl Render for Argos {
             }))
             .on_action(cx.listener(|a, _: &DevolverTeclado, window, cx| {
                 if a.estado.devolver_teclado() {
+                    a.estado.decisao_em_foco = true;
                     window.focus(&a.foco, cx);
                     cx.notify();
                 }
@@ -249,7 +1586,7 @@ impl Render for Argos {
                     .flex()
                     .flex_col()
                     .child(div().flex_1().min_h_0().flex().child(coluna).child(area))
-                    .child(BarraDeEstado::new(&estado.barra)),
+                    .child(BarraDeEstado::new(&self.estado.barra)),
             )
     }
 }
@@ -258,7 +1595,7 @@ impl Render for Argos {
 pub fn abrir_janela(
     cx: &mut App,
     estado: EstadoDoApp,
-    fonte: Box<dyn crate::fonte::Fonte>,
+    fonte: Box<dyn Fonte>,
     tamanho: Option<(f32, f32)>,
 ) {
     let mut opcoes = janela(cx);

@@ -85,6 +85,11 @@ pub struct ColunaDoCoordenador {
     ao_abrir: Option<AoIndice>,
     ao_abrir_terminal: Option<AoIndice>,
     ao_recrutar_outro: Option<AoClicar>,
+    proposta: Option<AnyElement>,
+    largura: f32,
+    ao_ver_historico: Option<AoClicar>,
+    cabem: Option<usize>,
+    recrutando: usize,
 }
 
 impl ColunaDoCoordenador {
@@ -100,7 +105,45 @@ impl ColunaDoCoordenador {
             ao_abrir: None,
             ao_abrir_terminal: None,
             ao_recrutar_outro: None,
+            proposta: None,
+            largura: medida::COLUNA,
+            ao_ver_historico: None,
+            cabem: None,
+            recrutando: 0,
         }
+    }
+
+    /// Proposta do coordenador na conversa (o cartão da proposta, com Aceitar, Mudar e Cancelar).
+    pub fn proposta(mut self, el: impl IntoElement) -> Self {
+        self.proposta = Some(el.into_any_element());
+        self
+    }
+
+    /// "Ver as respondidas no Histórico", no vazio.
+    pub fn ao_ver_historico(
+        mut self,
+        f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.ao_ver_historico = Some(Rc::new(f));
+        self
+    }
+
+    /// Quantas decisões recolhidas cabem abaixo da aberta; as outras viram "+N abaixo", com os nomes.
+    pub fn cabem(mut self, n: usize) -> Self {
+        self.cabem = Some(n);
+        self
+    }
+
+    /// Proposta de recrutar `n` agentes na conversa: o pé diz o que Enter e Esc fazem com ela.
+    pub fn recrutando(mut self, n: usize) -> Self {
+        self.recrutando = n;
+        self
+    }
+
+    /// Largura da coluna (392 px; 320 px em janelas estreitas).
+    pub fn largura(mut self, l: f32) -> Self {
+        self.largura = l;
+        self
     }
 
     /// O campo "Peça ao time" (um [`super::Campo`] com [`super::CampoDePrompt`]). Sem ele, mostra o campo parado.
@@ -237,6 +280,10 @@ impl RenderOnce for ColunaDoCoordenador {
             );
         }
 
+        if let Some(p) = self.proposta {
+            topo = topo.child(p);
+        }
+
         // Decisões.
         let mut titulo = linha(8.0).child(titulo_de_secao("Decisões", &t));
         if !vm.decisoes.is_empty() {
@@ -254,30 +301,58 @@ impl RenderOnce for ColunaDoCoordenador {
             .aria_label("Decisões")
             .child(titulo);
         if vm.vazia() {
+            // Caixa tracejada: check, "Ninguém espera você", quantos trabalham e o caminho para as respondidas.
+            let mut link = linha(4.0)
+                .id("ver-respondidas")
+                .mt(px(4.0))
+                .estilo(tipo::SMALL)
+                .peso(600.0)
+                .text_color(t.text)
+                .cursor_pointer()
+                .role(Role::Link)
+                .aria_label("Ver as respondidas no Histórico")
+                .child("Ver as respondidas no Histórico")
+                .child(Icon::new(IconName::ChevronRight).size(px(12.0)));
+            if let Some(f) = self.ao_ver_historico.clone() {
+                link = link.on_click(move |ev, w, cx| f(ev, w, cx));
+            }
             lista = lista.child(
                 coluna(6.0)
-                    .pt(px(36.0))
-                    .px(px(4.0))
+                    .id("ninguem-espera")
+                    .p(px(14.0))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(t.border_hover)
+                    .role(Role::Status)
+                    .child(Icon::new(IconName::Check).size(px(16.0)).color(t.success))
                     .child(
                         div()
-                            .font_family(fonte::DISPLAY)
-                            .text_size(px(18.0))
-                            .line_height(px(24.0))
+                            .estilo(tipo::BODY_STRONG)
                             .text_color(t.text)
-                            .child("Ninguém espera você."),
+                            .child("Ninguém espera você"),
                     )
                     .child(
                         div()
-                            .estilo(tipo::BODY)
-                            .line_height(px(19.0))
+                            .estilo(tipo::SMALL)
+                            .line_height(px(17.0))
                             .text_color(t.text_muted)
                             .child(SharedString::from(vm.texto_do_vazio())),
-                    ),
+                    )
+                    .child(link),
             );
         }
         let mut campo_livre = self.campo_livre;
+        let mut recolhidas = 0usize;
+        let mut abaixo: Vec<(usize, &str)> = Vec::new();
         for (i, d) in vm.decisoes.iter().enumerate() {
             let aberta = i == vm.aberta;
+            if !aberta {
+                recolhidas += 1;
+                if self.cabem.is_some_and(|n| recolhidas > n) {
+                    abaixo.push((i, d.agente.as_str()));
+                    continue;
+                }
+            }
             let mut card = Decisao::new(d)
                 .recolhida(!aberta)
                 .em_foco(aberta && self.em_foco);
@@ -300,6 +375,45 @@ impl RenderOnce for ColunaDoCoordenador {
             }
             lista = lista.child(card);
         }
+        if let Some(&(primeira, _)) = abaixo.first() {
+            let nomes = abaixo
+                .iter()
+                .map(|(_, n)| *n)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let mut mais = linha(8.0)
+                .id("decisoes-abaixo")
+                .flex_none()
+                .h(px(32.0))
+                .px(px(10.0))
+                .border_1()
+                .border_dashed()
+                .border_color(t.border_hover)
+                .estilo(tipo::CAPTION)
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(format!("Mais {} decisões abaixo: {nomes}", abaixo.len()))
+                .child(
+                    div()
+                        .flex_none()
+                        .peso(600.0)
+                        .text_color(t.text)
+                        .child(SharedString::from(format!("+{} abaixo", abaixo.len()))),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(t.text_muted)
+                        .child(SharedString::from(nomes)),
+                );
+            if let Some(f) = self.ao_abrir.clone() {
+                mais = mais.on_click(move |e, w, cx| f(primeira, e, w, cx));
+            }
+            lista = lista.child(mais);
+        }
 
         // Pé: dica de teclas.
         let pe = linha(4.0)
@@ -314,12 +428,28 @@ impl RenderOnce for ColunaDoCoordenador {
             .whitespace_nowrap();
         let pe = if com_erro {
             pe.child("As decisões dos agentes continuam aqui.")
+        } else if self.recrutando > 0 {
+            let recruta = match self.recrutando {
+                1 => "recruta".to_owned(),
+                n => format!("recruta os {n}"),
+            };
+            pe.child(Tecla::new("Enter"))
+                .child(SharedString::from(recruta))
+                .child(div().w(px(8.0)))
+                .child(Tecla::new("Esc"))
+                .child("cancela e volta às decisões")
         } else {
             if vm.vazia() {
                 pe.child(Tecla::new("/")).child("pedir ao time")
             } else {
+                // Na coluna estreita (320 px) a dica encurta para caber numa linha.
+                let aceita = if self.largura < medida::COLUNA {
+                    "aceita"
+                } else {
+                    "aceita a recomendada"
+                };
                 pe.child(Tecla::new("Enter"))
-                    .child("aceita a recomendada")
+                    .child(aceita)
                     .child(div().w(px(8.0)))
                     .child(Tecla::new("1"))
                     .child(Tecla::new("2"))
@@ -334,7 +464,7 @@ impl RenderOnce for ColunaDoCoordenador {
         coluna(0.0)
             .id("coluna-do-coordenador")
             .flex_none()
-            .w(px(medida::COLUNA))
+            .w(px(self.largura))
             .h_full()
             .bg(t.surface)
             .border_r_1()

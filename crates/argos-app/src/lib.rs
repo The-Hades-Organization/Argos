@@ -17,6 +17,7 @@ pub mod galeria;
 pub mod modelo;
 pub mod telas;
 pub mod tema;
+pub mod terminal;
 
 pub use app::{Argos, abrir_janela};
 

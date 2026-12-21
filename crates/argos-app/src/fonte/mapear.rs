@@ -631,6 +631,74 @@ pub fn resumo_do_grupo(agentes: &[&Agente]) -> String {
     )
 }
 
+/// O que um botão de resposta de uma decisão faz.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcaoDaResposta {
+    /// Manda esta escolha.
+    Escolher(Escolha),
+    /// Pede texto antes (Pedir mudança no plano, Mudar na proposta).
+    PedirTexto(TextoPedido),
+    /// Agente com erro: recrutar de novo.
+    RecrutarDeNovo,
+    /// Agente com erro: abre o foco nas últimas linhas.
+    VerUltimas,
+    /// Agente com erro: dispensar.
+    Dispensar,
+}
+
+/// Que texto a resposta pede.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextoPedido {
+    /// Pergunta: resposta livre.
+    Livre,
+    /// Plano: pedir mudança.
+    Mudanca,
+    /// Proposta: mudar.
+    Mudar,
+}
+
+impl TextoPedido {
+    /// A escolha com o texto digitado.
+    pub fn escolha(self, texto: &str) -> Escolha {
+        match self {
+            TextoPedido::Livre => Escolha::Texto(texto.to_owned()),
+            TextoPedido::Mudanca => Escolha::PedirMudanca(texto.to_owned()),
+            TextoPedido::Mudar => Escolha::Mudar(texto.to_owned()),
+        }
+    }
+}
+
+/// O botão `r` (na ordem de [`crate::modelo::DecisaoVm::respostas`]) da espera `e`, cujo cartão mostra `pedido`.
+pub fn acao_da_resposta(e: &Espera, pedido: &Pedido, r: usize) -> Option<AcaoDaResposta> {
+    use AcaoDaResposta::*;
+    Some(match (pedido, r) {
+        (Pedido::Permissao { .. }, r) => Escolher(escolha_por_numero(e, r + 1)?),
+        (Pedido::Plano { .. }, 0) => Escolher(Escolha::AprovarPlano),
+        (Pedido::Plano { .. }, 1) => PedirTexto(TextoPedido::Mudanca),
+        (Pedido::Plano { .. }, 2) => Escolher(Escolha::RecusarPlano),
+        (Pedido::Proposta { .. }, 0) => Escolher(Escolha::Aceitar),
+        (Pedido::Proposta { .. }, 1) => PedirTexto(TextoPedido::Mudar),
+        (Pedido::Proposta { .. }, 2) => Escolher(Escolha::Cancelar),
+        (Pedido::Atencao { .. }, 0) => RecrutarDeNovo,
+        (Pedido::Atencao { .. }, 1) => VerUltimas,
+        (Pedido::Atencao { .. }, 2) => Dispensar,
+        (Pedido::Pergunta { .. }, _) => return None,
+        _ => return None,
+    })
+}
+
+/// A tecla de número `n` (1–9) na decisão aberta: opção da pergunta na ordem mostrada, ou o botão numerado.
+pub fn acao_do_numero(e: &Espera, pedido: &Pedido, n: usize) -> Option<AcaoDaResposta> {
+    match pedido {
+        Pedido::Pergunta { .. } => escolha_por_numero(e, n).map(AcaoDaResposta::Escolher),
+        Pedido::Permissao { .. } => acao_da_resposta(e, pedido, n.checked_sub(1)?),
+        // Só a primária tem número no plano; na proposta os três seguem a ordem dos botões.
+        Pedido::Plano { .. } if n == 1 => Some(AcaoDaResposta::Escolher(Escolha::AprovarPlano)),
+        Pedido::Proposta { .. } => acao_da_resposta(e, pedido, n.checked_sub(1)?),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -788,5 +856,50 @@ mod tests {
         assert_eq!(aceitar, "Recrutar 1");
         assert_eq!(itens[0].titulo, "revisor-codex");
         assert_eq!(itens[0].descricao.as_deref(), Some("codex · gpt-5"));
+    }
+    #[test]
+    fn botoes_e_numeros_viram_a_acao_certa() {
+        let f = FonteDemo::nova(Cenario::Padrao, AGORA);
+        let m = f.modelo();
+        let esperas = m.esperas();
+        let col = coluna(m, &esperas, 0, &|_| Vec::new());
+        let achar = |p: fn(&Pedido) -> bool| {
+            let i = col.decisoes.iter().position(|d| p(&d.pedido)).unwrap();
+            (&esperas[i], &col.decisoes[i].pedido)
+        };
+        let (e, p) = achar(|p| matches!(p, Pedido::Permissao { .. }));
+        assert_eq!(
+            acao_da_resposta(e, p, 0),
+            Some(AcaoDaResposta::Escolher(Escolha::Permitir))
+        );
+        assert_eq!(
+            acao_do_numero(e, p, 3),
+            Some(AcaoDaResposta::Escolher(Escolha::Negar))
+        );
+        let (e, p) = achar(|p| matches!(p, Pedido::Plano { .. }));
+        assert_eq!(
+            acao_da_resposta(e, p, 1),
+            Some(AcaoDaResposta::PedirTexto(TextoPedido::Mudanca))
+        );
+        assert_eq!(acao_do_numero(e, p, 2), None);
+        let (e, p) = achar(|p| matches!(p, Pedido::Proposta { .. }));
+        assert_eq!(
+            acao_da_resposta(e, p, 2),
+            Some(AcaoDaResposta::Escolher(Escolha::Cancelar))
+        );
+        let (e, p) = achar(|p| matches!(p, Pedido::Pergunta { .. }));
+        assert_eq!(acao_da_resposta(e, p, 0), None);
+        // A recomendada aparece primeiro: o 1 é ela.
+        assert_eq!(
+            acao_do_numero(e, p, 1).map(|a| match a {
+                AcaoDaResposta::Escolher(x) => Some(x),
+                _ => None,
+            }),
+            Some(escolha_recomendada(e))
+        );
+        assert_eq!(
+            TextoPedido::Mudar.escolha("dois só"),
+            Escolha::Mudar("dois só".into())
+        );
     }
 }

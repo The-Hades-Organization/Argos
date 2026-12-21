@@ -81,6 +81,9 @@ const COLS: u16 = 64;
 const LINHAS: u16 = 20;
 
 // Pedaços de ANSI.
+/// Projeto e os agentes dele (nome, adaptador, estado) no cenário "muitos".
+type GrupoDaDemo = (&'static str, &'static [(&'static str, &'static str, u8)]);
+
 const APAGADO: &str = "\x1b[2m";
 const VERDE: &str = "\x1b[32m";
 const VERMELHO: &str = "\x1b[31m";
@@ -615,7 +618,7 @@ impl FonteDemo {
             .ha(3 * MIN)
             .modelo("sonnet", Some("alto"))
             .custo(0.41, Some(30)),
-            Some((0.0, 380.0, 400.0, 240.0)),
+            Some((0.0, 420.0, 400.0, 240.0)),
             "> causa.md entregue ao squad\r\n",
         );
         let mut p_autor = Pendencia::padrao(
@@ -636,7 +639,7 @@ impl FonteDemo {
             .ha(6 * MIN)
             .modelo("sonnet", Some("alto"))
             .custo(0.30, Some(41)),
-            Some((424.0, 380.0, 400.0, 240.0)),
+            Some((424.0, 420.0, 400.0, 240.0)),
             &[
                 lendo("Lendo causa.md do investigador"),
                 "Pergunta: posso rodar os testes de concorrência?\r\n".into(),
@@ -708,7 +711,7 @@ impl FonteDemo {
             .ha(12 * SEG)
             .modelo("sonnet", Some("alto"))
             .custo(0.48, Some(61)),
-            Some((0.0, 676.0, 400.0, 300.0)),
+            Some((0.0, 750.0, 400.0, 300.0)),
             &[
                 lendo("Editando docs/proposta/uso.md"),
                 format!("  {VERDE}+ ## Responder sem abrir o terminal{FIM}\r\n"),
@@ -731,7 +734,7 @@ impl FonteDemo {
                 .modelo("2.5 pro", None)
                 .custo(0.09, Some(12))
                 .inferido(),
-            Some((424.0, 676.0, 400.0, 300.0)),
+            Some((424.0, 750.0, 400.0, 300.0)),
             "> Resumo pronto em docs/canvas.md\r\n",
         );
         self.agente(
@@ -744,7 +747,7 @@ impl FonteDemo {
             .ha(MIN)
             .modelo("opus", Some("alto"))
             .custo(0.52, Some(63)),
-            Some((848.0, 676.0, 400.0, 300.0)),
+            Some((848.0, 750.0, 400.0, 300.0)),
             &[
                 lendo("Lendo crates/argos-core/src/protocolo.rs"),
                 "Escrevendo o laço do socket em argos-sessao.\r\n".into(),
@@ -890,7 +893,7 @@ impl FonteDemo {
             }
             self.agente(
                 d,
-                Some((i as f32 * (w + 24.0), 640.0, w, h)),
+                Some((i as f32 * (w + 24.0), 670.0, w, h)),
                 &lendo("Editando docs/proposta/uso.md"),
             );
         }
@@ -958,7 +961,7 @@ impl FonteDemo {
         self.m.custos.dia_usd = 11.40;
         let w = 400.0;
         let h = 300.0;
-        let grupos: [(&str, &[(&str, &str, u8)]); 3] = [
+        let grupos: [GrupoDaDemo; 3] = [
             (
                 "Hades-Core",
                 &[
@@ -1156,7 +1159,7 @@ impl FonteDemo {
             .ha(5 * MIN)
             .modelo("qwen3-coder", Some("alto"))
             .custo(0.09, Some(17)),
-            Some((0.0, 420.0, 400.0, 300.0)),
+            Some((0.0, 520.0, 400.0, 300.0)),
             &[
                 lendo("Lendo crates/core/src/diario.rs"),
                 "Pergunta: manter o campo \"ts\" em segundos\r\n".into(),
@@ -1169,7 +1172,7 @@ impl FonteDemo {
                 .ha(3 * MIN)
                 .modelo("agy", Some("padrão"))
                 .custo(0.31, Some(44)),
-            Some((424.0, 420.0, 400.0, 300.0)),
+            Some((424.0, 520.0, 400.0, 300.0)),
             "$ cargo test -p hades-core lock\r\nrunning 18 tests\r\n",
         );
         self.agente(
@@ -1189,7 +1192,7 @@ impl FonteDemo {
             )
             .ha(9 * MIN)
             .modelo("gpt-5", Some("médio")),
-            Some((900.0, 420.0, 400.0, 300.0)),
+            Some((900.0, 520.0, 400.0, 300.0)),
             "",
         );
         let p = proposta_aberta(
