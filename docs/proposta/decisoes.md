@@ -56,7 +56,7 @@ cursor, tamanho e polling).
 ## Adaptador de agente como arquivo de dados
 
 **Decisão:** cada tipo de agente é um arquivo declarado e versionado (identidade, iniciar, mandar prompt, comandos,
-ler estado, responder, custo e contexto) ([arquitetura.md](arquitetura.md#contrato-de-adaptador)). **Por quê:** agente novo entra sem
+ler estado, responder, custo e contexto e, opcional, trocar modelo) ([arquitetura.md](arquitetura.md#contrato-de-adaptador)). **Por quê:** agente novo entra sem
 recompilar e sem código específico espalhado. **Custa:** o contrato precisa cobrir agentes que só se leem pela tela,
 com estado marcado como inferido. **Descartadas:** um módulo Rust por agente; suporte só ao Claude Code.
 
@@ -85,6 +85,16 @@ leitura; `O` abre o arquivo no editor do dono e a tela recarrega ao salvar. As p
 recrutas. Versão nova que não carrega deixa os vivos na última válida, com o erro à vista. **Por quê:** o arquivo é a
 fonte, e um formulário repetiria o formato; consertar um padrão de tela não pode esperar o agente encerrar.
 **Descartadas:** formulário de edição na tela; mudança valendo só para recrutas novos.
+
+## Trocar modelo como oitava parte do contrato
+
+**Decisão:** trocar o modelo de um agente no meio do trabalho é uma parte opcional nova do contrato de adaptador. O
+adaptador declara como pedir a troca (comando na sessão, tecla ou recrutar de novo retomando a sessão) e como
+confirmar que ela pegou (arquivo de sessão ou padrão de tela), com prazo; enquanto isso o agente fica "trocando", e a
+troca que não confirma vira aviso. O foco ganha "Trocar modelo", desabilitado com o motivo quando o adaptador não
+declara ([arquitetura.md](arquitetura.md#contrato-de-adaptador)). **Por quê:** escolha do dono em 2026-12-21. **Custa:**
+uma oitava parte no contrato, o estado "trocando" com prazo e o caso da troca que não confirma. **Descartadas:**
+recrutar de novo com outro modelo como único caminho; deixar a troca fora do Argos, no terminal do agente.
 
 ## Sem o work root, o Argos funciona para agentes avulsos
 

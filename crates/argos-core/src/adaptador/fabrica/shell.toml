@@ -1,0 +1,25 @@
+# Adaptador de fábrica: shell genérico. Só o sinal universal de saída: iniciando, trabalhando (houve saída nos
+# últimos segundos), ocioso e encerrado.
+contrato = 1
+
+[identidade]
+id = "shell"
+nome = "Shell"
+icone = "terminal"
+descricao = "O shell do dono"
+
+[iniciar]
+programa = "sh"
+argumentos = ["-c", "test -n \"$SHELL\" && exec \"$SHELL\" -i; exec sh -i"]
+prazo_pronto_s = 30
+
+[iniciar.prompt_inicial]
+modo = "colar"
+
+[mandar_prompt]
+modo = "digitar"
+enviar = "<enter>"
+
+[ler_estado]
+pronto_por = "primeira_saida"
+saida_trabalhando_s = 3

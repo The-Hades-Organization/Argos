@@ -1,0 +1,173 @@
+# Adaptador de fábrica: Claude Code (Anthropic). Conferido contra `claude --help` 2.1.353.
+# Para mudar, copie para <config do Argos>/adapters/claude-code.toml: o seu vale no lugar deste.
+contrato = 1
+
+[identidade]
+id = "claude-code"
+nome = "Claude Code"
+icone = "claude"
+descricao = "Agente de código da Anthropic"
+
+[iniciar]
+programa = "claude"
+argumentos_modelo = ["--model", "{modelo}"]
+argumentos_esforco = ["--effort", "{esforco}"]
+modelos = ["opus", "sonnet", "haiku"]
+esforcos = ["low", "medium", "high", "xhigh", "max"]
+prazo_pronto_s = 120
+
+[iniciar.prompt_inicial]
+modo = "argumento"
+argumentos = ["{prompt_inicial}"]
+
+[iniciar.sessao]
+fixar = ["--session-id", "{sessao}"]
+retomar = ["--resume", "{sessao}"]
+
+[mandar_prompt]
+modo = "colar"
+enviar = "<enter>"
+
+[[comandos.nativos]]
+nome = "add-dir"
+descricao = "Dá acesso a mais um diretório"
+argumento = { nome = "diretório", obrigatorio = true }
+
+[[comandos.nativos]]
+nome = "agents"
+descricao = "Gerencia os subagentes"
+
+[[comandos.nativos]]
+nome = "clear"
+descricao = "Limpa a conversa"
+
+[[comandos.nativos]]
+nome = "compact"
+descricao = "Resume a conversa para liberar contexto"
+argumento = { nome = "instruções" }
+
+[[comandos.nativos]]
+nome = "config"
+descricao = "Abre as configurações"
+
+[[comandos.nativos]]
+nome = "context"
+descricao = "Mostra o uso de contexto"
+
+[[comandos.nativos]]
+nome = "cost"
+descricao = "Mostra o custo da sessão"
+
+[[comandos.nativos]]
+nome = "doctor"
+descricao = "Confere a instalação"
+
+[[comandos.nativos]]
+nome = "help"
+descricao = "Ajuda"
+
+[[comandos.nativos]]
+nome = "hooks"
+descricao = "Gerencia os hooks"
+
+[[comandos.nativos]]
+nome = "init"
+descricao = "Cria o CLAUDE.md do projeto"
+
+[[comandos.nativos]]
+nome = "mcp"
+descricao = "Gerencia os servidores MCP"
+
+[[comandos.nativos]]
+nome = "memory"
+descricao = "Edita a memória (CLAUDE.md)"
+
+[[comandos.nativos]]
+nome = "model"
+descricao = "Troca o modelo"
+argumento = { nome = "modelo", valores = ["opus", "sonnet", "haiku"] }
+
+[[comandos.nativos]]
+nome = "permissions"
+descricao = "Gerencia as permissões"
+
+[[comandos.nativos]]
+nome = "resume"
+descricao = "Retoma outra conversa"
+
+[[comandos.nativos]]
+nome = "review"
+descricao = "Revisa uma PR"
+
+[[comandos.nativos]]
+nome = "status"
+descricao = "Mostra versão, modelo e conta"
+
+[comandos.projeto]
+pasta = ".claude/commands"
+formato = "markdown"
+
+[ler_estado]
+pronto_por = "primeira_saida"
+saida_trabalhando_s = 3
+
+# Fonte 1: o hook do Hades (Notification, PreToolUse, PostToolUse, Stop, UserPromptSubmit) grava no diário.
+[ler_estado.eventos]
+trabalhando = ["tool_pre", "tool_post", "tool_blocked", "prompt"]
+ocioso = ["stop"]
+permissao = ["permission"]
+
+# Fonte 2: o transcript da sessão (o Argos fixa o id com --session-id).
+[ler_estado.sessao]
+arquivo = "{casa}/.claude/projects/{dir_slug}/{sessao}.jsonl"
+leitor = "claude-jsonl"
+
+# Fonte 3 (inferido): padrões de tela, conservadores.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "(?i)Do you trust the files in this folder\\?"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?P<n>\d)\.\s+(?P<rotulo>.+?)\s*$'''
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "plano"
+regex = "(?i)Would you like to proceed\\?"
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "permissao"
+regex = "(?i)Do you want to (proceed|make this edit|create|allow)"
+
+[responder.permissao]
+permitir = "1"
+sempre = "2"
+negar = "<esc>"
+
+[responder.pergunta]
+opcao = "{n}"
+texto = true
+
+[responder.plano]
+aprovar = "2"
+recusar = "<esc>"
+mudar = "3"
+
+[custo_contexto]
+leitor = "claude-jsonl"
+janela = 200000
+
+# US$ por milhão de tokens (tabela de preço do Hades, src/lib/price.ts).
+[custo_contexto.precos]
+"opus-5-5" = { entrada = 4, saida = 20, leitura_cache = 0.2 }
+"sonnet-5-5" = { entrada = 2, saida = 10, leitura_cache = 0.2 }
+"haiku-5-5" = { entrada = 0.1, saida = 0.5, leitura_cache = 0.01 }
+"fable-5-1" = { entrada = 10, saida = 50, leitura_cache = 0.25 }
+"opus-5" = { entrada = 5, saida = 25, leitura_cache = 0.5 }
+"opus-4-8" = { entrada = 5, saida = 25, leitura_cache = 0.5 }
+"sonnet-5" = { entrada = 2, saida = 10, leitura_cache = 0.2 }
+
+[trocar_modelo]
+pedir = { modo = "comando", comando = "/model {modelo}" }
+confirmar = { por = "sessao" }
+prazo_s = 20

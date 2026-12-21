@@ -10,7 +10,10 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 
 ## Estado
 
-F0, em construção. Só o esqueleto do workspace existe; nada da ferramenta foi portado ainda.
+Em construção. O núcleo (`argos-core`) já tem o contrato de adaptador (oito partes, com os de fábrica de Claude Code,
+Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes, o responder,
+o modelo e o arquivo do canvas, os squads e a convocação, e os tipos do protocolo do supervisor. Ainda faltam o
+supervisor (`argos serve`), a CLI e o app gpui. A proposta aprovada está em `docs/proposta/` e no `DESIGN.md`.
 
 ## Relação com o Hades-Skill
 

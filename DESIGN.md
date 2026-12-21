@@ -194,10 +194,14 @@ página pública em 2026-11-28.
   se mescla sozinho. Três peças no design system: os estados Desatualizado e Esqueleto do Nó de agente, o componente
   Vazio e a classe de supervisor desligado da Barra de estado. Por quê: um lugar só para a causa e a ação; nada que
   o dono arrumou some por uma gravação automática.
+- 2026-12-21: trocar o modelo de um agente no meio do trabalho vira a oitava parte do contrato de adaptador,
+  opcional: o adaptador declara como pedir a troca e como confirmar que ela pegou, o agente fica "trocando" até a
+  confirmação ou o prazo, e a troca que não confirma vira aviso. O foco ganha "Trocar modelo", desabilitado com o
+  motivo quando o adaptador não declara. Substitui a decisão de 2026-11-28 que deixava a troca fora do foco. Por quê:
+  escolha do dono.
 
 ## Perguntas abertas
 
 - Atalhos do Argos atual que continuam (nenhum pedido pelo dono até agora).
 - Custo mostrado em `US$` (assumido).
 - Como o dono acompanha e responde pelo celular: opções em `docs/proposta/perguntas-abertas.md`.
-- Trocar o modelo de um agente no meio do trabalho: opções em `docs/proposta/perguntas-abertas.md`.

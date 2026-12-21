@@ -278,6 +278,18 @@ dependencies = [
 [[package]]
 name = "argos-core"
 version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hades-core",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_ignored",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.2+spec-1.1.0",
+ "uuid",
+]
 
 [[package]]
 name = "arraydeque"
@@ -2730,6 +2742,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "hades-core"
+version = "0.2.7"
+source = "git+https://github.com/The-Hades-Organization/Hades-Core?tag=v0.2.7#a62a7b4c97f76b07037eeb7a0a17bde0ba7393f8"
+dependencies = [
+ "regex",
+ "rustix",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -5788,6 +5811,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_ignored"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115dffd5f3853e06e746965a20dcbae6ee747ae30b543d91b0e089668bb07798"
+dependencies = [
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

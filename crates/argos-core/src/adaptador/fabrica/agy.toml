@@ -1,0 +1,36 @@
+# Adaptador de fábrica: agy (Antigravity CLI). Argumentos como o provider `agy` do Hades-Skill os monta
+# (src/lib/agent-provider.ts); o hook do Hades normaliza os eventos do agy para o mesmo diário do Claude Code.
+contrato = 1
+
+[identidade]
+id = "agy"
+nome = "agy"
+icone = "agy"
+descricao = "Antigravity CLI"
+
+[iniciar]
+programa = "agy"
+argumentos_modelo = ["--model", "{modelo}"]
+argumentos_esforco = ["--effort", "{esforco}"]
+modelos = ["gemini-4-argon", "gemini-3-flash"]
+prazo_pronto_s = 120
+
+[iniciar.prompt_inicial]
+modo = "colar"
+
+[iniciar.sessao]
+retomar = ["--conversation", "{sessao}"]
+
+[mandar_prompt]
+modo = "colar"
+
+[ler_estado]
+saida_trabalhando_s = 3
+
+[ler_estado.eventos]
+trabalhando = ["tool_pre", "tool_post", "tool_blocked", "prompt"]
+ocioso = ["stop"]
+permissao = ["permission"]
+
+[responder.pergunta]
+texto = true

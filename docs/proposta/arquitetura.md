@@ -28,7 +28,7 @@ Todo agente entra por um adaptador declarado em arquivo (proposta: TOML em `<con
 com os de fábrica embutidos no binário). O núcleo lê o arquivo, valida na carga e trata o agente só pelo contrato.
 Nenhum `if claude` espalhado pelo código: o comportamento específico mora no arquivo do adaptador.
 
-O contrato tem sete partes. Só as duas primeiras são obrigatórias; as outras declaram o que o agente oferece.
+O contrato tem oito partes. Só as duas primeiras são obrigatórias; as outras declaram o que o agente oferece.
 
 | Parte | Declara | Exemplo do que cabe |
 |---|---|---|
@@ -39,13 +39,14 @@ O contrato tem sete partes. Só as duas primeiras são obrigatórias; as outras 
 | Ler estado | de onde vêm os sinais e como viram estado | eventos estruturados; arquivo de sessão; padrões de tela |
 | Responder | como cada tipo de pendência é respondido | permissão: tecla de sim, de não e de "sempre"; pergunta: texto + Enter |
 | Custo e contexto | onde ler tokens, custo e uso de contexto | arquivo de sessão e o leitor que o entende; ausente quando o agente não expõe |
+| Trocar modelo (opcional) | como pedir a troca de modelo no meio do trabalho, como confirmar que ela pegou e o prazo | `/model {modelo}` mandado como prompt, uma tecla ou recrutar de novo retomando a sessão; confirmação pelo arquivo de sessão ou por um padrão de tela; `prazo_s = 20` |
 
 O contrato é versionado e só cresce: campo novo entra opcional, e o leitor tolera versão maior, como o diário do
 Hades-Core já faz com `v`. Adaptador com campo inválido não carrega e aparece com erro na configuração de
 adaptadores; ele não cai num padrão em silêncio.
 
-Recarga: o Argos observa a pasta de adaptadores e relê o arquivo salvo. Ler estado, Responder, Comandos e Custo e
-contexto valem na hora também para os agentes vivos daquele tipo; Identidade, Iniciar e Mandar prompt só para os
+Recarga: o Argos observa a pasta de adaptadores e relê o arquivo salvo. Ler estado, Responder, Comandos, Custo e
+contexto e Trocar modelo valem na hora também para os agentes vivos daquele tipo; Identidade, Iniciar e Mandar prompt só para os
 recrutados depois, porque mudam como o processo nasce. Se a versão nova não carrega, os vivos seguem com a última
 versão válida e o erro aparece na tela Adaptadores.
 
@@ -53,6 +54,11 @@ Comandos: o prompt do foco e do nó usa a lista para completar o que se digita d
 pelo mesmo caminho de "Mandar prompt"; o Argos não o interpreta. O efeito volta pelos sinais de sempre (um `/model`
 muda o modelo que o leitor de custo e contexto informa). Comando de projeto com arquivo inválido fica fora da lista com
 o motivo; a lista do adaptador segue a regra geral: inválida, o adaptador não carrega.
+
+Trocar modelo: quando o adaptador declara a oitava parte, o foco oferece "Trocar modelo" com os modelos dela. Pedida
+a troca, o agente fica "trocando" até a confirmação ou até o prazo; a troca que não confirma no prazo vira aviso no nó
+e no foco, e o modelo mostrado continua o último lido. Sem a parte, o botão aparece desabilitado com o motivo ("O
+adaptador não declara como trocar o modelo").
 
 ### Sinais de estado, por confiança
 
