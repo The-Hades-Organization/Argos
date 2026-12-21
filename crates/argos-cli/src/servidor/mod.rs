@@ -1,0 +1,233 @@
+//! Supervisor de sessões (`argos serve`): dono dos PTYs dos agentes, fala com o app e a CLI por socket Unix.
+//!
+//! - Um por usuário: o pidfile (`<estado>/argos-serve.pid`) fica com `flock` enquanto o supervisor vive.
+//! - Socket em `<estado>/argos.sock`, só do dono (0600, e o `uid` de quem conecta é conferido).
+//! - Protocolo: `argos_core::protocolo` (JSON por linha, com versão; pedido desconhecido responde erro).
+//! - Sem `--primeiro-plano`, sobe uma cópia desacoplada do terminal (`setsid`), com o log em
+//!   `<estado>/argos-serve.log`, e volta quando o socket atende.
+//! - `SIGTERM`/`SIGINT`: encerramento limpo (agentes encerrados com o motivo, `SIGHUP` aos processos). `SIGHUP` é
+//!   ignorado.
+
+mod hades;
+mod nucleo;
+mod processo;
+pub mod tela;
+
+use std::io::{BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use argos_core::Env;
+use argos_core::caminhos::Caminhos;
+use argos_core::protocolo::{
+    self, CodigoErro, CorpoServidor, ErroProtocolo, MensagemServidor, Pedido,
+};
+
+use nucleo::{Compartilhado, FILA_CLIENTE, Nucleo, travar};
+
+pub use nucleo::agora;
+pub use processo::raiz_projeto;
+
+/// Nome do log do supervisor desacoplado.
+pub const LOG: &str = "argos-serve.log";
+
+/// Como rodar o supervisor.
+pub struct OpcoesServe {
+    pub primeiro_plano: bool,
+    /// Uso interno: a cópia desacoplada chama `setsid` ao começar.
+    pub desacoplar: bool,
+}
+
+/// Roda o supervisor. Erro em pt-BR.
+pub fn serve(o: OpcoesServe) -> Result<(), String> {
+    let env = Env::from_process();
+    let caminhos = Caminhos::do_ambiente(&env);
+    caminhos
+        .garantir()
+        .map_err(|e| format!("não deu para criar {}: {e}", caminhos.estado.display()))?;
+    if !o.primeiro_plano {
+        return desacoplar(&caminhos);
+    }
+    if o.desacoplar {
+        let _ = rustix::process::setsid();
+    }
+    let guarda = tomar_pidfile(&caminhos)?;
+    let ouvinte = abrir_socket(&caminhos.socket())?;
+    let parar = Arc::new(AtomicBool::new(false));
+    for s in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(s, parar.clone())
+            .map_err(|e| format!("não deu para tratar sinais: {e}"))?;
+    }
+    let ignorar = Arc::new(AtomicBool::new(false));
+    let _ = signal_hook::flag::register(signal_hook::consts::SIGHUP, ignorar);
+    eprintln!(
+        "argos serve: no ar (pid {}), socket {}",
+        std::process::id(),
+        caminhos.socket().display()
+    );
+    let n: Compartilhado = Arc::new(Mutex::new(Nucleo::novo(env, caminhos.clone())));
+    let n_aceitar = n.clone();
+    std::thread::Builder::new()
+        .name("argos-aceitar".into())
+        .spawn(move || aceitar(ouvinte, n_aceitar))
+        .map_err(|e| format!("não deu para abrir a thread do socket: {e}"))?;
+    while !parar.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(100));
+        travar(&n).tique();
+    }
+    eprintln!("argos serve: encerrando");
+    let pids = travar(&n).encerrar_tudo();
+    let fim = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < fim && pids.iter().any(|p| processo::vivo(*p)) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for p in pids.iter().filter(|p| processo::vivo(**p)) {
+        processo::sinalizar(*p, rustix::process::Signal::KILL);
+    }
+    // dá tempo às filas dos clientes de levar o "encerrado"
+    std::thread::sleep(Duration::from_millis(200));
+    let _ = std::fs::remove_file(caminhos.socket());
+    drop(guarda);
+    Ok(())
+}
+
+fn tomar_pidfile(c: &Caminhos) -> Result<hades_core::lock::FlockGuard, String> {
+    let p = c.pidfile();
+    // um cliente pode estar conferindo o lock neste instante: tenta por meio segundo
+    for _ in 0..10 {
+        match hades_core::lock::try_lock(&p) {
+            Ok(Some(g)) => {
+                std::fs::write(&p, format!("{}\n", std::process::id()))
+                    .map_err(|e| format!("não deu para gravar {}: {e}", p.display()))?;
+                return Ok(g);
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(format!("não deu para abrir {}: {e}", p.display())),
+        }
+    }
+    Err(format!(
+        "já há um supervisor no ar (pid {})",
+        argos_sessao::ler_pid(c).map_or_else(|| "?".into(), |p| p.to_string())
+    ))
+}
+
+fn abrir_socket(caminho: &Path) -> Result<UnixListener, String> {
+    // temos o lock do pidfile: um socket que sobrou é de um supervisor morto
+    let _ = std::fs::remove_file(caminho);
+    let antes = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
+    let r = UnixListener::bind(caminho);
+    rustix::process::umask(antes);
+    let l = r.map_err(|e| format!("não deu para abrir o socket {}: {e}", caminho.display()))?;
+    let _ = std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(0o600));
+    Ok(l)
+}
+
+/// Sobe a cópia desacoplada e espera o socket atender.
+fn desacoplar(c: &Caminhos) -> Result<(), String> {
+    if let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(c) {
+        eprintln!(
+            "O supervisor já está no ar (pid {}).",
+            pid.map_or_else(|| "?".into(), |p| p.to_string())
+        );
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("não achei o próprio binário: {e}"))?;
+    let log_caminho = c.estado.join(LOG);
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_caminho)
+        .map_err(|e| format!("não deu para abrir {}: {e}", log_caminho.display()))?;
+    let log2 = log
+        .try_clone()
+        .map_err(|e| format!("não deu para abrir {}: {e}", log_caminho.display()))?;
+    let mut filho = Command::new(exe)
+        .args(["serve", "--primeiro-plano", "--desacoplar"])
+        .stdin(Stdio::null())
+        .stdout(log)
+        .stderr(log2)
+        .spawn()
+        .map_err(|e| format!("o supervisor não subiu: {e}"))?;
+    let fim = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < fim {
+        if let Ok(Some(st)) = filho.try_wait() {
+            return Err(format!(
+                "o supervisor saiu ({st}) ao subir:\n{}",
+                fim_do_log(&log_caminho)
+            ));
+        }
+        if UnixStream::connect(c.socket()).is_ok() {
+            eprintln!("Supervisor no ar (pid {}).", filho.id());
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err(format!(
+        "o supervisor não atendeu em 10 s; veja {}",
+        log_caminho.display()
+    ))
+}
+
+fn fim_do_log(p: &Path) -> String {
+    let t = std::fs::read_to_string(p).unwrap_or_default();
+    let linhas: Vec<&str> = t.lines().collect();
+    linhas[linhas.len().saturating_sub(10)..].join("\n")
+}
+
+fn aceitar(ouvinte: UnixListener, n: Compartilhado) {
+    let meu_uid = rustix::process::getuid();
+    for conexao in ouvinte.incoming() {
+        let Ok(s) = conexao else { continue };
+        let cred = rustix::net::sockopt::socket_peercred(&s).ok();
+        if cred.as_ref().is_some_and(|c| c.uid != meu_uid) {
+            continue;
+        }
+        let pid = cred.map(|c| c.pid.as_raw_nonzero().get() as u32);
+        let n = n.clone();
+        let _ = std::thread::Builder::new()
+            .name("argos-cliente".into())
+            .spawn(move || atender(s, pid, n));
+    }
+}
+
+fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Arc<str>>(FILA_CLIENTE);
+    let Ok(mut escritor) = s.try_clone() else {
+        return;
+    };
+    let _ = escritor.set_write_timeout(Some(Duration::from_secs(30)));
+    let _ = std::thread::Builder::new()
+        .name("argos-cliente-escrita".into())
+        .spawn(move || {
+            for linha in rx {
+                if escritor.write_all(linha.as_bytes()).is_err() {
+                    break;
+                }
+            }
+            let _ = escritor.shutdown(std::net::Shutdown::Both);
+        });
+    let id = travar(&n).novo_cliente(tx.clone(), pid);
+    let mut leitor = BufReader::new(s);
+    loop {
+        let r = match protocolo::ler::<_, Pedido>(&mut leitor) {
+            Ok(Some(p)) => Nucleo::tratar(&n, id, p),
+            Ok(None) | Err(ErroProtocolo::Io(_) | ErroProtocolo::LinhaGrande) => break,
+            Err(ErroProtocolo::Json(e)) => Some(MensagemServidor::evento(CorpoServidor::Erro {
+                codigo: CodigoErro::PedidoInvalido,
+                mensagem: format!("Linha fora do protocolo: {e}"),
+            })),
+        };
+        let Some(m) = r else { break };
+        // fora do lock: se este cliente não lê, só ele espera
+        if tx.send(Arc::from(protocolo::codificar(&m))).is_err() {
+            break;
+        }
+    }
+    travar(&n).tirar_cliente(id);
+    let _ = leitor.get_ref().shutdown(std::net::Shutdown::Read);
+}

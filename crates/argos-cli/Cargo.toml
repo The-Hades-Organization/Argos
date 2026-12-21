@@ -11,7 +11,19 @@ path = "src/main.rs"
 
 [dependencies]
 argos-core = { path = "../argos-core" }
+argos-sessao = { path = "../argos-sessao" }
 clap.workspace = true
+hades-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rustix = { workspace = true, features = ["fs", "net", "process"] }
+# PTY e emulação de terminal (MIT, compatíveis com GPL-3.0); as mesmas versões do Hades-Panel.
+portable-pty = "0.9"
+vt100 = "0.18"
+signal-hook = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

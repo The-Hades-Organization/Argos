@@ -1,0 +1,17 @@
+[package]
+name = "argos-sessao"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cliente do supervisor do Argos (argos serve), sem gpui: conectar, subir, reconectar."
+
+[dependencies]
+argos-core = { path = "../argos-core" }
+hades-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

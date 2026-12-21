@@ -4,6 +4,10 @@
 //!
 //! Compatibilidade: campo novo entra opcional; mensagem de `tipo` desconhecido vira `Desconhecido` (quem recebe
 //! ignora ou responde erro), e `v` maior é aceito.
+//!
+//! Assinatura: `Assinar { sessao: "*" }` assina todas as sessões, inclusive as que nascerem depois. Os eventos gerais
+//! (sessão nova ou encerrada, propostas, enquadrar, recarga de adaptador, dispensa) vão a quem assina `*` e a todo
+//! cliente `app`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -13,7 +17,7 @@ use base64::Engine;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::estado::{Escolha, EstadoAgente, Pendencia, TipoPendencia};
-use crate::proposta::{PedidoRecrutar, Proposta};
+use crate::proposta::{AlvoEnquadrar, PedidoRecrutar, Proposta};
 
 pub use crate::caminhos::Caminhos;
 
@@ -147,6 +151,18 @@ pub enum CorpoPedido {
         proposta: String,
         escolha: Escolha,
     },
+    /// Propostas abertas (para o app ao reconectar e para a CLI).
+    ListarPropostas,
+    /// Executa já o que a proposta descreve. Vindo do coordenador, o supervisor registra como proposta.
+    Executar {
+        proposta: Proposta,
+    },
+    /// Recruta o coordenador (um só vivo por vez: se já há um, devolve o dele).
+    Coordenador {
+        pedido: PedidoRecrutar,
+    },
+    /// Está vivo? Responde `ok`.
+    Ping,
     Tchau,
     #[serde(other)]
     Desconhecido,
@@ -224,6 +240,9 @@ pub struct ResumoSessao {
     /// Em dispensa: encerra neste instante, se não desfizerem.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispensando_ate_ms: Option<i64>,
+    /// É o coordenador (a coluna da esquerda; custo separado).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub coordenador: bool,
 }
 
 /// Cor de uma célula.
@@ -318,6 +337,15 @@ pub enum CorpoServidor {
     PropostaRegistrada {
         proposta: String,
     },
+    Propostas {
+        propostas: Vec<PropostaAberta>,
+    },
+    /// Resultado de `Executar` (e da proposta aceita): as sessões que nasceram e uma linha para o dono.
+    Executado {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sessoes: Vec<String>,
+        mensagem: String,
+    },
     Erro {
         codigo: CodigoErro,
         mensagem: String,
@@ -344,6 +372,22 @@ pub enum CorpoServidor {
     PropostaDecidida {
         proposta: String,
         escolha: Escolha,
+    },
+    /// O app enquadra o alvo (proposta de enquadrar aceita ou `argos enquadrar`).
+    Enquadrar {
+        alvo: AlvoEnquadrar,
+    },
+    /// O supervisor descartou mensagens para este cliente (fila cheia): relistar e pedir os trechos de novo.
+    Ressincronizar {
+        motivo: String,
+    },
+    /// Um arquivo de adaptador mudou: o que foi aplicado (na hora e para os próximos) ou o erro de carga.
+    AdaptadorRecarregado {
+        /// Id do adaptador (o campo não pode se chamar `id`: é o do envelope).
+        adaptador: String,
+        mensagem: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        erro: Option<String>,
     },
     #[serde(other)]
     Desconhecido,
@@ -561,7 +605,6 @@ impl Propostas {
 mod tests {
     use super::*;
     use crate::estado::{Estado, Fonte};
-    use crate::proposta::AlvoEnquadrar;
 
     fn ida_e_volta_pedido(c: CorpoPedido) {
         let p = Pedido::novo(7, c);
@@ -646,6 +689,20 @@ mod tests {
                 proposta: "prop-1".into(),
                 escolha: Escolha::Mudar("só dois".into()),
             },
+            CorpoPedido::ListarPropostas,
+            CorpoPedido::Executar {
+                proposta: Proposta::Dispensar {
+                    sessoes: vec!["s".into()],
+                },
+            },
+            CorpoPedido::Coordenador {
+                pedido: PedidoRecrutar {
+                    adaptador: "claude-code".into(),
+                    dir: "/x".into(),
+                    ..Default::default()
+                },
+            },
+            CorpoPedido::Ping,
             CorpoPedido::Tchau,
         ] {
             ida_e_volta_pedido(c);
@@ -666,6 +723,7 @@ mod tests {
             inicio_ms: 0,
             estado: estado(),
             dispensando_ate_ms: None,
+            coordenador: true,
         };
         let mut props = Propostas::default();
         let aberta = props.propor(
@@ -719,7 +777,33 @@ mod tests {
                 estado: estado(),
             }),
             MensagemServidor::evento(CorpoServidor::SessaoNova { sessao: resumo }),
-            MensagemServidor::evento(CorpoServidor::PropostaNova { proposta: aberta }),
+            MensagemServidor::evento(CorpoServidor::PropostaNova {
+                proposta: aberta.clone(),
+            }),
+            MensagemServidor::resposta(
+                6,
+                CorpoServidor::Propostas {
+                    propostas: vec![aberta],
+                },
+            ),
+            MensagemServidor::resposta(
+                7,
+                CorpoServidor::Executado {
+                    sessoes: vec!["s".into()],
+                    mensagem: "Recrutou 1 agente".into(),
+                },
+            ),
+            MensagemServidor::evento(CorpoServidor::Enquadrar {
+                alvo: AlvoEnquadrar::Projeto("p".into()),
+            }),
+            MensagemServidor::evento(CorpoServidor::Ressincronizar {
+                motivo: "fila cheia".into(),
+            }),
+            MensagemServidor::evento(CorpoServidor::AdaptadorRecarregado {
+                adaptador: "codex".into(),
+                mensagem: "Ler estado vale agora".into(),
+                erro: None,
+            }),
         ] {
             let l = codificar(&m);
             assert_eq!(decodificar::<MensagemServidor>(&l).unwrap(), m, "{l}");
