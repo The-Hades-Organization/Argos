@@ -32,7 +32,7 @@ pub fn iniciar(cx: &mut Context<Argos>) {
                 .timer(std::time::Duration::from_millis(400))
                 .await;
             let _ = cx.update(|cx| {
-                if let Some(w) = cx.active_window() {
+                if let Some(w) = cx.active_window().or_else(|| cx.windows().first().cloned()) {
                     let _ = w.update(cx, |_, window, cx| {
                         if let Some(e) = this.upgrade() {
                             e.update(cx, |a, cx| demo::aplicar(a, &c, window, cx));

@@ -246,7 +246,16 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
         Some(c) if !c.nativos.is_empty() || c.projeto.is_some() => {
             if !c.nativos.is_empty() {
                 let nomes: Vec<_> = c.nativos.iter().map(|x| format!("/{}", x.nome.0)).collect();
-                let mostra = nomes.iter().take(8).cloned().collect::<Vec<_>>().join("  ");
+                // Dois por linha, como no desenho: a quebra automática separava a barra do nome.
+                let mostra = nomes
+                    .iter()
+                    .take(8)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .chunks(2)
+                    .map(|par| par.join("  "))
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 let mut l = mono("Do agente", mostra);
                 if nomes.len() > 8 {
                     l.fonte = Some(format!(
@@ -427,6 +436,75 @@ pub fn tecla_legivel(t: &str) -> String {
         .replace("<space>", "Espaço")
 }
 
+/// Tabelas de topo do TOML e a parte do contrato de cada uma.
+const TABELAS: [(&str, ParteDoContrato); 8] = [
+    ("trocar_modelo", ParteDoContrato::TrocarModelo),
+    ("custo_contexto", ParteDoContrato::CustoEContexto),
+    ("responder", ParteDoContrato::Responder),
+    ("ler_estado", ParteDoContrato::LerEstado),
+    ("comandos", ParteDoContrato::Comandos),
+    ("mandar_prompt", ParteDoContrato::MandarPrompt),
+    ("iniciar", ParteDoContrato::Iniciar),
+    ("identidade", ParteDoContrato::Identidade),
+];
+
+/// A tabela de topo de um cabeçalho `[x.y]` ou `[[x.y]]`.
+fn tabela_do_cabecalho(linha: &str) -> Option<&str> {
+    let l = linha.trim();
+    let dentro = l.strip_prefix('[')?.trim_start_matches('[');
+    let fim = dentro.find(']')?;
+    Some(dentro[..fim].split('.').next()?.trim().trim_matches('"'))
+}
+
+/// A parte do contrato em que cai a linha `linha` (contada de 1) do arquivo.
+pub fn parte_da_linha(texto: &str, linha: usize) -> Option<ParteDoContrato> {
+    let tabela = texto
+        .lines()
+        .take(linha)
+        .filter_map(tabela_do_cabecalho)
+        .last()?
+        .to_owned();
+    TABELAS
+        .into_iter()
+        .find(|(k, _)| *k == tabela)
+        .map(|(_, p)| p)
+}
+
+/// O texto sem as tabelas de uma parte, para ler as outras de um arquivo que não carrega.
+fn sem_a_parte(texto: &str, parte: ParteDoContrato) -> String {
+    let Some((chave, _)) = TABELAS.into_iter().find(|(_, p)| *p == parte) else {
+        return texto.to_owned();
+    };
+    let mut fora = false;
+    let mut v = String::new();
+    for l in texto.lines() {
+        if let Some(t) = tabela_do_cabecalho(l) {
+            fora = t == chave;
+        }
+        if !fora {
+            v.push_str(l);
+            v.push('\n');
+        }
+    }
+    v
+}
+
+/// O que dá para ler de um arquivo do dono que não carrega: a parte do erro e, se ela for opcional,
+/// as outras partes lidas sem ela.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LeituraParcial {
+    pub parte: Option<ParteDoContrato>,
+    pub adaptador: Option<Adaptador>,
+}
+
+pub fn leitura_parcial(texto: &str, linha: Option<usize>, mensagem: &str) -> LeituraParcial {
+    let parte = parte_do_erro(mensagem).or_else(|| linha.and_then(|l| parte_da_linha(texto, l)));
+    let adaptador = parte
+        .filter(|p| p.opcional())
+        .and_then(|p| argos_core::adaptador::carregar(&sem_a_parte(texto, p)).ok());
+    LeituraParcial { parte, adaptador }
+}
+
 /// Liga o erro de carga à parte do contrato que ele cita ("responder.permissao: ...").
 pub fn parte_do_erro(mensagem: &str) -> Option<ParteDoContrato> {
     let m = mensagem.to_lowercase();
@@ -449,21 +527,37 @@ pub fn parte_do_erro(mensagem: &str) -> Option<ParteDoContrato> {
 /// As seções do escolhido com o erro de carga marcado na parte que ele cita e as partes mudadas na última recarga.
 pub fn secoes_da_entrada(
     e: &EntradaRegistro,
+    parcial: Option<&LeituraParcial>,
     recarga: Option<&RecargaVista>,
 ) -> Vec<SecaoDoContratoVm> {
-    let mut v = match &e.adaptador {
-        Some(a) => secoes(a),
-        None => ParteDoContrato::TODAS
+    let parte_do_erro_ = e.erro.as_ref().and_then(|erro| {
+        parte_do_erro(&erro.mensagem).or_else(|| parcial.and_then(|p| p.parte))
+    });
+    let mut v = match (&e.adaptador, parcial.and_then(|p| p.adaptador.as_ref())) {
+        (Some(a), _) => secoes(a),
+        (None, Some(a)) => {
+            // As outras partes vêm do arquivo lido sem a parte quebrada; a quebrada não mostra valores.
+            let mut v = secoes(a);
+            if let Some(s) = v.iter_mut().find(|s| Some(s.parte) == parte_do_erro_) {
+                s.linhas.clear();
+                s.ausente = false;
+            }
+            v
+        }
+        (None, None) => ParteDoContrato::TODAS
             .iter()
             .map(|p| {
-                let mut s = SecaoDoContratoVm::new(*p, Vec::new());
-                s.ausente = true;
-                s
+                let linhas = if Some(*p) == parte_do_erro_ {
+                    Vec::new()
+                } else {
+                    vec![texto("Valores", "não lidos enquanto o arquivo não carrega")]
+                };
+                SecaoDoContratoVm::new(*p, linhas)
             })
             .collect(),
     };
     if let Some(erro) = &e.erro
-        && let Some(p) = parte_do_erro(&erro.mensagem)
+        && let Some(p) = parte_do_erro_
         && let Some(s) = v.iter_mut().find(|s| s.parte == p)
     {
         s.erro = Some(match erro.linha {
@@ -562,7 +656,10 @@ pub fn faixa_de_erro(e: &EntradaRegistro, vivos: u32) -> Option<FaixaVm> {
     Some(
         FaixaVm::new(TomDaFaixa::Erro, "Não carrega.")
             .texto(resto)
-            .complemento(erro.mensagem.clone())
+            .complemento(match erro.linha {
+                Some(l) => format!("Linha {l}: {}.", erro.mensagem.trim_end_matches('.')),
+                None => format!("{}.", erro.mensagem.trim_end_matches('.')),
+            })
             .acao(acao),
     )
 }
@@ -765,6 +862,22 @@ mod tests {
             Some(ParteDoContrato::Responder)
         );
         assert_eq!(parte_do_erro("qualquer coisa"), None);
+    }
+
+    #[test]
+    fn arquivo_quebrado_numa_parte_opcional_mostra_as_outras() {
+        let mut t = texto_da_copia(texto_de_fabrica("shell").unwrap(), "shell", "aider");
+        t.push_str("\n[responder.permissao]\npermitir = \"y\"\n");
+        let erro = argos_core::adaptador::carregar(&t).unwrap_err();
+        let p = leitura_parcial(&t, erro.linha, &erro.mensagem);
+        assert_eq!(p.parte, Some(ParteDoContrato::Responder));
+        let a = p.adaptador.expect("lê as outras partes sem a quebrada");
+        assert_eq!(a.id(), "aider");
+        assert_eq!(
+            parte_da_linha(&t, t.lines().count()),
+            Some(ParteDoContrato::Responder)
+        );
+        assert_eq!(parte_da_linha("contrato = 1\n", 1), None);
     }
 
     #[test]

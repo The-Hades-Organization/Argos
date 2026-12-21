@@ -44,8 +44,20 @@ pub const CENARIOS: &[&str] = &[
 fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
     let mut d = a.estado.recrutar.dados.clone();
     d.projeto = Some("Hades-Core".into());
-    d.pasta_do_projeto = "~/Documentos/The-Hades-Organization/Hades-Core".into();
+    d.pasta_do_projeto = "~/Documentos/The-Hades-Organization/Argos".into();
     d.supervisor_ligado = true;
+    // Na demo, todos os tipos estão instalados, menos o gemini-cli (para mostrar a linha desativada).
+    for t in &mut d.tipos {
+        t.disponivel = if t.id == "gemini" {
+            super::recrutar::modelo::Disponivel::NaoEncontrado {
+                programa: "gemini".into(),
+            }
+        } else if t.disponivel == super::recrutar::modelo::Disponivel::ComErro {
+            t.disponivel.clone()
+        } else {
+            super::recrutar::modelo::Disponivel::Pronto
+        };
+    }
     d.nomes_vivos = ["lock-ttl".to_owned(), "codex".to_owned()]
         .into_iter()
         .collect::<BTreeSet<_>>();
@@ -54,7 +66,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
             AgenteAnterior {
                 tipo: "codex".into(),
                 nome: "codex".into(),
-                diretorio: "~/Documentos/The-Hades-Organization/Hades-Core".into(),
+                diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: Some("gpt-5-codex · high".into()),
                 prompt: Some(
                     "Revise a PR 12 do hades-core e aponte o que quebra a concorrência do diário."
@@ -66,7 +78,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
             AgenteAnterior {
                 tipo: "claude-code".into(),
                 nome: "lock-ttl".into(),
-                diretorio: "~/.herdr/worktrees/Hades-Core/lock-ttl".into(),
+                diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: Some("sonnet · high".into()),
                 prompt: Some("Investigue por que o lock não libera quando o dono morre.".into()),
                 quando: Quando::Hoje("11h02".into()),
@@ -75,7 +87,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
             AgenteAnterior {
                 tipo: "opencode".into(),
                 nome: "diario-v2".into(),
-                diretorio: "~/Documentos/The-Hades-Organization/Hades-Core".into(),
+                diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: None,
                 prompt: None,
                 quando: Quando::Ontem,
@@ -593,12 +605,16 @@ fn carregar_com_erro(a: &mut Argos, cx: &mut Context<Argos>) {
                     .replace("nome = \"Shell (cópia)\"", "nome = \"Aider\"");
                 aider.push_str("\n[responder.permissao]\npermitir = \"y\"\n");
                 let _ = std::fs::write(pasta.join("aider.toml"), aider);
-                argos_core::adaptador::Registro::carregar(&pasta)
+                let r = argos_core::adaptador::Registro::carregar(&pasta);
+                let parciais = super::adaptadores::ler_parciais(&r);
+                (r, parciais)
             })
             .await;
+        let (r, parciais) = r;
         let _ = this.update(cx, |a, cx| {
             let s = &mut a.estado.adaptadores;
             s.registro = Some(r);
+            s.parciais = parciais;
             s.selecionado = Some("aider".into());
             s.atualizar();
             cx.notify();

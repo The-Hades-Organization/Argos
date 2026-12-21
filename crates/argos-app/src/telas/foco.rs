@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px, relative,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::Sizable;
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -134,7 +134,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         .bg(t.surface)
         .role(Role::Region)
         .aria_label(SharedString::from(format!("Foco de {}", a.nome)))
-        .child(cabecalho(estado, a, &t, cx));
+        .child(cabecalho(estado, a, largura >= medida::FOCO_ESTREITO, &t, cx));
     if let Some(Troca::NaoConfirmou {
         modelo, anterior, ..
     }) = &f.troca
@@ -226,6 +226,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
 fn cabecalho(
     estado: &EstadoDoApp,
     a: &AgenteEmFoco,
+    largo: bool,
     t: &Tema,
     cx: &mut Context<Argos>,
 ) -> AnyElement {
@@ -267,8 +268,8 @@ fn cabecalho(
         )
         .child(
             div()
-                .flex_shrink_1()
-                .min_w_0()
+                .when(largo, |d| d.flex_none())
+                .when(!largo, |d| d.flex_shrink_1().min_w_0())
                 .truncate()
                 .mono(11.0, 14.0)
                 .text_color(if encerrado {
@@ -304,11 +305,13 @@ fn cabecalho(
     if esperando && let Some(p) = posicao_na_fila(&f.fila, &a.id) {
         esq = esq.child(
             linha(6.0)
-                .flex_none()
+                .flex_shrink_1()
+                .min_w_0()
+                .overflow_hidden()
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child(SharedString::from(p))
+                .child(div().truncate().child(SharedString::from(p)))
                 .child(Tecla::new("J"))
                 .child(Tecla::new("K")),
         );

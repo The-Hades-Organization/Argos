@@ -68,6 +68,26 @@ pub struct EstadoDosAdaptadores {
     pub copiado: bool,
     /// Falha ao ler a pasta dos adaptadores (a tela mostra os de fábrica e o motivo).
     pub erro_da_pasta: Option<String>,
+    /// O que deu para ler dos arquivos do dono que não carregam, por id (lido fora da thread de UI).
+    pub parciais: BTreeMap<String, LeituraParcial>,
+}
+
+/// Lê, dos arquivos do dono que não carregam e não têm versão válida, o que der.
+pub(crate) fn ler_parciais(r: &Registro) -> BTreeMap<String, LeituraParcial> {
+    r.entradas()
+        .filter(|e| e.adaptador.is_none())
+        .filter_map(|e| {
+            let erro = e.erro.as_ref()?;
+            let argos_core::adaptador::Origem::Usuario(p) = &e.origem else {
+                return None;
+            };
+            let texto = std::fs::read_to_string(p).ok()?;
+            Some((
+                e.id.clone(),
+                leitura_parcial(&texto, erro.linha, &erro.mensagem),
+            ))
+        })
+        .collect()
 }
 
 impl EstadoDosAdaptadores {
@@ -103,7 +123,7 @@ impl EstadoDosAdaptadores {
 /// Carrega o registro (fora da thread de UI) e vigia a pasta do dono: salvar recarrega.
 pub fn carregar(cx: &mut Context<Argos>) {
     cx.spawn(async move |this, cx| {
-        let (r, pasta, estado, sem) = cx
+        let (r, pasta, estado, sem, parciais) = cx
             .background_executor()
             .spawn(async move {
                 let c = Caminhos::do_ambiente(&hades_core::Env::from_process());
@@ -121,15 +141,21 @@ pub fn carregar(cx: &mut Context<Argos>) {
                         .then(|| e.id.clone())
                     })
                     .collect();
-                (r, pasta, c.estado.clone(), sem)
+                let parciais = ler_parciais(&r);
+                (r, pasta, c.estado.clone(), sem, parciais)
             })
             .await;
         let _ = this.update(cx, |a, cx| {
             let s = &mut a.estado.adaptadores;
             s.registro = Some(r);
+            s.parciais = parciais;
             s.pasta = Some(pasta);
             s.pasta_estado = Some(estado);
             s.contexto.sem_programa = sem;
+            if crate::telas::ponte::demo() {
+                // A demo finge os programas instalados, menos o gemini-cli.
+                s.contexto.sem_programa.retain(|x| x == "gemini");
+            }
             s.lido_as = Some(crate::telas::ponte::hora_agora());
             s.atualizar();
             if let Some(r) = &s.registro {
@@ -187,11 +213,12 @@ async fn recarregar(this: &gpui::WeakEntity<Argos>, caminho: PathBuf, cx: &mut g
     let Ok(Some(mut r)) = this.update(cx, |a, _| a.estado.adaptadores.registro.clone()) else {
         return;
     };
-    let (r, recarga) = cx
+    let (r, recarga, parciais) = cx
         .background_executor()
         .spawn(async move {
             let rc = r.recarregar(&caminho);
-            (r, rc)
+            let parciais = ler_parciais(&r);
+            (r, rc, parciais)
         })
         .await;
     let _ = this.update(cx, |a, cx| {
@@ -214,6 +241,7 @@ async fn recarregar(this: &gpui::WeakEntity<Argos>, caminho: PathBuf, cx: &mut g
             _ => {}
         }
         s.registro = Some(r);
+        s.parciais = parciais;
         s.atualizar();
         if let Some(r) = &s.registro {
             a.estado.recrutar.dados.tipos =
@@ -614,7 +642,7 @@ fn detalhe(
         ));
     }
 
-    let secoes_ = secoes_da_entrada(e, s.recarga.as_ref());
+    let secoes_ = secoes_da_entrada(e, s.parciais.get(&e.id), s.recarga.as_ref());
     let col = |partes: &[ParteDoContrato]| {
         let mut k = coluna(0.0).flex_1().min_w_0();
         for p in partes {
