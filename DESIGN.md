@@ -199,6 +199,14 @@ página pública em 2026-11-28.
   confirmação ou o prazo, e a troca que não confirma vira aviso. O foco ganha "Trocar modelo", desabilitado com o
   motivo quando o adaptador não declara. Substitui a decisão de 2026-11-28 que deixava a troca fora do foco. Por quê:
   escolha do dono.
+- 2026-12-21: desenho de "Trocar modelo" no foco: botão fantasma "Trocar modelo ⌄" no cabeçalho, antes de
+  "Sessão", que abre o menu do Hades-UI (fundo popover, linha de 2 px em primary na base) com os modelos que o
+  adaptador declara, o atual marcado com ✓ e "em uso", `↑ ↓` `Enter` `Esc`. Escolhido, o lugar do botão vira
+  "Trocando para <modelo> · N s" com giro e o prazo do adaptador correndo; confirmou, o modelo novo aparece na linha
+  da sessão e nos Detalhes; passou do prazo, faixa de aviso "A troca de modelo não confirmou" com "Tentar de novo",
+  e o agente segue no modelo antigo. Desabilitado com o motivo no tooltip quando o adaptador não declara a parte, o
+  agente encerrou ou o supervisor não responde. Por quê: usa só peças que já existem (botão, menu, giro, faixa) e
+  a troca nunca muda o modelo sem a confirmação do agente.
 
 ## Perguntas abertas
 

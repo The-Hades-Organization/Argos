@@ -17,7 +17,7 @@ use crate::tema::{self, fonte, tema, tipo};
 
 pub struct Argos {
     pub estado: EstadoDoApp,
-    campo_do_coordenador: Entity<CampoDePrompt>,
+    pub(crate) campo_do_coordenador: Entity<CampoDePrompt>,
     foco: FocusHandle,
     _assinaturas: Vec<Subscription>,
 }
@@ -50,6 +50,7 @@ impl Argos {
         );
         let foco = cx.focus_handle();
         window.focus(&foco, cx);
+        telas::iniciar(cx);
         Self {
             estado,
             campo_do_coordenador: campo,
@@ -138,21 +139,19 @@ impl Render for Argos {
             .bg(t.canvas)
             .child(conteudo);
         if let Some(f) = estado.faixa_visivel() {
-            area = area.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .child(Faixa::new("faixa-da-area", f)),
-            );
+            area = area.child(div().absolute().top_0().left_0().right_0().child(
+                Faixa::new("faixa-da-area", f).ao_agir(cx.listener(
+                    |a: &mut Argos, _, window, cx| {
+                        telas::vazio_erro::agir_na_faixa(a, window, cx);
+                    },
+                )),
+            ));
         }
         if let Some(flutuante) = telas::recrutar::render(estado, window, cx) {
             area = area.child(div().absolute().inset_0().child(flutuante));
         }
 
-        div()
-            .id("argos")
+        telas::ligar_acoes(div().id("argos"), cx)
             .key_context(self.contexto_de_teclas())
             .track_focus(&self.foco)
             .size_full()
