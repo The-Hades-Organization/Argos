@@ -119,7 +119,7 @@ Tela: [design/telas/adaptadores.html](../../design/telas/adaptadores.html).
 
 Pelo trilho (Adaptadores) ou por "Ver adaptador" no nó e no foco de um agente com erro. A tela abre no lugar do canvas,
 com a coluna do coordenador ao lado. À esquerda, os tipos em dois grupos, De fábrica e Seus, cada um com o estado e
-quantos vivos o usam; à direita, o contrato do escolhido em sete partes, só para leitura.
+quantos vivos o usam; à direita, o contrato do escolhido em oito partes (a última, Trocar modelo, opcional), só para leitura.
 
 1. Escolha o tipo com `↑ ↓` ou digitando parte do nome.
 2. `O` abre o arquivo no seu editor (na linha do erro, quando o adaptador não carrega). Salve e a tela recarrega
