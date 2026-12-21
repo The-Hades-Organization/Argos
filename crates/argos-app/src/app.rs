@@ -17,13 +17,20 @@ use crate::tema::{self, fonte, tema, tipo};
 
 pub struct Argos {
     pub estado: EstadoDoApp,
+    /// De onde vêm os dados (supervisor ou demo).
+    pub fonte: Box<dyn crate::fonte::Fonte>,
     pub(crate) campo_do_coordenador: Entity<CampoDePrompt>,
     foco: FocusHandle,
     _assinaturas: Vec<Subscription>,
 }
 
 impl Argos {
-    pub fn new(estado: EstadoDoApp, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        estado: EstadoDoApp,
+        fonte: Box<dyn crate::fonte::Fonte>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let campo = cx.new(|cx| {
             CampoDePrompt::new(
                 "Peça ao time: recrutar, enquadrar, dispensar",
@@ -51,8 +58,18 @@ impl Argos {
         let foco = cx.focus_handle();
         window.focus(&foco, cx);
         telas::iniciar(cx);
+        let mut estado = estado;
+        {
+            let m = fonte.modelo();
+            estado.canvas.agentes = m
+                .agentes
+                .iter()
+                .map(|a| crate::fonte::mapear::no_de_agente(a, m))
+                .collect();
+        }
         Self {
             estado,
+            fonte,
             campo_do_coordenador: campo,
             foco,
             _assinaturas: vec![assinatura],
@@ -237,12 +254,24 @@ impl Render for Argos {
 }
 
 /// Abre a janela principal.
-pub fn abrir_janela(cx: &mut App, estado: EstadoDoApp) {
-    let opcoes = janela(cx);
+pub fn abrir_janela(
+    cx: &mut App,
+    estado: EstadoDoApp,
+    fonte: Box<dyn crate::fonte::Fonte>,
+    tamanho: Option<(f32, f32)>,
+) {
+    let mut opcoes = janela(cx);
+    if let Some((l, a)) = tamanho {
+        opcoes.window_bounds = Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(
+            None,
+            gpui::size(px(l), px(a)),
+            cx,
+        )));
+    }
     let aberta = cx.open_window(opcoes, |window, cx| {
         window.set_window_title(crate::NOME);
         tema::seguir_sistema(window, cx);
-        let argos = cx.new(|cx| Argos::new(estado, window, cx));
+        let argos = cx.new(|cx| Argos::new(estado, fonte, window, cx));
         cx.new(|cx| gpui_component::Root::new(argos, window, cx))
     });
     if aberta.is_err() {

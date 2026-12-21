@@ -406,14 +406,49 @@ fn historico() -> Vec<EntradaHistorico> {
 }
 
 /// Aplica um cenário. Desconhecido: não muda nada.
-pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Context<Argos>) {
-    // `ARGOS_DEMO_TAMANHO=1024x768` redimensiona a janela (para as capturas estreitas).
+/// Abre uma área sobre a fonte de verdade (`ARGOS_DEMO_TELAS=fonte-foco`, com `--demo padrao`), sem dados das telas.
+pub fn abrir_sobre_a_fonte(
+    a: &mut Argos,
+    area: &str,
+    window: &mut Window,
+    cx: &mut Context<Argos>,
+) {
+    redimensionar(window);
+    match area {
+        "foco" => {
+            let primeiro = a
+                .estado
+                .foco
+                .fila
+                .first()
+                .cloned()
+                .or_else(|| a.estado.foco.agentes.first().map(|x| x.id.clone()));
+            if let Some(id) = primeiro {
+                a.estado.foco.focar(&id);
+                a.estado.area = Area::Foco;
+            }
+        }
+        "recrutar" => super::recrutar::abrir(a, window, cx),
+        "adaptadores" => a.estado.area = Area::Adaptadores,
+        "squads" => a.estado.area = Area::Squads,
+        "historico" => a.estado.area = Area::Historico,
+        _ => {}
+    }
+    cx.notify();
+}
+
+fn redimensionar(window: &mut Window) {
     if let Ok(t) = std::env::var("ARGOS_DEMO_TAMANHO")
         && let Some((l, h)) = t.split_once('x')
         && let (Ok(l), Ok(h)) = (l.parse::<f32>(), h.parse::<f32>())
     {
         window.resize(gpui::size(gpui::px(l), gpui::px(h)));
     }
+}
+
+pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Context<Argos>) {
+    // `ARGOS_DEMO_TAMANHO=1024x768` redimensiona a janela (para as capturas estreitas).
+    redimensionar(window);
     let e = &mut a.estado;
     e.barra.hora = super::ponte::hora_agora();
     e.recrutar.dados.supervisor_ligado = true;

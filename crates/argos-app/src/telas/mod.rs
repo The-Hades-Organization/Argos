@@ -22,16 +22,49 @@ use crate::estado::Area;
 /// work root. Com `ARGOS_DEMO_TELAS=<cenário>`, carrega a demo das telas no próximo quadro.
 pub fn iniciar(cx: &mut Context<Argos>) {
     foco::carregar_lembrado(cx);
-    adaptadores::carregar(cx);
-    vazio_erro::conferir_work_root(cx);
-    if let Ok(c) = std::env::var("ARGOS_DEMO_TELAS") {
+    let pedido = std::env::var("ARGOS_DEMO_TELAS").ok();
+    // `fonte-<área>` abre a área sobre a fonte de verdade (a do `--demo`), sem a demo das telas: para conferir a ponte.
+    let area_da_fonte = pedido
+        .as_deref()
+        .and_then(|c| c.strip_prefix("fonte-"))
+        .map(str::to_owned);
+    let cenario = pedido.filter(|_| area_da_fonte.is_none());
+    if cenario.is_none() {
+        // O retrato da fonte chega às telas a cada mudança; as faixas do sistema são da moldura.
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |a, cx| {
+                cx.observe_self(ponte::sincronizar).detach();
+                ponte::sincronizar(a, cx);
+                cx.notify();
+            });
+            let Some(area) = area_da_fonte else {
+                return;
+            };
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            cx.update(|cx| {
+                if let Some(w) = cx.active_window().or_else(|| cx.windows().first().cloned()) {
+                    let _ = w.update(cx, |_, window, cx| {
+                        if let Some(e) = this.upgrade() {
+                            e.update(cx, |a, cx| demo::abrir_sobre_a_fonte(a, &area, window, cx));
+                        }
+                    });
+                }
+            });
+        })
+        .detach();
+    }
+    if let Some(c) = cenario {
         ponte::ligar_demo();
+        adaptadores::carregar(cx);
+        vazio_erro::conferir_work_root(cx);
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |_, cx| cx.notify());
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(400))
                 .await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 if let Some(w) = cx.active_window().or_else(|| cx.windows().first().cloned()) {
                     let _ = w.update(cx, |_, window, cx| {
                         if let Some(e) = this.upgrade() {

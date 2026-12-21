@@ -48,8 +48,11 @@ fn fuso_s() -> i64 {
     chrono::Local::now().offset().fix().local_minus_utc() as i64
 }
 
-/// Lê o histórico fora da thread de UI.
+/// Lê o histórico fora da thread de UI. Fora da demo das telas, o histórico vem da fonte (`ponte::sincronizar`).
 pub fn carregar(cx: &mut Context<Argos>) {
+    if !crate::telas::ponte::demo() {
+        return;
+    }
     cx.spawn(async move |this, cx| {
         let h = cx
             .background_executor()
@@ -70,11 +73,11 @@ pub fn carregar(cx: &mut Context<Argos>) {
 pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>) -> AnyElement {
     let t = tema(cx);
     let s = &estado.historico;
-    if !s.carregado && !s.lendo {
+    if s.entrada_busca.is_none() || (!s.carregado && !s.lendo) {
         cx.defer_in(window, |a: &mut Argos, window, cx| {
-            if !a.estado.historico.lendo {
+            garantir_busca(a, window, cx);
+            if !a.estado.historico.carregado && !a.estado.historico.lendo {
                 a.estado.historico.lendo = true;
-                garantir_busca(a, window, cx);
                 carregar(cx);
             }
         });

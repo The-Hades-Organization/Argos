@@ -97,8 +97,12 @@ impl EstadoDosSquads {
     }
 }
 
-/// Lê a biblioteca e o histórico fora da thread de UI.
+/// Lê a biblioteca e o histórico fora da thread de UI. Fora da demo das telas, os dois vêm da fonte
+/// (`ponte::sincronizar`).
 pub fn carregar(cx: &mut Context<Argos>) {
+    if !crate::telas::ponte::demo() {
+        return;
+    }
     cx.spawn(async move |this, cx| {
         let raiz = this
             .update(cx, |a, _| a.estado.squads.raiz.clone())

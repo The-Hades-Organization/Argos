@@ -1,12 +1,14 @@
-//! `argos-app [--tema escuro|claro|sistema] [--galeria [componente]] [--tamanho LxA] [--rolar px]`
+//! `argos-app [--tema escuro|claro|sistema] [--demo [cenario]] [--galeria [componente]] [--tamanho LxA] [--rolar px]`
 
 use argos_app::estado::EstadoDoApp;
+use argos_app::fonte::{self, Cenario};
 use argos_app::tema::{self, ModoTema};
 use argos_app::{acoes, galeria};
 
 struct Opcoes {
     tema: ModoTema,
     galeria: Option<Option<String>>,
+    demo: Option<Cenario>,
     tamanho: Option<(f32, f32)>,
     rolar: f32,
 }
@@ -15,6 +17,7 @@ fn ler_opcoes() -> Result<Opcoes, String> {
     let mut o = Opcoes {
         tema: ModoTema::Sistema,
         galeria: None,
+        demo: None,
         tamanho: None,
         rolar: 0.0,
     };
@@ -34,6 +37,19 @@ fn ler_opcoes() -> Result<Opcoes, String> {
                 };
                 o.galeria = Some(nome);
             }
+            "--demo" => {
+                let nome = match args.peek() {
+                    Some(p) if !p.starts_with("--") => args.next(),
+                    _ => None,
+                };
+                o.demo = Some(match nome {
+                    None => Cenario::Padrao,
+                    Some(n) => Cenario::de_nome(&n).ok_or_else(|| {
+                        let todos: Vec<&str> = Cenario::TODOS.iter().map(|c| c.nome()).collect();
+                        format!("Cenário \"{n}\" não existe: use {}", todos.join(", "))
+                    })?,
+                });
+            }
             "--tamanho" => {
                 let v = args.next().ok_or("--tamanho pede LxA, como 1440x900")?;
                 let (l, a) = v
@@ -50,7 +66,7 @@ fn ler_opcoes() -> Result<Opcoes, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "Uso: argos-app [--tema escuro|claro|sistema] [--galeria [componente]] [--tamanho LxA] [--rolar px]"
+                    "Uso: argos-app [--tema escuro|claro|sistema] [--demo [cenario]] [--galeria [componente]] [--tamanho LxA] [--rolar px]"
                         .into(),
                 );
             }
@@ -83,7 +99,12 @@ fn main() {
         acoes::registrar_teclas(cx);
         match componentes {
             Some(c) => galeria::abrir_galeria(cx, c, opcoes.tamanho, opcoes.rolar),
-            None => argos_app::abrir_janela(cx, EstadoDoApp::default()),
+            None => {
+                // Até a ligação ao supervisor real, sem `--demo` o app abre a demo vazia (primeira vez).
+                let agora = argos_core::agora_ms(&argos_core::Env::from_process()).unwrap_or(0);
+                let f = fonte::abrir(opcoes.demo.unwrap_or(Cenario::PrimeiraVez), agora);
+                argos_app::abrir_janela(cx, EstadoDoApp::default(), f, opcoes.tamanho)
+            }
         }
     });
 }

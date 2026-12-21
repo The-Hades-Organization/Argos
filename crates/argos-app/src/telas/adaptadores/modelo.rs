@@ -530,9 +530,10 @@ pub fn secoes_da_entrada(
     parcial: Option<&LeituraParcial>,
     recarga: Option<&RecargaVista>,
 ) -> Vec<SecaoDoContratoVm> {
-    let parte_do_erro_ = e.erro.as_ref().and_then(|erro| {
-        parte_do_erro(&erro.mensagem).or_else(|| parcial.and_then(|p| p.parte))
-    });
+    let parte_do_erro_ = e
+        .erro
+        .as_ref()
+        .and_then(|erro| parte_do_erro(&erro.mensagem).or_else(|| parcial.and_then(|p| p.parte)));
     let mut v = match (&e.adaptador, parcial.and_then(|p| p.adaptador.as_ref())) {
         (Some(a), _) => secoes(a),
         (None, Some(a)) => {

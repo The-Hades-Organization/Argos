@@ -120,7 +120,8 @@ impl EstadoDosAdaptadores {
     }
 }
 
-/// Carrega o registro (fora da thread de UI) e vigia a pasta do dono: salvar recarrega.
+/// Demo das telas: carrega o registro do disco (fora da thread de UI) e vigia a pasta do dono, salvar recarrega.
+/// Fora da demo, o registro vem da fonte (`ponte::sincronizar`), que é quem recarrega.
 pub fn carregar(cx: &mut Context<Argos>) {
     cx.spawn(async move |this, cx| {
         let (r, pasta, estado, sem, parciais) = cx
@@ -228,7 +229,6 @@ async fn recarregar(this: &gpui::WeakEntity<Argos>, caminho: PathBuf, cx: &mut g
         match &recarga {
             argos_core::adaptador::Recarga::Aplicada { id, .. } => {
                 s.recarga = recarga_vista(&recarga, vivos(id), &hora);
-                crate::telas::ponte::adaptador_recarregado(id);
             }
             argos_core::adaptador::Recarga::Novo { id } => {
                 s.selecionado = Some(id.clone());

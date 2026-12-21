@@ -78,7 +78,7 @@ pub fn convocacoes(h: &[EntradaHistorico]) -> Vec<ConvocacaoPassada> {
         }
     }
     let mut v: Vec<_> = m.into_values().collect();
-    v.sort_by(|a, b| b.fim_ms.cmp(&a.fim_ms));
+    v.sort_by_key(|c| std::cmp::Reverse(c.fim_ms));
     v
 }
 
@@ -325,8 +325,9 @@ pub fn texto_de_mudancas(n: usize) -> String {
     }
 }
 
-/// Onde o squad está agora.
+/// Onde o squad está agora. Há uma só por tela: o tamanho da variante com o manifesto não pesa.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Fase {
     /// Só a paleta (ou nada) no quadro.
     Livre,

@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, prelude::FluentBuilder, px, relative,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div,
+    prelude::FluentBuilder, px, relative,
 };
 use gpui_component::Sizable;
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -134,7 +135,13 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         .bg(t.surface)
         .role(Role::Region)
         .aria_label(SharedString::from(format!("Foco de {}", a.nome)))
-        .child(cabecalho(estado, a, largura >= medida::FOCO_ESTREITO, &t, cx));
+        .child(cabecalho(
+            estado,
+            a,
+            largura >= medida::FOCO_ESTREITO,
+            &t,
+            cx,
+        ));
     if let Some(Troca::NaoConfirmou {
         modelo, anterior, ..
     }) = &f.troca
@@ -164,7 +171,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                 .copiado(f.copiado)
                 .ao_copiar(move |_, _, cx| {
                     if let Some(e) = eu.upgrade() {
-                        e.update(cx, |ar, cx| copiar_diretorio(ar, cx));
+                        e.update(cx, copiar_diretorio);
                     }
                 })
                 .ao_detalhes(move |_, _, cx| {
@@ -210,7 +217,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                         .copiado(f.copiado)
                         .ao_copiar(move |_, _, cx| {
                             if let Some(e) = eu.upgrade() {
-                                e.update(cx, |ar, cx| copiar_diretorio(ar, cx));
+                                e.update(cx, copiar_diretorio);
                             }
                         }),
                 ),
@@ -1191,6 +1198,7 @@ pub fn dispensar(a: &mut Argos, cx: &mut Context<Argos>) {
         desde: Instant::now(),
     };
     let desde = d.desde;
+    crate::telas::ponte::comecar_dispensa(a, &d.agente);
     a.estado.foco.dispensa = Some(d);
     cx.notify();
     cx.spawn(async move |this, cx| {
@@ -1226,7 +1234,9 @@ pub fn dispensar(a: &mut Argos, cx: &mut Context<Argos>) {
 
 /// Desfazer no aviso.
 pub fn desfazer(a: &mut Argos, cx: &mut Context<Argos>) {
-    a.estado.foco.dispensa = None;
+    if let Some(d) = a.estado.foco.dispensa.take() {
+        crate::telas::ponte::desfazer_dispensa(a, &d.agente);
+    }
     cx.notify();
 }
 
