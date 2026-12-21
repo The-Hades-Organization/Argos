@@ -15,7 +15,9 @@ mod iniciar;
 pub mod molde;
 mod registro;
 
-pub use carga::{ErroCarga, Trecho, carregar, carregar_arquivo, linha_coluna, posicao};
+pub use carga::{
+    ErroCarga, Trecho, carregar, carregar_arquivo, erro_em, linha_coluna, posicao, toml_estrito,
+};
 pub use comandos::{
     ComandoInvalido, ComandoProjeto, GrupoComando, ListaComandosProjeto, Sugestao,
     comandos_do_projeto, completar,

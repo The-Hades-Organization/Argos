@@ -9,3 +9,4 @@ pub mod canvas;
 pub mod estado;
 pub mod proposta;
 pub mod responder;
+pub mod squad;

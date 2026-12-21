@@ -187,6 +187,18 @@ struct SoContrato {
 /// atual (versão maior é tolerada e o que não se conhece é ignorado); valores conferidos (moldes, teclas, regex,
 /// ids, referências de ambiente) e regras entre campos.
 pub fn carregar(texto: &str) -> Result<Adaptador, ErroCarga> {
+    let adaptador: Adaptador = toml_estrito(texto, CONTRATO_ATUAL)?;
+    validar(&adaptador, texto)?;
+    Ok(adaptador)
+}
+
+/// Lê TOML com o campo `contrato` na raiz, do jeito estrito do Argos: `contrato` inteiro a partir de 1; campo
+/// desconhecido é erro enquanto `contrato <= atual` e ignorado em versão maior; erros com posição. Serve ao
+/// adaptador e ao manifesto de squad.
+pub fn toml_estrito<T: serde::de::DeserializeOwned>(
+    texto: &str,
+    atual: u32,
+) -> Result<T, ErroCarga> {
     let cabeca: SoContrato = toml::from_str(texto).map_err(|e| erro_toml(&e, texto))?;
     let versao = match cabeca.contrato {
         None => return Err(ErroCarga::novo("falta o campo `contrato`", texto, None)),
@@ -201,13 +213,13 @@ pub fn carregar(texto: &str) -> Result<Adaptador, ErroCarga> {
     };
     let mut ignorados: Vec<Vec<Trecho>> = Vec::new();
     let de = toml::de::Deserializer::parse(texto).map_err(|e| erro_toml(&e, texto))?;
-    let adaptador: Adaptador = serde_ignored::deserialize(de, |p| {
+    let valor: T = serde_ignored::deserialize(de, |p| {
         let mut c = Vec::new();
         caminho_de(&p, &mut c);
         ignorados.push(c);
     })
     .map_err(|e| erro_toml(&e, texto))?;
-    if versao <= u64::from(CONTRATO_ATUAL)
+    if versao <= u64::from(atual)
         && let Some(c) = ignorados.first()
     {
         return Err(ErroCarga::novo(
@@ -216,8 +228,12 @@ pub fn carregar(texto: &str) -> Result<Adaptador, ErroCarga> {
             posicao(texto, c),
         ));
     }
-    validar(&adaptador, texto)?;
-    Ok(adaptador)
+    Ok(valor)
+}
+
+/// Erro com a posição de um campo (ou sem posição, se o campo não aparece no texto).
+pub fn erro_em(texto: &str, caminho: &[Trecho], mensagem: impl Into<String>) -> ErroCarga {
+    ErroCarga::novo(mensagem, texto, posicao(texto, caminho))
 }
 
 /// Carrega do arquivo; o erro aponta o arquivo.
