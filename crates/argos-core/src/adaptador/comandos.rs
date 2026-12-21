@@ -61,7 +61,12 @@ fn arquivos(
     }
 }
 
-fn frontmatter(texto: &str) -> Result<(Vec<(String, String)>, &str), String> {
+/// Descrição e dica de argumento lidas do arquivo.
+type Campos = (Option<String>, Option<String>);
+/// Campos do frontmatter e o corpo.
+type Frontmatter<'a> = (Vec<(String, String)>, &'a str);
+
+fn frontmatter(texto: &str) -> Result<Frontmatter<'_>, String> {
     let Some(resto) = texto
         .strip_prefix("---\n")
         .or_else(|| texto.strip_prefix("---\r\n"))
@@ -83,7 +88,7 @@ fn frontmatter(texto: &str) -> Result<(Vec<(String, String)>, &str), String> {
     Ok((campos, corpo))
 }
 
-fn ler_markdown(texto: &str) -> Result<(Option<String>, Option<String>), String> {
+fn ler_markdown(texto: &str) -> Result<Campos, String> {
     let (campos, corpo) = frontmatter(texto)?;
     if corpo.trim().is_empty() {
         return Err("arquivo sem o texto do comando".into());
@@ -98,7 +103,7 @@ fn ler_markdown(texto: &str) -> Result<(Option<String>, Option<String>), String>
     Ok((campo("description"), campo("argument-hint")))
 }
 
-fn ler_toml(texto: &str) -> Result<(Option<String>, Option<String>), String> {
+fn ler_toml(texto: &str) -> Result<Campos, String> {
     let t: toml::Table = toml::from_str(texto).map_err(|e| {
         let (l, _) = e
             .span()

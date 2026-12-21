@@ -26,8 +26,8 @@ pub enum LeituraCanvas {
 pub enum ErroGravacao {
     /// Outra gravação passou na frente: as duas versões, para o dono escolher.
     Conflito {
-        minha: Canvas,
-        em_disco: Canvas,
+        minha: Box<Canvas>,
+        em_disco: Box<Canvas>,
     },
     /// O arquivo em disco está ilegível: não se regrava por cima sem o dono escolher ([`ArquivoCanvas::substituir`]).
     DiscoIlegivel {
@@ -150,8 +150,8 @@ impl ArquivoCanvas {
                 }
                 if d.revisao != canvas.revisao {
                     return Err(ErroGravacao::Conflito {
-                        minha: canvas.clone(),
-                        em_disco: d.clone(),
+                        minha: Box::new(canvas.clone()),
+                        em_disco: Box::new(d.clone()),
                     });
                 }
             }

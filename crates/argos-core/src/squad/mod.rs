@@ -211,7 +211,7 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
             "`entrada` precisa de `tarefa` e `dir`",
         ));
     }
-    if m.orcamento.is_some_and(|o| !(o >= 0.0)) {
+    if m.orcamento.is_some_and(|o| o.is_nan() || o < 0.0) {
         return Err(erro_em(
             texto,
             &raiz("orcamento"),
