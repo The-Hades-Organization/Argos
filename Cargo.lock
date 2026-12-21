@@ -267,6 +267,7 @@ dependencies = [
  "gpui-pre-platform",
  "hades-ui",
  "serde_json",
+ "vt100",
 ]
 
 [[package]]
