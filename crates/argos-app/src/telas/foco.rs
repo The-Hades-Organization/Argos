@@ -258,6 +258,7 @@ fn cabecalho(
     let mut esq = linha(8.0)
         .flex_1()
         .min_w_0()
+        .overflow_hidden()
         .child(div().flex_none().child(voltar))
         .child(div().flex_none().w(px(1.0)).h(px(20.0)).bg(t.divider))
         .child(
@@ -304,12 +305,19 @@ fn cabecalho(
     } else {
         esq = esq.child(
             div()
-                .flex_none()
+                .when(largo, |d| d.flex_none())
+                .when(!largo, |d| {
+                    d.flex_shrink_1().min_w(px(80.0)).overflow_hidden()
+                })
                 .ml(px(4.0))
                 .child(IndicadorDeEstado::new("foco-estado", &estado_ag)),
         );
     }
-    if esperando && let Some(p) = posicao_na_fila(&f.fila, &a.id) {
+    // Na janela estreita a posição na fila sai: J e K seguem valendo, e o estado diz que espera.
+    if largo
+        && esperando
+        && let Some(p) = posicao_na_fila(&f.fila, &a.id)
+    {
         esq = esq.child(
             linha(6.0)
                 .flex_shrink_1()
@@ -326,7 +334,7 @@ fn cabecalho(
     // Trocar modelo: botão com os modelos do adaptador; trocando, o prazo; desabilitado com o motivo.
     let mut acoes = linha(6.0).flex_none();
     if !a.coordenador {
-        acoes = acoes.child(controle_de_troca(f, a, t, cx));
+        acoes = acoes.child(controle_de_troca(f, a, largo, t, cx));
     }
     let contexto_cheio = a
         .sessao
@@ -408,6 +416,7 @@ fn cabecalho(
 fn controle_de_troca(
     f: &EstadoDoFoco,
     a: &AgenteEmFoco,
+    largo: bool,
     t: &Tema,
     cx: &mut Context<Argos>,
 ) -> AnyElement {
@@ -440,16 +449,20 @@ fn controle_de_troca(
             .into_any_element();
     }
     let aberto = matches!(f.troca, Some(Troca::Menu { .. }));
-    let mut b = Botao::new("trocar-modelo", "Trocar modelo")
-        .fantasma()
-        .icone_depois(if aberto {
-            IconName::ChevronUp
-        } else {
-            IconName::ChevronDown
-        })
-        .selecionado(aberto)
-        .vao_do_foco(t.node_header)
-        .nome_acessivel("Trocar o modelo deste agente");
+    // Na janela estreita o rótulo encurta; o nome acessível segue inteiro.
+    let mut b = Botao::new(
+        "trocar-modelo",
+        if largo { "Trocar modelo" } else { "Modelo" },
+    )
+    .fantasma()
+    .icone_depois(if aberto {
+        IconName::ChevronUp
+    } else {
+        IconName::ChevronDown
+    })
+    .selecionado(aberto)
+    .vao_do_foco(t.node_header)
+    .nome_acessivel("Trocar o modelo deste agente");
     match a.motivo_sem_troca() {
         Some(m) => b = b.desativado(m),
         None => {

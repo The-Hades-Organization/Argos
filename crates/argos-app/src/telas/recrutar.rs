@@ -687,38 +687,40 @@ impl VistaDoLancador {
 
         let mut kv = coluna(6.0).pl(px(28.0));
         // Diretório
-        let dir: AnyElement =
-            if editando == Some(CampoDoLancador::Diretorio) || m.diretorio_inexistente {
-                let mut c2 = coluna(2.0);
-                if editando == Some(CampoDoLancador::Diretorio) {
-                    c2 = c2.child(
-                        fio_de_campo(m.diretorio_inexistente, window.last_input_was_keyboard())
-                            .child(entrada(&self.diretorio, "Diretório")),
-                    );
-                } else {
-                    c2 = c2.child(
-                        fio_de_campo(true, false)
-                            .px(px(8.0))
-                            .child(mono(c.diretorio.clone(), t.text)),
-                    );
-                }
-                if m.diretorio_inexistente {
-                    c2 = c2.child(
-                        div()
-                            .estilo(tipo::CAPTION)
-                            .peso(400.0)
-                            .text_color(t.danger)
-                            .child("Essa pasta não existe mais. Escolha outra para recrutar."),
-                    );
-                }
-                c2.into_any_element()
+        let dir: AnyElement = if editando == Some(CampoDoLancador::Diretorio)
+            || m.diretorio_inexistente
+        {
+            let mut c2 = coluna(2.0);
+            if editando == Some(CampoDoLancador::Diretorio) {
+                c2 = c2.child(
+                    fio_de_campo(m.diretorio_inexistente, window.last_input_was_keyboard())
+                        .child(entrada(&self.diretorio, "Diretório")),
+                );
             } else {
-                let mut c2 = coluna(2.0).child(mono(c.diretorio.clone(), t.text));
-                if matches!(c.origem, Origem::PrimeiraVez) {
-                    c2 = c2.child(nota("pasta do projeto"));
-                }
-                c2.into_any_element()
-            };
+                c2 = c2.child(
+                    fio_de_campo(true, false)
+                        .px(px(8.0))
+                        .child(mono(c.diretorio.clone(), t.text)),
+                );
+            }
+            if m.diretorio_inexistente {
+                c2 = c2.child(
+                    div()
+                        .estilo(tipo::CAPTION)
+                        .peso(400.0)
+                        .text_color(t.danger)
+                        .child("Essa pasta não existe mais. Escolha outra para recrutar."),
+                );
+            }
+            c2.into_any_element()
+        } else {
+            // O fim do caminho é o que distingue uma pasta da outra: a reticência vai no começo.
+            let mut c2 = coluna(2.0).child(mono(c.diretorio.clone(), t.text).text_ellipsis_start());
+            if matches!(c.origem, Origem::PrimeiraVez) {
+                c2 = c2.child(nota("pasta do projeto"));
+            }
+            c2.into_any_element()
+        };
         kv = kv.child(par(rotulo("Diretório"), dir));
         // Modelo (o shell não declara: some)
         let tipo_ = m.tipo_realcado();

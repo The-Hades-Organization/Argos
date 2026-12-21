@@ -260,7 +260,15 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             }
         }
     }
-    area = area.child(conteudo);
+    // A planta passa da largura na janela estreita: o quadro rola nos dois sentidos em vez de cortar papéis.
+    area = area.child(
+        div()
+            .id("squads-conteudo")
+            .absolute()
+            .inset_0()
+            .overflow_scroll()
+            .child(conteudo),
+    );
 
     // Balão da tarefa, embaixo no meio.
     if let Some(id) = fase.id()
