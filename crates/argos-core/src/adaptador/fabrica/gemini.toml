@@ -1,0 +1,93 @@
+# Adaptador de fábrica: Gemini CLI (Google). Conferido pela documentação e pelo código do google-gemini/gemini-cli
+# (o binário não estava instalado ao escrever); o resto declarado de forma conservadora.
+contrato = 1
+
+[identidade]
+id = "gemini"
+nome = "Gemini CLI"
+icone = "gemini"
+descricao = "Agente de código do Google"
+
+[iniciar]
+programa = "gemini"
+argumentos_modelo = ["-m", "{modelo}"]
+prazo_pronto_s = 120
+
+[iniciar.prompt_inicial]
+modo = "argumento"
+argumentos = ["-i", "{prompt_inicial}"]
+
+[iniciar.sessao]
+fixar = ["--session-id", "{sessao}"]
+retomar = ["--resume", "{sessao}"]
+
+[mandar_prompt]
+modo = "colar"
+
+[[comandos.nativos]]
+nome = "model"
+descricao = "Escolhe o modelo (`set <modelo>` direto)"
+argumento = { nome = "set <modelo>" }
+
+[[comandos.nativos]]
+nome = "compress"
+descricao = "Troca o contexto por um resumo"
+
+[[comandos.nativos]]
+nome = "clear"
+descricao = "Começa outra sessão e limpa a tela"
+
+[[comandos.nativos]]
+nome = "resume"
+descricao = "Lista, salva e retoma conversas"
+argumento = { nome = "subcomando", valores = ["list", "save", "resume", "delete", "share"] }
+
+[[comandos.nativos]]
+nome = "stats"
+descricao = "Mostra uso da sessão, do modelo e das ferramentas"
+argumento = { nome = "o quê", valores = ["session", "model", "tools"] }
+
+[[comandos.nativos]]
+nome = "memory"
+descricao = "Gerencia a memória (GEMINI.md)"
+
+[[comandos.nativos]]
+nome = "mcp"
+descricao = "Lista os servidores MCP"
+
+[[comandos.nativos]]
+nome = "tools"
+descricao = "Lista as ferramentas"
+
+[[comandos.nativos]]
+nome = "settings"
+descricao = "Abre as configurações"
+
+[[comandos.nativos]]
+nome = "help"
+descricao = "Ajuda"
+
+[[comandos.nativos]]
+nome = "quit"
+descricao = "Sai do Gemini CLI"
+
+[comandos.projeto]
+pasta = ".gemini/commands"
+formato = "toml"
+separador = ":"
+
+[ler_estado]
+saida_trabalhando_s = 3
+
+# Lista de opções em rádio; a primeira ("Allow once") vem destacada.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "permissao"
+regex = "Allow execution of|Apply this change\\?|Do you want to proceed\\?"
+
+[responder.permissao]
+permitir = "<enter>"
+negar = "<esc>"
+
+[responder.pergunta]
+texto = true

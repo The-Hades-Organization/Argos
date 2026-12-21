@@ -1,0 +1,83 @@
+# Adaptador de fábrica: OpenCode. Conferido pela documentação de opencode.ai e pelo código (o binário não estava
+# instalado ao escrever); o resto declarado de forma conservadora.
+contrato = 1
+
+[identidade]
+id = "opencode"
+nome = "OpenCode"
+icone = "opencode"
+descricao = "Agente de código de código aberto"
+
+[iniciar]
+programa = "opencode"
+argumentos_modelo = ["-m", "{modelo}"]
+prazo_pronto_s = 120
+
+[iniciar.prompt_inicial]
+modo = "argumento"
+argumentos = ["--prompt", "{prompt_inicial}"]
+
+[iniciar.sessao]
+retomar = ["--session", "{sessao}"]
+
+[mandar_prompt]
+modo = "colar"
+
+[[comandos.nativos]]
+nome = "models"
+descricao = "Escolhe o modelo"
+
+[[comandos.nativos]]
+nome = "agents"
+descricao = "Escolhe o agente"
+
+[[comandos.nativos]]
+nome = "compact"
+descricao = "Resume a conversa"
+
+[[comandos.nativos]]
+nome = "new"
+descricao = "Começa outra sessão"
+
+[[comandos.nativos]]
+nome = "sessions"
+descricao = "Lista e retoma sessões"
+
+[[comandos.nativos]]
+nome = "undo"
+descricao = "Desfaz a última mensagem"
+
+[[comandos.nativos]]
+nome = "redo"
+descricao = "Refaz"
+
+[[comandos.nativos]]
+nome = "export"
+descricao = "Exporta a conversa"
+
+[[comandos.nativos]]
+nome = "help"
+descricao = "Ajuda"
+
+[[comandos.nativos]]
+nome = "exit"
+descricao = "Sai do OpenCode"
+
+[comandos.projeto]
+pasta = ".opencode/commands"
+formato = "markdown"
+
+[ler_estado]
+saida_trabalhando_s = 3
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "permissao"
+regex = "Permission required"
+
+[responder.permissao]
+permitir = "<enter>"
+negar = "<esc>"
+
+[responder.pergunta]
+texto = true

@@ -1,9 +1,9 @@
-//! Regra de negócio do Argos, sem interface.
+//! Núcleo do Argos, sem interface: contrato de adaptador, estado do agente, responder, canvas, squads, protocolo do
+//! supervisor e caminhos. Sem gpui e sem PTY (o PTY é do supervisor).
+//!
+//! Tempo sempre injetado (`agora_ms`): quem chama lê de `hades_core::clock::now_ms`, que respeita `HADES_NOW`.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_compila() {
-        assert_eq!(env!("CARGO_PKG_NAME"), "argos-core");
-    }
-}
+pub mod adaptador;
+pub mod caminhos;
+pub mod estado;
+pub mod proposta;

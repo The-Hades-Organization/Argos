@@ -1,0 +1,107 @@
+# Adaptador de fábrica: Codex CLI (OpenAI). Conferido pela documentação e pelo código do openai/codex (o binário
+# não estava instalado ao escrever); o que não deu para conferir está declarado de forma conservadora.
+contrato = 1
+
+[identidade]
+id = "codex"
+nome = "Codex"
+icone = "codex"
+descricao = "Agente de código da OpenAI"
+
+[iniciar]
+programa = "codex"
+argumentos_modelo = ["-m", "{modelo}"]
+argumentos_esforco = ["-c", "model_reasoning_effort={esforco}"]
+modelos = ["gpt-5-codex", "gpt-5"]
+esforcos = ["low", "medium", "high"]
+prazo_pronto_s = 120
+
+[iniciar.prompt_inicial]
+modo = "argumento"
+argumentos = ["{prompt_inicial}"]
+
+# O Codex não deixa escolher o id ao nascer; retoma pelo id lido do nome do rollout.
+[iniciar.sessao]
+retomar = ["resume", "{sessao}"]
+
+[mandar_prompt]
+modo = "colar"
+
+[[comandos.nativos]]
+nome = "model"
+descricao = "Escolhe modelo e esforço"
+argumento = { nome = "modelo", valores = ["gpt-5-codex", "gpt-5"] }
+
+[[comandos.nativos]]
+nome = "compact"
+descricao = "Resume a conversa para liberar contexto"
+
+[[comandos.nativos]]
+nome = "clear"
+descricao = "Limpa a tela e começa outra conversa"
+
+[[comandos.nativos]]
+nome = "new"
+descricao = "Começa outra conversa"
+
+[[comandos.nativos]]
+nome = "resume"
+descricao = "Retoma uma conversa"
+
+[[comandos.nativos]]
+nome = "status"
+descricao = "Mostra modelo, aprovação e tokens"
+
+[[comandos.nativos]]
+nome = "permissions"
+descricao = "Muda o que pede aprovação"
+
+[[comandos.nativos]]
+nome = "review"
+descricao = "Revisa as mudanças"
+
+[[comandos.nativos]]
+nome = "diff"
+descricao = "Mostra o diff"
+
+[[comandos.nativos]]
+nome = "init"
+descricao = "Cria o AGENTS.md"
+
+[[comandos.nativos]]
+nome = "mcp"
+descricao = "Lista as ferramentas MCP"
+
+[[comandos.nativos]]
+nome = "quit"
+descricao = "Sai do Codex"
+
+[ler_estado]
+saida_trabalhando_s = 3
+
+# Sem id fixo, vale o rollout mais novo desde o início do agente.
+[ler_estado.sessao]
+arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
+leitor = "codex-jsonl"
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "permissao"
+regex = "Would you like to (run the following command|make the following edits)\\?|Do you want to approve network access"
+
+[responder.permissao]
+permitir = "y"
+sempre = "a"
+negar = "<esc>"
+
+[responder.pergunta]
+texto = true
+
+# Sem tabela de preço conferida: o Argos mostra contexto e não inventa custo.
+[custo_contexto]
+leitor = "codex-jsonl"
+
+[trocar_modelo]
+pedir = { modo = "comando", comando = "/model {modelo}" }
+confirmar = { por = "sessao" }
+prazo_s = 30
