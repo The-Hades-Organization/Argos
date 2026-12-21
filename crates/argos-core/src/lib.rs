@@ -5,5 +5,7 @@
 
 pub mod adaptador;
 pub mod caminhos;
+pub mod canvas;
 pub mod estado;
 pub mod proposta;
+pub mod responder;
