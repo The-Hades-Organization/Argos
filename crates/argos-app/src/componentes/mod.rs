@@ -1,0 +1,47 @@
+//! Componentes do design system do Argos. Cada um recebe um view-model de [`crate::modelo`] e só lê o tema.
+
+pub mod balao_de_tarefa;
+pub mod barra_de_estado;
+pub mod botao;
+pub mod campo;
+pub mod chip;
+pub mod coluna_do_coordenador;
+pub mod comum;
+pub mod decisao;
+pub mod estado_do_agente;
+pub mod faixa;
+pub mod faixa_do_squad;
+pub mod linha_da_sessao;
+pub mod lista_de_adaptadores;
+pub mod lista_de_comandos;
+pub mod no_de_agente;
+pub mod painel_de_detalhes;
+pub mod paleta_de_squads;
+pub mod passos_do_teste;
+pub mod planta_do_squad;
+pub mod secao_do_contrato;
+pub mod trilho;
+pub mod vazio;
+
+pub use balao_de_tarefa::BalaoDeTarefa;
+pub use barra_de_estado::BarraDeEstado;
+pub use botao::{Botao, Forcado, Tamanho, Variante};
+pub use campo::{Campo, CampoDePrompt, Entrada, EventoDoPrompt};
+pub use chip::Chip;
+pub use coluna_do_coordenador::ColunaDoCoordenador;
+pub use comum::{ComEstilo, Contador, Tecla};
+pub use decisao::{Decisao, EstadoDaOpcao, OpcaoNumerada};
+pub use estado_do_agente::IndicadorDeEstado;
+pub use faixa::Faixa;
+pub use faixa_do_squad::{FaixaDoSquad, Quadro};
+pub use linha_da_sessao::{LinhaDaSessao, botao_copiar, botao_da_sessao};
+pub use lista_de_adaptadores::{ItemDaLista, ListaDeAdaptadores};
+pub use lista_de_comandos::ListaDeComandos;
+pub use no_de_agente::{CelulaDoAgente, NoDeAgente, RodapeDoNo};
+pub use painel_de_detalhes::PainelDeDetalhes;
+pub use paleta_de_squads::{ItemDaPaleta, PaletaDeSquads};
+pub use passos_do_teste::PassosDoTeste;
+pub use planta_do_squad::{PapelDaPlanta, PlantaDoSquad};
+pub use secao_do_contrato::SecaoDoContrato;
+pub use trilho::{Destino, Trilho};
+pub use vazio::Vazio;
