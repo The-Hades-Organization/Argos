@@ -18,6 +18,7 @@ argos-core = { path = "../argos-core" }
 gpui.workspace = true
 gpui_platform.workspace = true
 gpui-component.workspace = true
+vt100 = "0.18"
 hades-ui = { git = "https://github.com/The-Hades-Organization/Hades-UI", tag = "v0.3.1" }
 
 [dev-dependencies]
