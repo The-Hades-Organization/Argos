@@ -471,20 +471,25 @@ impl RenderOnce for Decisao {
 
         // Corpo.
         let mut corpo = coluna(8.0).p(px(10.0)).min_w_0();
+        // No pé do foco, a permissão fica deitada: o comando à esquerda e as respostas à direita.
+        let mut comando_deitado = None;
         match &vm.pedido {
             Pedido::Permissao {
                 ferramenta,
                 comando,
             } => {
-                corpo = corpo
-                    .child(
-                        div()
-                            .estilo(tipo::BODY)
-                            .line_height(px(19.0))
-                            .text_color(t.text)
-                            .child(format!("Permissão · {ferramenta}")),
-                    )
-                    .child(bloco_de_comando(comando, &t));
+                corpo = corpo.child(
+                    div()
+                        .estilo(tipo::BODY)
+                        .line_height(px(19.0))
+                        .text_color(t.text)
+                        .child(format!("Permissão · {ferramenta}")),
+                );
+                if self.no_pe_do_foco {
+                    comando_deitado = Some(bloco_de_comando(comando, &t));
+                } else {
+                    corpo = corpo.child(bloco_de_comando(comando, &t));
+                }
             }
             Pedido::Pergunta {
                 texto, texto_livre, ..
@@ -627,7 +632,18 @@ impl RenderOnce for Decisao {
                 }
                 fila = fila.child(b);
             }
-            corpo = corpo.child(fila);
+            corpo = match comando_deitado.take() {
+                Some(c) => corpo.child(
+                    linha(12.0)
+                        .items_start()
+                        .child(div().flex_1().min_w_0().child(c))
+                        .child(fila.flex_none()),
+                ),
+                None => corpo.child(fila),
+            };
+        }
+        if let Some(c) = comando_deitado {
+            corpo = corpo.child(c);
         }
         cartao = cartao.child(corpo);
         cartao

@@ -52,7 +52,7 @@ pub struct Argos {
     pub estado: EstadoDoApp,
     /// De onde vêm os dados (supervisor ou demo).
     pub fonte: Box<dyn Fonte>,
-    campo_do_coordenador: Entity<CampoDePrompt>,
+    pub(crate) campo_do_coordenador: Entity<CampoDePrompt>,
     campo_livre: Entity<CampoDePrompt>,
     campo_do_no: Entity<CampoDePrompt>,
     /// Lista de comandos do campo do nó (`/`).
@@ -160,6 +160,7 @@ impl Argos {
         ));
         let foco = cx.focus_handle();
         window.focus(&foco, cx);
+        telas::iniciar(cx);
 
         let agora_inicial = fonte.modelo().agora_ms;
         let mut estado = estado;
@@ -1472,8 +1473,7 @@ impl Render for Argos {
             area = area.child(div().absolute().inset_0().child(flutuante));
         }
 
-        div()
-            .id("argos")
+        telas::ligar_acoes(div().id("argos"), cx)
             .key_context(self.contexto_de_teclas())
             .track_focus(&self.foco)
             .size_full()

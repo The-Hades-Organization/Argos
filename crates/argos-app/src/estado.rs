@@ -82,6 +82,8 @@ pub struct EstadoDoApp {
     pub historico: historico::EstadoDoHistorico,
     pub squads: squads::EstadoDosSquads,
     pub recrutar: recrutar::EstadoDoRecrutar,
+    /// Problemas do sistema com faixa (supervisor, canvas salvo, work root).
+    pub sistema: crate::telas::vazio_erro::EstadoDoSistema,
 }
 
 impl Default for EstadoDoApp {
@@ -116,6 +118,7 @@ impl Default for EstadoDoApp {
             historico: Default::default(),
             squads: Default::default(),
             recrutar: Default::default(),
+            sistema: Default::default(),
         }
     }
 }
