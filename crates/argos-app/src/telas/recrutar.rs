@@ -18,9 +18,10 @@ use hades_ui::{Icon, IconName};
 pub use modelo::*;
 
 use crate::app::Argos;
-use crate::componentes::comum::{ComEstilo, coluna, giro, linha};
+use crate::componentes::comum::{ComEstilo, coluna, linha};
 use crate::componentes::{Botao, CampoDePrompt, EventoDoPrompt, Tamanho, Tecla};
 use crate::estado::EstadoDoApp;
+use crate::telas::giro;
 use crate::tema::{Tema, fonte, tema, tipo};
 
 /// O pedaço do estado do app que é do lançador.

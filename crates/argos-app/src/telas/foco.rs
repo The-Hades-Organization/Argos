@@ -20,7 +20,8 @@ use hades_ui::{Icon, IconName};
 pub use modelo::*;
 
 use crate::app::Argos;
-use crate::componentes::comum::{ComEstilo, coluna, dica_de_teclas, giro, linha};
+use crate::componentes::comum::{ComEstilo, coluna, dica_de_teclas, linha};
+use crate::telas::giro;
 
 use crate::componentes::{
     Botao, CampoDePrompt, Decisao, EventoDoPrompt, Faixa, IndicadorDeEstado, LinhaDaSessao,

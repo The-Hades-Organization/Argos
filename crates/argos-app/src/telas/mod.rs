@@ -201,3 +201,20 @@ pub fn ligar_acoes(raiz: Stateful<Div>, cx: &mut Context<Argos>) -> Stateful<Div
         squads::dobrar(a, cx);
     }))
 }
+
+/// Indicador de espera das telas: gira com o movimento ligado; com `ARGOS_MOVIMENTO=0` vira um ponto parado (o texto
+/// ao lado diz o que espera).
+pub fn giro(id: impl Into<gpui::ElementId>, tamanho: f32, cor: gpui::Hsla) -> gpui::AnyElement {
+    use gpui::{IntoElement, ParentElement, Styled};
+    if std::env::var("ARGOS_MOVIMENTO").as_deref() == Ok("0") {
+        let lado = (tamanho / 3.0).max(4.0);
+        return gpui::div()
+            .size(gpui::px(tamanho))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(gpui::div().size(gpui::px(lado)).rounded_full().bg(cor))
+            .into_any_element();
+    }
+    crate::componentes::comum::giro(id, tamanho, cor)
+}
