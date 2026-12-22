@@ -77,6 +77,8 @@ pub struct Argos {
     /// Faixa passageira (verde de 5 s, aviso de erro de um pedido) e até quando.
     faixa_passageira: Option<(FaixaVm, i64)>,
     versao_vista: u64,
+    /// Versão do retrato já levada às telas (foco, Recrutar, Adaptadores, squads, Histórico).
+    pub(crate) versao_das_telas: u64,
     /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
     pedir_foco_raiz: bool,
     relogio: (Instant, i64),
@@ -162,6 +164,23 @@ impl Argos {
         window.focus(&foco, cx);
         telas::iniciar(cx);
 
+        // As threads da fonte acordam a interface quando algo chega, sem esperar o próximo quadro.
+        let mut fonte = fonte;
+        let (tx_acordar, mut rx_acordar) = futures::channel::mpsc::unbounded::<()>();
+        fonte.ao_acordar(std::sync::Arc::new(move || {
+            let _ = tx_acordar.unbounded_send(());
+        }));
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            while rx_acordar.next().await.is_some() {
+                while rx_acordar.try_recv().is_ok() {}
+                if this.update(cx, |a, cx| a.tique(cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
         let agora_inicial = fonte.modelo().agora_ms;
         let mut estado = estado;
         {
@@ -197,6 +216,7 @@ impl Argos {
             faixas_do_sistema: Vec::new(),
             faixa_passageira: None,
             versao_vista: u64::MAX,
+            versao_das_telas: u64::MAX,
             pedir_foco_raiz: false,
             relogio: (Instant::now(), agora_inicial),
             foco,
@@ -516,11 +536,25 @@ impl Argos {
                     agora + FAIXA_DE_ERRO_MS,
                 ));
             }
+            Evento::Enquadrar(alvo) => {
+                let m_agora = self.fonte.modelo().agora_ms;
+                let rotulo = match &alvo {
+                    argos_core::proposta::AlvoEnquadrar::Agente(s) => self.rotulo_do_agente(s),
+                    argos_core::proposta::AlvoEnquadrar::Projeto(p) => p.clone(),
+                    argos_core::proposta::AlvoEnquadrar::Convocacao(v) => v.clone(),
+                };
+                let c = &mut self.estado.canvas;
+                if let Some(caixa) = c.canvas.caixa(&alvo) {
+                    let para = camera::enquadrar(caixa, c.area);
+                    c.ir_para(para, m_agora);
+                    c.enquadrado = Some(rotulo);
+                }
+            }
             Evento::Respondido { .. } | Evento::Encerrado { .. } | Evento::CanvasGravado { .. } => {
             }
+            outro => telas::ponte::evento(self, outro, cx),
         }
         self.montar_faixas();
-        let _ = cx;
     }
 
     fn evento_do_terminal(&mut self, sessao: &str, ev: &EventoDoTerminal, cx: &mut Context<Self>) {

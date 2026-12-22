@@ -23,6 +23,7 @@ use hades_ui::IconName;
 pub use modelo::*;
 
 use crate::app::Argos;
+use crate::componentes::paleta_de_squads::SquadArrastado;
 use crate::componentes::comum::{ComEstilo, coluna, linha};
 use crate::componentes::{
     BalaoDeTarefa, Botao, Faixa, FaixaDoSquad, PaletaDeSquads, PlantaDoSquad, Tamanho, Vazio,
@@ -269,6 +270,18 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             .overflow_scroll()
             .child(conteudo),
     );
+    // Soltar um squad arrastado da paleta em qualquer ponto do quadro: o mesmo que o segundo clique.
+    let realce = t.tint_hover;
+    area = area
+        .drag_over::<SquadArrastado>(move |st, _, _, _| st.bg(realce))
+        .on_drop(cx.listener(|a: &mut Argos, d: &SquadArrastado, window, cx| {
+            let s = &mut a.estado.squads;
+            if let Some(id) = s.ids.get(d.indice).cloned() {
+                s.selecionado = Some(id);
+                s.atualizar();
+                soltar(a, window, cx);
+            }
+        }));
 
     // Balão da tarefa, embaixo no meio.
     if let Some(id) = fase.id()

@@ -46,6 +46,10 @@ pub struct TesteVista {
     pub rodando: bool,
     /// Identifica o teste (para o temporizador de um teste parado não mexer no próximo).
     pub rodada: u64,
+    /// Id do teste no supervisor e a sessão do agente de prova, quando ele começou.
+    pub no_supervisor: Option<(String, String)>,
+    /// Quando começou (para o "N s" do passo em curso).
+    pub inicio_ms: i64,
 }
 
 /// O pedaço do estado do app que é dos Adaptadores.
@@ -919,9 +923,11 @@ pub fn testar(a: &mut Argos, cx: &mut Context<Argos>) {
         id: id.clone(),
         passos,
         linhas: Vec::new(),
-        pasta: format!("/tmp/argos-teste-{id}"),
+        pasta: String::new(),
         rodando: true,
         rodada,
+        no_supervisor: None,
+        inicio_ms: chrono::Utc::now().timestamp_millis(),
     });
     s.atualizar();
     crate::telas::ponte::testar_adaptador(a, &id, rodada, prazo, cx);
@@ -935,11 +941,18 @@ pub fn parar_teste(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
         return false;
     };
     te.rodando = false;
+    if let Some((teste, _)) = te.no_supervisor.clone() {
+        a.fonte.enviar(crate::fonte::Comando::PararTeste { teste });
+    }
+    let s = &mut a.estado.adaptadores;
+    let Some(te) = s.teste.as_mut() else {
+        return false;
+    };
     if let Some(i) = te
         .passos
         .passos
         .iter()
-        .position(|p| matches!(p.estado, EstadoDoPasso::Rodando { .. }))
+        .position(|p| matches!(p.estado, EstadoDoPasso::Rodando { .. } | EstadoDoPasso::AEspera))
     {
         te.passos.marcar_falha(i, "Parado por você", vec![]);
     }

@@ -128,6 +128,11 @@ impl Terminal {
         &self.tela
     }
 
+    /// O último tamanho que este terminal pediu (colunas, linhas), para pedir de novo quando ele volta a mandar.
+    pub fn pedido(&self) -> Option<(u16, u16)> {
+        self.pedido
+    }
+
     /// Troca a tela (a fonte recriou a sessão).
     pub fn definir_tela(&mut self, tela: TelaDoTerminal) {
         self.tela = tela;

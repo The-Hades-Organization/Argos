@@ -19,6 +19,9 @@ pub mod telas;
 pub mod tema;
 pub mod terminal;
 
+#[cfg(test)]
+mod testes;
+
 pub use app::{Argos, abrir_janela};
 
 pub const NOME: &str = "Argos";

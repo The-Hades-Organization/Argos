@@ -8,9 +8,9 @@
 //! - [`TelaDoTerminal`]: a grade vt100 de cada sessão, alimentada fora da thread de UI.
 //! - [`mapear`]: funções puras do `argos-core` para os view-models de [`crate::modelo`].
 //!
-//! **Ponto de troca.** Hoje só existe [`FonteDemo`] (falsa e determinística, `argos-app --demo [cenario]`). A ligação
-//! ao supervisor real implementa [`Fonte`] num tipo novo (cliente do socket numa thread, gravação do canvas por
-//! [`argos_core::canvas::ArquivoCanvas`] noutra) e entra em [`abrir`]; as telas não mudam.
+//! **Duas fontes.** [`FonteSupervisor`] fala com o `argos serve` de verdade (cliente do socket numa thread, a grade
+//! vt100 alimentada noutra, canvas, histórico, squads e adaptadores lidos e gravados numa terceira); [`FonteDemo`] é
+//! falsa e determinística (`argos-app --demo [cenario]`). [`abrir`] escolhe.
 //!
 //! Regra de concorrência: [`Fonte::passo`] roda na thread de UI e só drena o que as threads de IO já deixaram
 //! pronto; nada de IO nele.
@@ -21,16 +21,21 @@
 mod demo;
 pub mod mapear;
 mod modelo;
+mod supervisor;
 mod tela;
 
 pub use demo::{Cenario, FonteDemo};
+pub use supervisor::{FonteSupervisor, OpcoesFonte};
 pub use modelo::*;
 pub use tela::{HISTORICO, TelaDoTerminal};
 
+use std::sync::Arc;
+
+use argos_core::adaptador::Recarga;
 use argos_core::canvas::Canvas;
 use argos_core::estado::Escolha;
-use argos_core::proposta::PedidoRecrutar;
-use argos_core::protocolo::CodigoErro;
+use argos_core::proposta::{AlvoEnquadrar, PedidoRecrutar};
+use argos_core::protocolo::{CodigoErro, PassoTeste};
 
 /// O que o app pede à fonte. O resultado volta como [`Evento`] num [`Fonte::passo`] seguinte.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +95,20 @@ pub enum Comando {
     TirarDoCanvas {
         sessao: String,
     },
+    /// Testa um adaptador pelo supervisor (passos do contrato, custo no fim).
+    TestarAdaptador {
+        adaptador: String,
+    },
+    /// Para o teste em curso.
+    PararTeste {
+        teste: String,
+    },
+    /// Convoca um squad para uma tarefa (o dono já confirmou a tarefa, o diretório e o custo estimado).
+    Convocar {
+        squad: String,
+        tarefa: String,
+        dir: String,
+    },
 }
 
 /// O que volta dos pedidos e do mundo.
@@ -127,6 +146,43 @@ pub enum Evento {
         codigo: CodigoErro,
         mensagem: String,
     },
+    /// O canvas enquadra o alvo (proposta de enquadrar aceita, `argos enquadrar`, convocação nova).
+    Enquadrar(AlvoEnquadrar),
+    /// Um arquivo de adaptador mudou: a recarga lida pelo app e a frase do supervisor.
+    AdaptadorRecarregado {
+        recarga: Recarga,
+        mensagem: String,
+    },
+    TesteIniciado {
+        adaptador: String,
+        teste: String,
+        sessao: String,
+    },
+    PassoDoTeste {
+        teste: String,
+        passo: PassoTeste,
+    },
+    FimDoTeste {
+        teste: String,
+        ok: bool,
+        duracao_ms: u64,
+        custo_usd: Option<f64>,
+        mensagem: String,
+    },
+    /// O teste não começou (adaptador indisponível, supervisor fora).
+    TesteRecusado {
+        adaptador: String,
+        mensagem: String,
+    },
+    Convocado {
+        squad: String,
+        convocacao: Option<String>,
+        mensagem: String,
+    },
+    ConvocacaoFalhou {
+        squad: String,
+        mensagem: String,
+    },
 }
 
 /// Resultado de um passo.
@@ -147,9 +203,15 @@ pub trait Fonte {
     fn enviar(&mut self, c: Comando);
     /// Drena o que chegou até `agora_ms` e aplica no retrato. Barato: roda na thread de UI a cada quadro.
     fn passo(&mut self, agora_ms: i64) -> Passo;
+    /// Função que as threads da fonte chamam quando algo chega (o app acorda a interface na hora, sem esperar o
+    /// próximo quadro). A demo não precisa.
+    fn ao_acordar(&mut self, _acordar: Arc<dyn Fn() + Send + Sync>) {}
 }
 
-/// Abre a fonte: hoje, sempre a demo no cenário pedido. O supervisor real entra aqui.
-pub fn abrir(cenario: Cenario, agora_ms: i64) -> Box<dyn Fonte> {
-    Box::new(FonteDemo::nova(cenario, agora_ms))
+/// Abre a fonte: a demo no cenário pedido (`--demo`) ou o supervisor real.
+pub fn abrir(demo: Option<Cenario>, agora_ms: i64) -> Box<dyn Fonte> {
+    match demo {
+        Some(c) => Box::new(FonteDemo::nova(c, agora_ms)),
+        None => Box::new(FonteSupervisor::abrir(OpcoesFonte::do_ambiente(), agora_ms)),
+    }
 }

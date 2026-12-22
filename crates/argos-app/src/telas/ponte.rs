@@ -1,13 +1,16 @@
 //! Ponte das telas com a fonte de dados: todo comando que sai do Recrutar, do foco, dos Adaptadores, dos squads e
-//! das faixas passa por aqui, e o retrato da fonte chega às telas por [`sincronizar`]. Cada função manda o
-//! [`Comando`] da fonte; o que a fonte ainda não tem (testar adaptador, convocar squad) diz isso na tela.
+//! das faixas passa por aqui, e o retrato da fonte chega às telas por [`sincronizar`] e [`evento`]. Cada função
+//! manda o [`Comando`] da fonte.
+//!
+//! Tamanho do PTY, regra única: quem está mostrando o terminal maior manda. Com o foco aberto, o terminal do foco
+//! pede o tamanho dele; ao voltar ao canvas, o nó pede o seu de novo.
 //!
 //! A demo das telas (`ARGOS_DEMO_TELAS`, para capturas e revisão de design) não passa pela fonte: os comandos
 //! simulam a resposta sobre o estado local.
 
 mod mapa;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{AppContext, Context};
 
@@ -24,7 +27,7 @@ fn mapear_casa(c: &str) -> String {
 }
 
 /// Cria (ou solta) o terminal do agente em foco sobre a tela vt100 da fonte. O teclado vai ao agente pela fonte;
-/// o tamanho da grade segue o do nó no canvas (o foco não redimensiona a sessão).
+/// com o foco aberto, o tamanho do PTY é o do foco; ao fechar, o nó pede o dele de novo.
 fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
     use crate::terminal::{EventoDoTerminal, Terminal};
     let alvo = a
@@ -34,7 +37,9 @@ fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
         .clone()
         .filter(|_| a.estado.area == crate::estado::Area::Foco);
     let Some(id) = alvo else {
-        a.estado.foco.vivo = None;
+        if let Some((s, _)) = a.estado.foco.vivo.take() {
+            devolver_tamanho_ao_no(a, &s, cx);
+        }
         return;
     };
     let so_leitura = !a.fonte.modelo().supervisor.ligado()
@@ -42,6 +47,11 @@ fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
             .modelo()
             .agente(&id)
             .is_none_or(|x| x.estado().estado.terminal());
+    if let Some((s, _)) = a.estado.foco.vivo.clone()
+        && s != id
+    {
+        devolver_tamanho_ao_no(a, &s, cx);
+    }
     if let Some((s, t)) = &a.estado.foco.vivo
         && *s == id
     {
@@ -78,8 +88,12 @@ fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
             EventoDoTerminal::Devolver => {
                 a.estado.devolver_teclado();
             }
-            // A sessão tem um tamanho só, o do nó no canvas.
-            EventoDoTerminal::Redimensionar { .. } => {}
+            // O foco mostra o terminal maior: ele manda no tamanho do PTY enquanto está aberto.
+            EventoDoTerminal::Redimensionar { colunas, linhas } => a.fonte.enviar(Comando::Redimensionar {
+                sessao: sessao.clone(),
+                colunas: *colunas,
+                linhas: *linhas,
+            }),
         }
         cx.notify();
     })
@@ -88,8 +102,18 @@ fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
     cx.notify();
 }
 
-/// Versão do retrato da fonte já levada às telas.
-static VERSAO: AtomicU64 = AtomicU64::new(u64::MAX);
+/// O foco fechou (ou trocou de agente): o nó volta a mandar no tamanho do PTY.
+fn devolver_tamanho_ao_no(a: &mut Argos, sessao: &str, cx: &mut Context<Argos>) {
+    let pedido = a.terminais.get(sessao).and_then(|t| t.read(cx).pedido());
+    if let Some((colunas, linhas)) = pedido {
+        a.fonte.enviar(Comando::Redimensionar {
+            sessao: sessao.to_owned(),
+            colunas,
+            linhas,
+        });
+    }
+}
+
 /// Linhas da tela do agente em foco levadas ao foco (até o terminal desenhado entrar no lugar).
 const LINHAS_DO_FOCO: usize = 400;
 /// Linhas dos outros (a pendência mostra as últimas).
@@ -103,9 +127,10 @@ pub fn sincronizar(a: &mut Argos, cx: &mut Context<Argos>) {
     }
     garantir_terminal_do_foco(a, cx);
     let m = a.fonte.modelo();
-    if VERSAO.swap(m.versao, Ordering::Relaxed) == m.versao {
+    if a.versao_das_telas == m.versao {
         return;
     }
+    a.versao_das_telas = m.versao;
     let em_foco = a.estado.foco.agente.clone();
     let agentes = m
         .agentes
@@ -178,6 +203,9 @@ pub fn sincronizar(a: &mut Argos, cx: &mut Context<Argos>) {
     }
     e.historico.entradas = m.historico.clone();
     e.historico.carregado = true;
+    if m.raiz_projeto.is_some() {
+        e.squads.raiz = m.raiz_projeto.clone();
+    }
     e.squads.biblioteca = m.squads.clone();
     e.squads.passadas = crate::telas::squads::modelo::convocacoes(&m.historico);
     e.squads.carregado = true;
@@ -194,12 +222,6 @@ pub fn demo() -> bool {
     DEMO.load(Ordering::Relaxed)
 }
 
-/// Motivo mostrado no teste de adaptador enquanto a fonte não tem o comando.
-pub const SEM_TESTE: &str =
-    "o teste de adaptador ainda não passa pelo supervisor nesta versão; nada foi rodado";
-/// Motivo mostrado ao convocar enquanto a fonte não tem o comando.
-pub const SEM_CONVOCAR: &str =
-    "a convocação de squad ainda não passa pelo supervisor nesta versão; peça ao coordenador";
 
 /// `Enter` no lançador.
 pub fn recrutar(a: &mut Argos, p: PedidoDeRecrutar, cx: &mut Context<Argos>) {
@@ -376,10 +398,10 @@ pub fn hora_agora() -> String {
     crate::modelo::formato::hora(t.hour() as u8, t.minute() as u8)
 }
 
-/// Roda o teste de um adaptador. A fonte ainda não tem o comando de teste: fora da demo, o primeiro passo falha com
-/// esse motivo, e nada finge passar.
+/// Roda o teste de um adaptador pelo supervisor: um agente de prova sobe à parte e os passos chegam por
+/// [`evento`]. Na demo das telas, os passos são simulados.
 pub fn testar_adaptador(
-    _a: &mut Argos,
+    a: &mut Argos,
     id: &str,
     rodada: u64,
     _prazo_s: u64,
@@ -388,21 +410,8 @@ pub fn testar_adaptador(
     use crate::modelo::{EstadoDoPasso, LinhaDeTerminal, ResultadoDoTeste};
     let id = id.to_owned();
     if !demo() {
-        if let Some(te) = _a
-            .estado
-            .adaptadores
-            .teste
-            .as_mut()
-            .filter(|t| t.rodada == rodada)
-        {
-            te.rodando = false;
-            te.passos.marcar_falha(0, SEM_TESTE, vec![]);
-            te.passos.resultado = Some(ResultadoDoTeste::Falhou {
-                titulo: "Não testou".into(),
-                medida: "nada foi gravado".into(),
-            });
-        }
-        _a.estado.adaptadores.atualizar();
+        let _ = rodada;
+        a.fonte.enviar(Comando::TestarAdaptador { adaptador: id });
         return;
     }
     cx.spawn(async move |this, cx| {
@@ -540,11 +549,24 @@ pub fn recusar_squad(a: &mut Argos, id: &str, cx: &mut Context<Argos>) {
     }
 }
 
-/// Convoca o squad para a tarefa. A fonte ainda não tem o comando de convocar: fora da demo, o balão diz isso. Na
-/// demo sobe em 1,5 s (a tarefa com "falha" mostra o erro).
+/// Convoca o squad para a tarefa, no diretório do projeto (o balão já mostrou a tarefa, o diretório e o custo
+/// estimado). O resultado volta por [`evento`]. Na demo sobe em 1,5 s (a tarefa com "falha" mostra o erro).
 pub fn convocar_squad(a: &mut Argos, id: &str, tarefa: &str, cx: &mut Context<Argos>) {
     if !demo() {
-        crate::telas::squads::falhou(a, SEM_CONVOCAR, cx);
+        let dir = a
+            .estado
+            .squads
+            .raiz
+            .clone()
+            .or_else(|| std::env::current_dir().ok())
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        a.fonte.enviar(Comando::Convocar {
+            squad: id.to_owned(),
+            tarefa: tarefa.to_owned(),
+            dir,
+        });
+        cx.notify();
         return;
     }
     let falha = tarefa.contains("falha");
@@ -622,4 +644,167 @@ pub fn usar_copia_do_canvas(a: &mut Argos, cx: &mut Context<Argos>) {
         a.fonte.enviar(Comando::RestaurarUltimaBoa);
         cx.notify();
     }
+}
+
+/// Eventos da fonte que são das telas: teste de adaptador, recarga, convocação.
+pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) {
+    use crate::fonte::Evento;
+    use crate::modelo::{EstadoDoPasso, ResultadoDoTeste};
+    use argos_core::protocolo::SituacaoPasso;
+    let segundos = |ms: u64| format!("{:.1} s", ms as f64 / 1000.0).replace('.', ",");
+    // O terminal de prova, à parte: as últimas linhas dele vão com cada passo.
+    if matches!(ev, Evento::PassoDoTeste { .. } | Evento::FimDoTeste { .. })
+        && let Some(te) = a.estado.adaptadores.teste.as_mut()
+        && let Some((_, sessao)) = &te.no_supervisor
+        && let Some(t) = a.fonte.tela(sessao)
+    {
+        te.linhas = t
+            .ultimas_linhas(12)
+            .into_iter()
+            .map(crate::modelo::LinhaDeTerminal::new)
+            .collect();
+    }
+    match ev {
+        Evento::TesteIniciado {
+            adaptador,
+            teste,
+            sessao,
+        } => {
+            let pasta = a.fonte.modelo().pasta_estado.join("testes").join(&adaptador);
+            if let Some(te) = a
+                .estado
+                .adaptadores
+                .teste
+                .as_mut()
+                .filter(|t| t.rodando && t.id == adaptador)
+            {
+                te.no_supervisor = Some((teste, sessao));
+                te.pasta = mapear_casa(&pasta.to_string_lossy());
+            }
+        }
+        Evento::PassoDoTeste { teste, passo } => {
+            let Some(te) = a
+                .estado
+                .adaptadores
+                .teste
+                .as_mut()
+                .filter(|t| t.no_supervisor.as_ref().is_some_and(|(x, _)| *x == teste))
+            else {
+                return;
+            };
+            let i = passo.indice as usize;
+            let Some(p) = te.passos.passos.get_mut(i) else {
+                return;
+            };
+            let base = p.texto.split(':').next().unwrap_or_default().to_owned();
+            let tempo = passo.tempo_ms.map(segundos);
+            match passo.situacao {
+                SituacaoPasso::Rodando => {
+                    p.estado = EstadoDoPasso::Rodando {
+                        tempo: "0 s".into(),
+                    }
+                }
+                SituacaoPasso::Feito => {
+                    p.texto = match &passo.detalhe {
+                        Some(d) => format!("{base}: {d}"),
+                        None => base,
+                    };
+                    p.estado = EstadoDoPasso::Feito { tempo };
+                }
+                SituacaoPasso::NaoTestado => {
+                    p.texto = match &passo.detalhe {
+                        Some(d) => format!("{base}: {d}"),
+                        None => base,
+                    };
+                    p.estado = EstadoDoPasso::NaoTestado;
+                }
+                SituacaoPasso::Falhou => {
+                    p.estado = EstadoDoPasso::Falhou {
+                        tempo,
+                        motivo: passo.detalhe.unwrap_or_else(|| "falhou".into()),
+                        ultimas_linhas: passo.ultimas,
+                    }
+                }
+            }
+            a.estado.adaptadores.atualizar();
+        }
+        Evento::FimDoTeste {
+            teste,
+            ok,
+            duracao_ms,
+            custo_usd,
+            mensagem,
+        } => {
+            let Some(te) = a
+                .estado
+                .adaptadores
+                .teste
+                .as_mut()
+                .filter(|t| t.no_supervisor.as_ref().is_some_and(|(x, _)| *x == teste))
+            else {
+                return;
+            };
+            te.rodando = false;
+            let custo = custo_usd.map_or_else(
+                || "custo não informado".to_owned(),
+                crate::telas::squads::modelo::dinheiro,
+            );
+            let medida = format!("{} · {custo}", segundos(duracao_ms));
+            te.passos.resultado = Some(if ok {
+                ResultadoDoTeste::Passou {
+                    titulo: format!("{mensagem} · {}", hora_agora()),
+                    medida,
+                }
+            } else {
+                ResultadoDoTeste::Falhou {
+                    titulo: mensagem,
+                    medida,
+                }
+            });
+            a.estado.adaptadores.atualizar();
+        }
+        Evento::TesteRecusado { adaptador, mensagem } => {
+            if let Some(te) = a
+                .estado
+                .adaptadores
+                .teste
+                .as_mut()
+                .filter(|t| t.rodando && t.id == adaptador)
+            {
+                te.rodando = false;
+                te.passos.marcar_falha(0, &mensagem, vec![]);
+                te.passos.resultado = Some(ResultadoDoTeste::Falhou {
+                    titulo: "Não testou".into(),
+                    medida: "nada rodou".into(),
+                });
+            }
+            a.estado.adaptadores.atualizar();
+        }
+        Evento::AdaptadorRecarregado { recarga, mensagem } => {
+            use argos_core::adaptador::Recarga;
+            let s = &mut a.estado.adaptadores;
+            let hora = hora_agora();
+            match &recarga {
+                Recarga::Aplicada { id, .. } => {
+                    let vivos = s.contexto.vivos.get(id).copied().unwrap_or(0);
+                    s.recarga = crate::telas::adaptadores::recarga_vista(&recarga, vivos, &hora);
+                }
+                Recarga::Novo { id } | Recarga::Invalida { id, .. } => {
+                    s.selecionado = Some(id.clone());
+                    s.recarga = None;
+                }
+                _ => {}
+            }
+            let _ = mensagem;
+        }
+        Evento::Convocado { convocacao, .. } => {
+            let c = convocacao.unwrap_or_default();
+            crate::telas::squads::convocado(a, &c, cx);
+        }
+        Evento::ConvocacaoFalhou { mensagem, .. } => {
+            crate::telas::squads::falhou(a, &mensagem, cx);
+        }
+        _ => {}
+    }
+    cx.notify();
 }

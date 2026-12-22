@@ -100,9 +100,9 @@ fn main() {
         match componentes {
             Some(c) => galeria::abrir_galeria(cx, c, opcoes.tamanho, opcoes.rolar),
             None => {
-                // Até a ligação ao supervisor real, sem `--demo` o app abre a demo vazia (primeira vez).
+                // Sem `--demo`, o supervisor de verdade (sobe um se não há).
                 let agora = argos_core::agora_ms(&argos_core::Env::from_process()).unwrap_or(0);
-                let f = fonte::abrir(opcoes.demo.unwrap_or(Cenario::PrimeiraVez), agora);
+                let f = fonte::abrir(opcoes.demo, agora);
                 argos_app::abrir_janela(cx, EstadoDoApp::default(), f, opcoes.tamanho)
             }
         }
