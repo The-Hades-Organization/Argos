@@ -343,7 +343,16 @@ pub fn coluna(
         .map(|e| decisao(e, m, &e.sessao().map(ultimas).unwrap_or_default()))
         .collect::<Vec<_>>();
     ColunaVm {
-        coordenador: estado(&m.coordenador.estado, m.agora_ms),
+        coordenador: if m.coordenador.sessao.is_none() && m.coordenador.indisponivel.is_none() {
+            // ainda não nasceu: ele sobe no primeiro pedido ao time, não ao abrir o app
+            EstadoDoAgente {
+                complemento: None,
+                rotulo: Some("Sobe no 1º pedido".into()),
+                ..estado(&m.coordenador.estado, m.agora_ms)
+            }
+        } else {
+            estado(&m.coordenador.estado, m.agora_ms)
+        },
         aberta: aberta.min(decisoes.len().saturating_sub(1)),
         decisoes,
         agentes_ativos: m
