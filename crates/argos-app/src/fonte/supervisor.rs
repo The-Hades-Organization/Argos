@@ -869,10 +869,36 @@ impl FonteSupervisor {
 
     // ── o que chega do supervisor ─────────────────────────────────────────────────────────────────────
 
+    /// O supervisor anterior morreu: os agentes dele encerraram (ficam no canvas até o dono decidir).
+    fn supervisor_morreu(&mut self, agora: i64) {
+        self.morreu_em = Some(agora);
+        self.motivo_queda = "o processo do supervisor sumiu".into();
+        let _ = self.io.send(PedidoIo::MotivoDaQueda);
+        let vivos: Vec<String> = self
+            .m
+            .agentes
+            .iter()
+            .filter(|a| !a.estado().estado.terminal())
+            .map(|a| a.id().to_owned())
+            .collect();
+        for s in vivos {
+            self.encerrar_agente(&s, "O supervisor parou", true);
+        }
+        self.m.dispensas.clear();
+        self.m.convocacoes.clear();
+        self.m.propostas.clear();
+        self.m.coordenador.proposta_na_conversa = None;
+    }
+
     fn do_cliente(&mut self, ev: EventoCliente) {
         let agora = self.m.agora_ms;
         match ev {
             EventoCliente::Conectado { novo, .. } => {
+                // Outro supervisor sem a queda vista (o anterior caiu e outro subiu antes da nossa conferência):
+                // os agentes do anterior morreram com ele.
+                if novo && self.conectou && self.morreu_em.is_none() {
+                    self.supervisor_morreu(agora);
+                }
                 let estava = self.m.supervisor.clone();
                 self.lista_chegou = false;
                 self.m.supervisor = match self.morreu_em {
@@ -898,23 +924,7 @@ impl FonteSupervisor {
             }
             EventoCliente::SupervisorMorreu { pid_anterior } => {
                 if pid_anterior.is_some() || self.conectou {
-                    self.morreu_em = Some(agora);
-                    self.motivo_queda = "o processo do supervisor sumiu".into();
-                    let _ = self.io.send(PedidoIo::MotivoDaQueda);
-                    let vivos: Vec<String> = self
-                        .m
-                        .agentes
-                        .iter()
-                        .filter(|a| !a.estado().estado.terminal())
-                        .map(|a| a.id().to_owned())
-                        .collect();
-                    for s in vivos {
-                        self.encerrar_agente(&s, "O supervisor parou", true);
-                    }
-                    self.m.dispensas.clear();
-                    self.m.convocacoes.clear();
-                    self.m.propostas.clear();
-                    self.m.coordenador.proposta_na_conversa = None;
+                    self.supervisor_morreu(agora);
                 }
                 self.m.supervisor = EstadoSupervisor::Conectando;
             }
@@ -1042,7 +1052,6 @@ impl FonteSupervisor {
     }
 
     fn evento(&mut self, c: CorpoServidor) {
-        let agora = self.m.agora_ms;
         match c {
             CorpoServidor::Estado { sessao, estado } => {
                 if let Some(a) = self.m.agente_mut(&sessao) {
@@ -1145,7 +1154,6 @@ impl FonteSupervisor {
             }
             _ => {}
         }
-        let _ = agora;
     }
 
     fn proposta_nova(&mut self, p: PropostaAberta) {
@@ -1307,7 +1315,8 @@ impl FonteSupervisor {
                 "O coordenador usa o adaptador {id}, que não carrega. Veja Adaptadores."
             )),
             (_, Some(Disponibilidade::Indisponivel { motivo })) => Some(format!(
-                "O coordenador usa o {id}, que não está pronto: {motivo}."
+                "O coordenador usa o {id}, que não está pronto: {}.",
+                motivo.trim_end_matches('.')
             )),
             _ => None,
         };

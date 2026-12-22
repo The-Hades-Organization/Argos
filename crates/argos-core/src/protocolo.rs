@@ -7,7 +7,8 @@
 //!
 //! Assinatura: `Assinar { sessao: "*" }` assina todas as sessões, inclusive as que nascerem depois. Os eventos gerais
 //! (sessão nova ou encerrada, propostas, enquadrar, recarga de adaptador, dispensa) vão a quem assina `*` e a todo
-//! cliente `app`.
+//! cliente `app`, e também os do teste de adaptador (`TesteIniciado`, `PassoDoTeste`, `FimDoTeste`) e das convocações
+//! (`ConvocacaoMudou`, `ConvocacaoTerminou`).
 
 use std::collections::BTreeMap;
 use std::fmt;

@@ -224,10 +224,11 @@ fn zoom_com_ctrl_e_roda_aproxima_e_afasta(cx: &mut TestAppContext) {
         });
         andar(j.cx, 66);
     };
-    rodar(&mut j, -120.0);
+    // no gpui, a roda para cima chega com y positivo
+    rodar(&mut j, 120.0);
     let z1 = j.ler(|a| a.estado.canvas.camera.zoom);
     assert!(z1 > z0, "rodar para cima com Ctrl aproxima: {z0} → {z1}");
-    rodar(&mut j, 240.0);
+    rodar(&mut j, -240.0);
     let z2 = j.ler(|a| a.estado.canvas.camera.zoom);
     assert!(z2 < z1, "rodar para baixo afasta: {z1} → {z2}");
 }

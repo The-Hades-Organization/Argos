@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use argos_core::adaptador::{Adaptador, Disponibilidade, disponibilidade};
-use argos_core::estado::Estado;
+use argos_core::estado::{Estado, Sinal};
 use argos_core::proposta::PedidoRecrutar;
 use argos_core::protocolo::{CodigoErro, CorpoServidor, PASSOS_DO_TESTE, PassoTeste, SituacaoPasso};
 
@@ -169,12 +169,16 @@ impl Nucleo {
             self.mandar_passo(teste, p);
         }
         let custo_usd = self.sessoes.get(&t.sessao).and_then(|s| s.maquina.estado().custo_usd);
+        let agora_ms = self.agora();
         if let Some(s) = self.sessoes.get_mut(&t.sessao) {
+            // Encerrado por nós, não "interrompido por um sinal".
+            s.maquina.aplicar(Sinal::Dispensado, agora_ms);
             s.escrita = None;
             if let Some(pid) = s.pid {
                 processo::encerrar(pid, super::PRAZO_ENCERRAR);
             }
         }
+        self.publicar(&t.sessao);
         self.encerrar_sessao(&t.sessao, "Fim do teste".into());
         self.gerais(CorpoServidor::FimDoTeste {
             teste: teste.to_owned(),

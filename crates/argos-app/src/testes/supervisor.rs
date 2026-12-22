@@ -17,7 +17,7 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use super::{abrir_com, andar};
 use crate::app::Argos;
 use crate::estado::{Area, Teclado};
-use crate::fonte::{Comando, EstadoSupervisor, FonteSupervisor, OpcoesFonte};
+use crate::fonte::{Comando, EstadoSupervisor, Fonte, FonteSupervisor, OpcoesFonte};
 use crate::telas::canvas::camera;
 
 const FALSO_SH: &str = r#"#!/bin/sh
@@ -195,9 +195,28 @@ impl Drop for Ambiente {
     }
 }
 
+/// A fonte do supervisor sem o despertador: no teste, quem anda é o relógio da janela, e um acordar vindo da
+/// thread do alimentador quebraria o agendador determinístico do gpui.
+struct SemAcordar(FonteSupervisor);
+
+impl Fonte for SemAcordar {
+    fn modelo(&self) -> &crate::fonte::ModeloDoApp {
+        self.0.modelo()
+    }
+    fn tela(&self, sessao: &str) -> Option<crate::fonte::TelaDoTerminal> {
+        self.0.tela(sessao)
+    }
+    fn enviar(&mut self, c: Comando) {
+        self.0.enviar(c)
+    }
+    fn passo(&mut self, agora_ms: i64) -> crate::fonte::Passo {
+        self.0.passo(agora_ms)
+    }
+}
+
 fn abrir_app<'a>(cx: &'a mut TestAppContext, amb: &Ambiente) -> (Entity<Argos>, &'a mut VisualTestContext) {
     let f = FonteSupervisor::abrir(amb.opcoes(), chrono::Utc::now().timestamp_millis());
-    abrir_com(cx, Box::new(f))
+    abrir_com(cx, Box::new(SemAcordar(f)))
 }
 
 /// Anda o relógio da janela e o de verdade (o supervisor e as threads da fonte vivem no tempo real) até `pred`.

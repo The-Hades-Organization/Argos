@@ -1,8 +1,8 @@
 //! Squads como planta no quadro: a proposta do coordenador aparece tracejada, com cabos rotulados pelo que passa de
 //! um papel para o outro; a paleta flutuante (`S`) mostra a biblioteca global e do projeto com as últimas
-//! convocações; soltar um squad (`Enter` na paleta) pede a tarefa num balão com o custo estimado; convocado, o squad
-//! recolhe numa faixa que desdobra com `F`. Editar pede ao coordenador uma proposta (que volta com a diferença) e
-//! Aposentar tira o squad da paleta.
+//! convocações; soltar um squad (`Enter` na paleta, segundo clique ou arrastar da paleta ao quadro) pede a tarefa
+//! num balão com o custo estimado; convocado, o squad recolhe numa faixa que desdobra com `F`. Editar pede ao
+//! coordenador uma proposta (que volta com a diferença) e Aposentar tira o squad da paleta.
 
 pub mod modelo;
 

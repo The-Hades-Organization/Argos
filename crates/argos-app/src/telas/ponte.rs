@@ -670,16 +670,21 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
             teste,
             sessao,
         } => {
-            let pasta = a.fonte.modelo().pasta_estado.join("testes").join(&adaptador);
-            if let Some(te) = a
+            let pasta = a.fonte.modelo().pasta_estado.join("testes").join(&teste);
+            let Some(te) = a
                 .estado
                 .adaptadores
                 .teste
                 .as_mut()
-                .filter(|t| t.rodando && t.id == adaptador)
-            {
-                te.no_supervisor = Some((teste, sessao));
-                te.pasta = mapear_casa(&pasta.to_string_lossy());
+                .filter(|t| t.id == adaptador && t.no_supervisor.is_none())
+            else {
+                return;
+            };
+            te.no_supervisor = Some((teste.clone(), sessao));
+            te.pasta = mapear_casa(&pasta.to_string_lossy());
+            // Parado (Esc) antes de o supervisor responder: para lá também, para não gastar à toa.
+            if !te.rodando {
+                a.fonte.enviar(Comando::PararTeste { teste });
             }
         }
         Evento::PassoDoTeste { teste, passo } => {
