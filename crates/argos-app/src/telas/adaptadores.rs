@@ -948,12 +948,12 @@ pub fn parar_teste(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     let Some(te) = s.teste.as_mut() else {
         return false;
     };
-    if let Some(i) = te
-        .passos
-        .passos
-        .iter()
-        .position(|p| matches!(p.estado, EstadoDoPasso::Rodando { .. } | EstadoDoPasso::AEspera))
-    {
+    if let Some(i) = te.passos.passos.iter().position(|p| {
+        matches!(
+            p.estado,
+            EstadoDoPasso::Rodando { .. } | EstadoDoPasso::AEspera
+        )
+    }) {
         te.passos.marcar_falha(i, "Parado por você", vec![]);
     }
     te.passos.resultado = Some(ResultadoDoTeste::Falhou {

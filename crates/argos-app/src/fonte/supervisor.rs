@@ -223,7 +223,9 @@ impl Alimentador {
                 } => {
                     let ids: Vec<String> = sessoes
                         .iter()
-                        .filter(|s| !s.estado.estado.terminal() || !self.pintadas.contains(&s.sessao))
+                        .filter(|s| {
+                            !s.estado.estado.terminal() || !self.pintadas.contains(&s.sessao)
+                        })
                         .map(|s| s.sessao.clone())
                         .collect();
                     for s in ids {
@@ -291,6 +293,30 @@ enum RespostaIo {
     },
     MotivoDaQueda(String),
     Raiz(PathBuf),
+}
+
+/// O que o supervisor que caiu deixou no log: a última linha depois da partida dele (a do novo pode já estar lá).
+/// A linha de partida ("argos serve: no ar …") não é motivo; sem motivo, vazio.
+fn motivo_no_log(log: &str) -> String {
+    let partida = |l: &str| l.starts_with("argos serve: no ar");
+    let linhas: Vec<&str> = log
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let partidas: Vec<usize> = linhas
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| partida(l))
+        .map(|(i, _)| i)
+        .collect();
+    // Só o trecho dos dois últimos supervisores: o que caiu e, talvez, o novo.
+    let desde = partidas.len().checked_sub(2).map_or(0, |i| partidas[i]);
+    linhas[desde..]
+        .iter()
+        .rev()
+        .find(|l| !partida(l))
+        .map_or_else(String::new, |l| (*l).to_owned())
 }
 
 /// Raiz do projeto: a pasta com `.git` acima de `dir`, ou o próprio `dir`.
@@ -427,8 +453,15 @@ impl Disco {
                     let _ = registrar_historico(&self.o.caminhos.historico(), &e);
                     continue;
                 }
-                PedidoIo::Recarregar { adaptador, mensagem } => {
-                    let arq = self.o.caminhos.adaptadores().join(format!("{adaptador}.toml"));
+                PedidoIo::Recarregar {
+                    adaptador,
+                    mensagem,
+                } => {
+                    let arq = self
+                        .o
+                        .caminhos
+                        .adaptadores()
+                        .join(format!("{adaptador}.toml"));
                     let recarga = self.registro.recarregar(&arq);
                     RespostaIo::Recarregado {
                         registro: self.registro.clone(),
@@ -447,16 +480,7 @@ impl Disco {
                 PedidoIo::MotivoDaQueda => {
                     let log = self.o.caminhos.estado.join("argos-serve.log");
                     let t = std::fs::read_to_string(log).unwrap_or_default();
-                    RespostaIo::MotivoDaQueda(
-                        t.lines()
-                            .rev()
-                            .map(str::trim)
-                            .find(|l| !l.is_empty())
-                            .map_or_else(
-                                || "o processo do supervisor sumiu sem deixar motivo no log".into(),
-                                str::to_owned,
-                            ),
-                    )
+                    RespostaIo::MotivoDaQueda(motivo_no_log(&t))
                 }
             };
             if !self.mandar(r) {
@@ -473,10 +497,17 @@ impl Disco {
 enum Pendente {
     Recrutar,
     Coordenador,
-    Responder { sessao: String, resumo: String },
+    Responder {
+        sessao: String,
+        resumo: String,
+    },
     Decidir,
-    Testar { adaptador: String },
-    Convocar { squad: String },
+    Testar {
+        adaptador: String,
+    },
+    Convocar {
+        squad: String,
+    },
     /// Erro vira aviso.
     Avisar,
     /// Resposta ignorada (teclas, tamanho).
@@ -872,7 +903,7 @@ impl FonteSupervisor {
     /// O supervisor anterior morreu: os agentes dele encerraram (ficam no canvas até o dono decidir).
     fn supervisor_morreu(&mut self, agora: i64) {
         self.morreu_em = Some(agora);
-        self.motivo_queda = "o processo do supervisor sumiu".into();
+        self.motivo_queda = String::new();
         let _ = self.io.send(PedidoIo::MotivoDaQueda);
         let vivos: Vec<String> = self
             .m
@@ -983,12 +1014,13 @@ impl FonteSupervisor {
             }
             CorpoServidor::Erro { codigo, mensagem } => match p {
                 Some(Pendente::Calar) => {}
-                Some(Pendente::Testar { adaptador }) => {
-                    self.eventos.push(Evento::TesteRecusado { adaptador, mensagem })
-                }
-                Some(Pendente::Convocar { squad }) => {
-                    self.eventos.push(Evento::ConvocacaoFalhou { squad, mensagem })
-                }
+                Some(Pendente::Testar { adaptador }) => self.eventos.push(Evento::TesteRecusado {
+                    adaptador,
+                    mensagem,
+                }),
+                Some(Pendente::Convocar { squad }) => self
+                    .eventos
+                    .push(Evento::ConvocacaoFalhou { squad, mensagem }),
                 Some(Pendente::Coordenador) => {
                     let em_ms = self.m.agora_ms;
                     self.m.coordenador.lendo = None;
@@ -1172,7 +1204,10 @@ impl FonteSupervisor {
             self.m.coordenador.conversa.push(Fala {
                 quem: Quem::Coordenador,
                 em_ms,
-                texto: format!("Proponho: {}. Nada acontece antes do seu ok.", p.proposta.resumo()),
+                texto: format!(
+                    "Proponho: {}. Nada acontece antes do seu ok.",
+                    p.proposta.resumo()
+                ),
             });
             if pedido_aberto && self.m.coordenador.proposta_na_conversa.is_none() {
                 self.m.coordenador.proposta_na_conversa = Some(p.id.clone());
@@ -1253,7 +1288,10 @@ impl FonteSupervisor {
                 for a in &mut self.m.agentes {
                     let ad = self.m.registro.adaptador(&a.resumo.adaptador);
                     a.troca_modelo = ad.as_ref().is_some_and(|x| x.trocar_modelo.is_some());
-                    a.modelos = ad.as_ref().map(|x| x.modelos_troca().to_vec()).unwrap_or_default();
+                    a.modelos = ad
+                        .as_ref()
+                        .map(|x| x.modelos_troca().to_vec())
+                        .unwrap_or_default();
                     a.retomavel = ad
                         .as_ref()
                         .and_then(|x| x.iniciar.sessao.as_ref())
@@ -1348,14 +1386,12 @@ impl FonteSupervisor {
         }
         match self.m.coordenador.sessao.clone() {
             Some(s) => self.pedir(
-                CorpoPedido::MandarPrompt {
-                    sessao: s,
-                    texto,
-                },
+                CorpoPedido::MandarPrompt { sessao: s, texto },
                 Pendente::Avisar,
             ),
             None => {
-                self.m.coordenador.lendo = Some(format!("Subindo o coordenador ({})", self.o.coordenador));
+                self.m.coordenador.lendo =
+                    Some(format!("Subindo o coordenador ({})", self.o.coordenador));
                 let pedido = PedidoRecrutar {
                     adaptador: self.o.coordenador.clone(),
                     dir: self.o.dir_inicial.to_string_lossy().into_owned(),
@@ -1371,10 +1407,13 @@ impl FonteSupervisor {
     fn executar(&mut self, c: Comando) {
         let ligado = self.m.supervisor.ligado();
         match c {
-            Comando::Recrutar(p) => self.pedir(CorpoPedido::Recrutar { pedido: p }, Pendente::Recrutar),
-            Comando::MandarPrompt { sessao, texto } => {
-                self.pedir(CorpoPedido::MandarPrompt { sessao, texto }, Pendente::Avisar)
+            Comando::Recrutar(p) => {
+                self.pedir(CorpoPedido::Recrutar { pedido: p }, Pendente::Recrutar)
             }
+            Comando::MandarPrompt { sessao, texto } => self.pedir(
+                CorpoPedido::MandarPrompt { sessao, texto },
+                Pendente::Avisar,
+            ),
             Comando::PedirAoTime { texto } => self.pedir_ao_time(texto),
             Comando::Escrever { sessao, bytes } => {
                 if ligado {
@@ -1427,10 +1466,13 @@ impl FonteSupervisor {
             Comando::Dispensar { sessao } => {
                 self.pedir(CorpoPedido::Dispensar { sessao }, Pendente::Avisar)
             }
-            Comando::Desfazer { token } => self.pedir(CorpoPedido::Desfazer { token }, Pendente::Avisar),
-            Comando::TrocarModelo { sessao, modelo } => {
-                self.pedir(CorpoPedido::TrocarModelo { sessao, modelo }, Pendente::Avisar)
+            Comando::Desfazer { token } => {
+                self.pedir(CorpoPedido::Desfazer { token }, Pendente::Avisar)
             }
+            Comando::TrocarModelo { sessao, modelo } => self.pedir(
+                CorpoPedido::TrocarModelo { sessao, modelo },
+                Pendente::Avisar,
+            ),
             Comando::DecidirProposta { proposta, escolha } => {
                 self.m.propostas.retain(|p| p.id != proposta);
                 if self.m.coordenador.proposta_na_conversa.as_deref() == Some(proposta.as_str()) {
@@ -1655,6 +1697,15 @@ mod tests {
             assert!(c.bold());
             assert_eq!(c.fgcolor(), vt100::Color::Idx(1));
         });
+    }
+
+    #[test]
+    fn motivo_da_queda_ignora_a_linha_de_partida() {
+        let so_partidas = "argos serve: no ar (pid 1)\nargos serve: no ar (pid 2)\n";
+        assert_eq!(motivo_no_log(so_partidas), "");
+        let com_erro = "argos serve: no ar (pid 1)\nvelho\nargos serve: no ar (pid 2)\npânico: disco cheio\nargos serve: no ar (pid 3)\n";
+        assert_eq!(motivo_no_log(com_erro), "pânico: disco cheio");
+        assert_eq!(motivo_no_log(""), "");
     }
 
     #[test]

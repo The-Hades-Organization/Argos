@@ -493,7 +493,11 @@ impl Nucleo {
             },
             CorpoPedido::PararTeste { teste } => g.parar_teste(&teste),
             CorpoPedido::ListarConvocacoes => Ok(CorpoServidor::Convocacoes {
-                convocacoes: g.convocacoes.values().map(convocar::EmCurso::resumo).collect(),
+                convocacoes: g
+                    .convocacoes
+                    .values()
+                    .map(convocar::EmCurso::resumo)
+                    .collect(),
             }),
             CorpoPedido::Desconhecido => Err(falha(
                 CodigoErro::PedidoInvalido,

@@ -54,8 +54,14 @@ impl EmCurso {
         self.c
             .membros
             .iter()
-            .filter(|m| !self.sessoes.contains_key(&m.papel) && !self.bloqueios.contains_key(&m.papel))
-            .filter(|m| self.deps(&m.papel).iter().all(|d| self.entregues.contains(d)))
+            .filter(|m| {
+                !self.sessoes.contains_key(&m.papel) && !self.bloqueios.contains_key(&m.papel)
+            })
+            .filter(|m| {
+                self.deps(&m.papel)
+                    .iter()
+                    .all(|d| self.entregues.contains(d))
+            })
             .map(|m| m.papel.clone())
             .collect()
     }
@@ -96,20 +102,16 @@ impl Nucleo {
     /// Recruta os liberados de uma convocação; devolve as sessões que nasceram.
     pub(super) fn nascer_liberados(&mut self, n: &Compartilhado, conv: &str) -> Vec<String> {
         let mut nasceram = Vec::new();
-        loop {
-            let Some(ec) = self.convocacoes.get(conv) else {
-                break;
-            };
+        while let Some(ec) = self.convocacoes.get(conv) {
             let Some(papel) = ec.liberados().into_iter().next() else {
                 break;
             };
-            let pedido = ec
-                .c
-                .membros
-                .iter()
-                .find(|m| m.papel == papel)
-                .map(|m| m.recrutar.clone())
-                .expect("papel liberado existe");
+            let pedido =
+                ec.c.membros
+                    .iter()
+                    .find(|m| m.papel == papel)
+                    .map(|m| m.recrutar.clone())
+                    .expect("papel liberado existe");
             match self.recrutar(n, pedido, false) {
                 Ok(s) => {
                     nasceram.push(s.clone());
@@ -172,11 +174,10 @@ impl Nucleo {
             };
             let depois = ec.resumo();
             // Terminou: ninguém mais espera nascer e todos os que nasceram encerraram.
-            let ninguem_espera = ec
-                .c
-                .membros
-                .iter()
-                .all(|m| ec.sessoes.contains_key(&m.papel) || ec.bloqueios.contains_key(&m.papel));
+            let ninguem_espera =
+                ec.c.membros.iter().all(|m| {
+                    ec.sessoes.contains_key(&m.papel) || ec.bloqueios.contains_key(&m.papel)
+                });
             let todos_encerrados = ec
                 .sessoes
                 .values()

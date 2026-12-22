@@ -114,7 +114,11 @@ impl Ambiente {
         std::fs::write(&script, FALSO_SH).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::create_dir_all(caminhos.adaptadores()).unwrap();
-        std::fs::write(caminhos.adaptadores().join("falso.toml"), falso_toml(&script)).unwrap();
+        std::fs::write(
+            caminhos.adaptadores().join("falso.toml"),
+            falso_toml(&script),
+        )
+        .unwrap();
         Ambiente {
             _tmp: tmp,
             raiz,
@@ -143,7 +147,13 @@ impl Ambiente {
         for (k, v) in self.vars() {
             c.env(k, v);
         }
-        for k in ["HADES_NOW", "CLAUDECODE", "ARGOS_SESSAO", "ARGOS_PAPEL", "ARGOS_BIN"] {
+        for k in [
+            "HADES_NOW",
+            "CLAUDECODE",
+            "ARGOS_SESSAO",
+            "ARGOS_PAPEL",
+            "ARGOS_BIN",
+        ] {
             c.env_remove(k);
         }
         c.output().unwrap()
@@ -151,7 +161,11 @@ impl Ambiente {
 
     fn subir(&self) {
         let o = self.argos(&["serve"]);
-        assert!(o.status.success(), "argos serve: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success(),
+            "argos serve: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
     }
 
     fn pid(&self) -> Option<u32> {
@@ -214,7 +228,10 @@ impl Fonte for SemAcordar {
     }
 }
 
-fn abrir_app<'a>(cx: &'a mut TestAppContext, amb: &Ambiente) -> (Entity<Argos>, &'a mut VisualTestContext) {
+fn abrir_app<'a>(
+    cx: &'a mut TestAppContext,
+    amb: &Ambiente,
+) -> (Entity<Argos>, &'a mut VisualTestContext) {
     let f = FonteSupervisor::abrir(amb.opcoes(), chrono::Utc::now().timestamp_millis());
     abrir_com(cx, Box::new(SemAcordar(f)))
 }
@@ -239,8 +256,15 @@ fn esperar(
         format!(
             "supervisor {:?}; agentes {:?}; faixas {:?}",
             m.supervisor,
-            m.agentes.iter().map(|x| (x.id().to_owned(), x.estado().estado.clone())).collect::<Vec<_>>(),
-            a.estado.faixas.iter().map(|f| f.titulo.clone()).collect::<Vec<_>>()
+            m.agentes
+                .iter()
+                .map(|x| (x.id().to_owned(), x.estado().estado.clone()))
+                .collect::<Vec<_>>(),
+            a.estado
+                .faixas
+                .iter()
+                .map(|f| f.titulo.clone())
+                .collect::<Vec<_>>()
         )
     });
     panic!("esperava {o_que}; {resumo}");
@@ -267,7 +291,10 @@ fn vivo_no_canvas(a: &Argos) -> Option<String> {
 }
 
 fn texto_da_tela(a: &Argos, s: &str) -> String {
-    a.fonte.tela(s).map(|t| t.ultimas_linhas(24).join("\n")).unwrap_or_default()
+    a.fonte
+        .tela(s)
+        .map(|t| t.ultimas_linhas(24).join("\n"))
+        .unwrap_or_default()
 }
 
 #[gpui::test]
@@ -275,11 +302,17 @@ fn recrutar_responder_pela_caixa_dispensar_e_desfazer(cx: &mut TestAppContext) {
     let amb = Ambiente::novo();
     amb.subir();
     let (a, cx) = abrir_app(cx, &amb);
-    esperar(cx, &a, "conectar", |a| a.fonte.modelo().supervisor == EstadoSupervisor::Conectado);
+    esperar(cx, &a, "conectar", |a| {
+        a.fonte.modelo().supervisor == EstadoSupervisor::Conectado
+    });
     recrutar(cx, &a, "falso", &amb.proj);
-    esperar(cx, &a, "o nó do falso no canvas", |a| vivo_no_canvas(a).is_some());
+    esperar(cx, &a, "o nó do falso no canvas", |a| {
+        vivo_no_canvas(a).is_some()
+    });
     let s = a.read_with(&*cx, |a, _| vivo_no_canvas(a).unwrap());
-    esperar(cx, &a, "a tela do falso", |a| texto_da_tela(a, &s).contains("falso pronto"));
+    esperar(cx, &a, "a tela do falso", |a| {
+        texto_da_tela(a, &s).contains("falso pronto")
+    });
 
     // Clicar no terminal do nó dá o teclado a ele; o texto vai pelo PTY.
     let p = a.read_with(&*cx, |a, _| {
@@ -297,7 +330,10 @@ fn recrutar_responder_pela_caixa_dispensar_e_desfazer(cx: &mut TestAppContext) {
     });
     cx.simulate_click(p, Modifiers::default());
     andar(cx, 66);
-    assert_eq!(a.read_with(&*cx, |a, _| a.estado.teclado.clone()), Teclado::Terminal { agente: s.clone() });
+    assert_eq!(
+        a.read_with(&*cx, |a, _| a.estado.teclado.clone()),
+        Teclado::Terminal { agente: s.clone() }
+    );
     cx.simulate_input("pergunta");
     cx.simulate_keystrokes("enter ctrl-]");
     andar(cx, 66);
@@ -307,8 +343,12 @@ fn recrutar_responder_pela_caixa_dispensar_e_desfazer(cx: &mut TestAppContext) {
         !a.estado.coluna.decisoes.is_empty()
     });
     cx.simulate_keystrokes("2");
-    esperar(cx, &a, "a resposta chegar ao agente", |a| texto_da_tela(a, &s).contains("escolheu 2"));
-    esperar(cx, &a, "a caixa esvaziar", |a| a.estado.coluna.decisoes.is_empty());
+    esperar(cx, &a, "a resposta chegar ao agente", |a| {
+        texto_da_tela(a, &s).contains("escolheu 2")
+    });
+    esperar(cx, &a, "a caixa esvaziar", |a| {
+        a.estado.coluna.decisoes.is_empty()
+    });
 
     // Foco e dispensa; desfazer antes dos 5 s deixa o agente vivo.
     cx.update(|_, cx| {
@@ -323,12 +363,20 @@ fn recrutar_responder_pela_caixa_dispensar_e_desfazer(cx: &mut TestAppContext) {
     assert_eq!(a.read_with(&*cx, |a, _| a.estado.area), Area::Foco);
     cx.simulate_keystrokes("d");
     andar(cx, 66);
-    assert!(a.read_with(&*cx, |a, _| a.estado.foco.dispensa.is_some()), "D começa a dispensa");
-    cx.update(|_, cx| a.update(cx, |a, cx| crate::telas::foco::desfazer(a, cx)));
+    assert!(
+        a.read_with(&*cx, |a, _| a.estado.foco.dispensa.is_some()),
+        "D começa a dispensa"
+    );
+    cx.update(|_, cx| a.update(cx, crate::telas::foco::desfazer));
     andar(cx, 66);
     std::thread::sleep(Duration::from_secs(6));
     andar(cx, 300);
-    let estado = a.read_with(&*cx, |a, _| a.fonte.modelo().agente(&s).map(|x| x.estado().estado.clone()));
+    let estado = a.read_with(&*cx, |a, _| {
+        a.fonte
+            .modelo()
+            .agente(&s)
+            .map(|x| x.estado().estado.clone())
+    });
     assert!(
         estado.as_ref().is_some_and(|e| !e.terminal()),
         "desfeito, o agente segue vivo: {estado:?}"
@@ -358,7 +406,9 @@ fn supervisor_morto_mostra_a_faixa_e_o_novo_reconecta(cx: &mut TestAppContext) {
     let amb = Ambiente::novo();
     amb.subir();
     let (a, cx) = abrir_app(cx, &amb);
-    esperar(cx, &a, "conectar", |a| a.fonte.modelo().supervisor == EstadoSupervisor::Conectado);
+    esperar(cx, &a, "conectar", |a| {
+        a.fonte.modelo().supervisor == EstadoSupervisor::Conectado
+    });
     recrutar(cx, &a, "shell", &amb.proj);
     esperar(cx, &a, "o shell no canvas", |a| vivo_no_canvas(a).is_some());
     let s = a.read_with(&*cx, |a, _| vivo_no_canvas(a).unwrap());
@@ -369,12 +419,22 @@ fn supervisor_morto_mostra_a_faixa_e_o_novo_reconecta(cx: &mut TestAppContext) {
     amb.subir();
     esperar(cx, &a, "a faixa de supervisor que parou", |a| {
         matches!(a.fonte.modelo().supervisor, EstadoSupervisor::Morreu { .. })
-            && a.estado.faixas.iter().any(|f| f.titulo.contains("O supervisor parou"))
+            && a.estado
+                .faixas
+                .iter()
+                .any(|f| f.titulo.contains("O supervisor parou"))
     });
     let encerrado = a.read_with(&*cx, |a, _| {
-        a.fonte.modelo().agente(&s).map(|x| x.estado().estado.terminal())
+        a.fonte
+            .modelo()
+            .agente(&s)
+            .map(|x| x.estado().estado.terminal())
     });
-    assert_eq!(encerrado, Some(true), "o agente do supervisor morto fica encerrado no canvas");
+    assert_eq!(
+        encerrado,
+        Some(true),
+        "o agente do supervisor morto fica encerrado no canvas"
+    );
     assert!(
         a.read_with(&*cx, |a, _| a.estado.canvas.caixa_do_agente(&s).is_some()),
         "e continua no canvas até o dono decidir"
@@ -388,22 +448,35 @@ fn reabrir_o_app_encontra_os_agentes_vivos(cx: &mut TestAppContext) {
     let s;
     {
         let (a, vcx) = abrir_app(cx, &amb);
-        esperar(vcx, &a, "conectar", |a| a.fonte.modelo().supervisor == EstadoSupervisor::Conectado);
+        esperar(vcx, &a, "conectar", |a| {
+            a.fonte.modelo().supervisor == EstadoSupervisor::Conectado
+        });
         recrutar(vcx, &a, "falso", &amb.proj);
-        esperar(vcx, &a, "o falso no canvas", |a| vivo_no_canvas(a).is_some());
+        esperar(vcx, &a, "o falso no canvas", |a| {
+            vivo_no_canvas(a).is_some()
+        });
         s = a.read_with(&*vcx, |a, _| vivo_no_canvas(a).unwrap());
-        esperar(vcx, &a, "a tela do falso", |a| texto_da_tela(a, &s).contains("falso pronto"));
+        esperar(vcx, &a, "a tela do falso", |a| {
+            texto_da_tela(a, &s).contains("falso pronto")
+        });
         vcx.update(|window, _| window.remove_window());
         vcx.run_until_parked();
     }
     std::thread::sleep(Duration::from_millis(500));
     let (b, vcx) = abrir_app(cx, &amb);
-    esperar(vcx, &b, "o mesmo agente vivo, no canvas, depois de reabrir", |b| {
-        b.fonte
-            .modelo()
-            .agente(&s)
-            .is_some_and(|x| !matches!(x.estado().estado, Estado::Encerrado { .. }))
-            && b.estado.canvas.caixa_do_agente(&s).is_some()
+    esperar(
+        vcx,
+        &b,
+        "o mesmo agente vivo, no canvas, depois de reabrir",
+        |b| {
+            b.fonte
+                .modelo()
+                .agente(&s)
+                .is_some_and(|x| !matches!(x.estado().estado, Estado::Encerrado { .. }))
+                && b.estado.canvas.caixa_do_agente(&s).is_some()
+        },
+    );
+    esperar(vcx, &b, "a tela repintada pelo trecho", |b| {
+        texto_da_tela(b, &s).contains("falso pronto")
     });
-    esperar(vcx, &b, "a tela repintada pelo trecho", |b| texto_da_tela(b, &s).contains("falso pronto"));
 }

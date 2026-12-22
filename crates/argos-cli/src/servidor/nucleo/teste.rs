@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use argos_core::adaptador::{Adaptador, Disponibilidade, disponibilidade};
 use argos_core::estado::{Estado, Sinal};
 use argos_core::proposta::PedidoRecrutar;
-use argos_core::protocolo::{CodigoErro, CorpoServidor, PASSOS_DO_TESTE, PassoTeste, SituacaoPasso};
+use argos_core::protocolo::{
+    CodigoErro, CorpoServidor, PASSOS_DO_TESTE, PassoTeste, SituacaoPasso,
+};
 
 use super::{Compartilhado, Falha, Nucleo, falha, processo};
 
@@ -32,7 +34,12 @@ pub struct Teste {
     estado_no_prompt: Option<i64>,
 }
 
-fn passo(indice: usize, situacao: SituacaoPasso, desde: Option<Instant>, detalhe: Option<String>) -> PassoTeste {
+fn passo(
+    indice: usize,
+    situacao: SituacaoPasso,
+    desde: Option<Instant>,
+    detalhe: Option<String>,
+) -> PassoTeste {
     PassoTeste {
         indice: indice as u8,
         situacao,
@@ -136,7 +143,10 @@ impl Nucleo {
             Some(t.passo_desde),
             Some("Parado por você".into()),
         )];
-        passos.extend(((t.passo + 1)..PASSOS_DO_TESTE).map(|i| passo(i, SituacaoPasso::NaoTestado, None, None)));
+        passos.extend(
+            ((t.passo + 1)..PASSOS_DO_TESTE)
+                .map(|i| passo(i, SituacaoPasso::NaoTestado, None, None)),
+        );
         self.terminar_teste(teste, passos, false, "Parado".into());
         Ok(CorpoServidor::Ok)
     }
@@ -153,22 +163,36 @@ impl Nucleo {
             return Vec::new();
         };
         let t = super::tela::texto(&s.tela);
-        let v: Vec<&str> = t.lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
-        v[v.len().saturating_sub(8)..].iter().map(|l| (*l).to_owned()).collect()
+        let v: Vec<&str> = t
+            .lines()
+            .map(str::trim_end)
+            .filter(|l| !l.is_empty())
+            .collect();
+        v[v.len().saturating_sub(8)..]
+            .iter()
+            .map(|l| (*l).to_owned())
+            .collect()
     }
 
     fn terminar_teste(&mut self, teste: &str, passos: Vec<PassoTeste>, ok: bool, mensagem: String) {
         let Some(t) = self.testes.remove(teste) else {
             return;
         };
-        let ultimas = if ok { Vec::new() } else { self.ultimas_linhas(&t.sessao) };
+        let ultimas = if ok {
+            Vec::new()
+        } else {
+            self.ultimas_linhas(&t.sessao)
+        };
         for mut p in passos {
             if p.situacao == SituacaoPasso::Falhou && p.ultimas.is_empty() {
                 p.ultimas = ultimas.clone();
             }
             self.mandar_passo(teste, p);
         }
-        let custo_usd = self.sessoes.get(&t.sessao).and_then(|s| s.maquina.estado().custo_usd);
+        let custo_usd = self
+            .sessoes
+            .get(&t.sessao)
+            .and_then(|s| s.maquina.estado().custo_usd);
         let agora_ms = self.agora();
         if let Some(s) = self.sessoes.get_mut(&t.sessao) {
             // Encerrado por nós, não "interrompido por um sinal".
@@ -201,7 +225,11 @@ impl Nucleo {
                         self.mandar_passo(&id, p);
                     }
                 }
-                Andou::Fim { passos, ok, mensagem } => self.terminar_teste(&id, passos, ok, mensagem),
+                Andou::Fim {
+                    passos,
+                    ok,
+                    mensagem,
+                } => self.terminar_teste(&id, passos, ok, mensagem),
             }
         }
     }
@@ -243,7 +271,12 @@ impl Nucleo {
                     return Andou::Fim {
                         passos: vec![
                             feito,
-                            passo(2, SituacaoPasso::NaoTestado, None, Some("o adaptador não declara".into())),
+                            passo(
+                                2,
+                                SituacaoPasso::NaoTestado,
+                                None,
+                                Some("o adaptador não declara".into()),
+                            ),
                             passo(3, SituacaoPasso::NaoTestado, None, None),
                             passo(4, SituacaoPasso::NaoTestado, None, None),
                         ],
@@ -276,7 +309,12 @@ impl Nucleo {
                 t.passo_desde = Instant::now();
                 Andou::Passos(vec![
                     feito,
-                    passo(2, SituacaoPasso::Feito, Some(agora), Some(format!("\"{PROMPT_DE_PROVA}\""))),
+                    passo(
+                        2,
+                        SituacaoPasso::Feito,
+                        Some(agora),
+                        Some(format!("\"{PROMPT_DE_PROVA}\"")),
+                    ),
                     passo(3, SituacaoPasso::Rodando, None, None),
                 ])
             }
@@ -310,7 +348,12 @@ impl Nucleo {
                     return Andou::Fim {
                         passos: vec![
                             feito,
-                            passo(4, SituacaoPasso::NaoTestado, None, Some("o adaptador não declara".into())),
+                            passo(
+                                4,
+                                SituacaoPasso::NaoTestado,
+                                None,
+                                Some("o adaptador não declara".into()),
+                            ),
                         ],
                         ok: true,
                         mensagem: "Passou".into(),
@@ -358,8 +401,16 @@ impl Nucleo {
         let Some(t) = self.testes.get(id) else {
             return Andou::Nada;
         };
-        let mut passos = vec![passo(t.passo, SituacaoPasso::Falhou, Some(t.passo_desde), Some(motivo))];
-        passos.extend(((t.passo + 1)..PASSOS_DO_TESTE).map(|i| passo(i, SituacaoPasso::NaoTestado, None, None)));
+        let mut passos = vec![passo(
+            t.passo,
+            SituacaoPasso::Falhou,
+            Some(t.passo_desde),
+            Some(motivo),
+        )];
+        passos.extend(
+            ((t.passo + 1)..PASSOS_DO_TESTE)
+                .map(|i| passo(i, SituacaoPasso::NaoTestado, None, None)),
+        );
         Andou::Fim {
             passos,
             ok: false,

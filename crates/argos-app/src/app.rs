@@ -63,6 +63,9 @@ pub struct Argos {
     vistos: HashMap<String, (u64, u32)>,
     /// Área do canvas na janela, medida no desenho.
     pub medida_area: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Altura da faixa no topo da área, medida no desenho (os controles flutuantes do canvas descem abaixo dela).
+    pub altura_da_faixa: Rc<Cell<f32>>,
+    altura_da_faixa_vista: f32,
     enquadrou_no_inicio: bool,
     /// A câmera que a abertura escolheu; se ainda é a atual, ninguém mexeu nela.
     camera_da_abertura: Option<argos_core::canvas::Camera>,
@@ -207,6 +210,8 @@ impl Argos {
             terminais: HashMap::new(),
             vistos: HashMap::new(),
             medida_area: Rc::new(Cell::new(None)),
+            altura_da_faixa: Rc::new(Cell::new(0.0)),
+            altura_da_faixa_vista: 0.0,
             enquadrou_no_inicio: false,
             camera_da_abertura: None,
             rotulo_da_proposta: None,
@@ -268,6 +273,11 @@ impl Argos {
                 self.camera_da_abertura = Some(self.estado.canvas.camera);
                 redesenhar = true;
             }
+        }
+        let altura = self.altura_da_faixa.get();
+        if (altura - self.altura_da_faixa_vista).abs() > 0.5 {
+            self.altura_da_faixa_vista = altura;
+            redesenhar = true;
         }
         let m_agora = self.fonte.modelo().agora_ms;
         if self.estado.canvas.animar(m_agora.max(agora)) {
@@ -1501,7 +1511,25 @@ impl Render for Argos {
                     }
                 }));
             }
-            area = area.child(div().absolute().top_0().left_0().right_0().child(faixa));
+            let medida = self.altura_da_faixa.clone();
+            area = area.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .child(
+                        gpui::canvas(
+                            move |b, _, _| medida.set(f32::from(b.size.height)),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .child(faixa),
+            );
+        } else {
+            self.altura_da_faixa.set(0.0);
         }
         if let Some(flutuante) = telas::recrutar::render(&self.estado, window, cx) {
             area = area.child(div().absolute().inset_0().child(flutuante));

@@ -478,7 +478,11 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     ),
                 });
             }
-            f = f.texto(format!("Causa no log: {motivo}."));
+            f = f.texto(if motivo.is_empty() {
+                "O log não diz a causa.".to_owned()
+            } else {
+                format!("Causa no log: {}.", motivo.trim_end_matches('.'))
+            });
             por(
                 f.acao(match n {
                     1 => "Recrutar de novo".to_owned(),

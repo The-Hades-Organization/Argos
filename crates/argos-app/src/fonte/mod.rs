@@ -25,8 +25,8 @@ mod supervisor;
 mod tela;
 
 pub use demo::{Cenario, FonteDemo};
-pub use supervisor::{FonteSupervisor, OpcoesFonte};
 pub use modelo::*;
+pub use supervisor::{FonteSupervisor, OpcoesFonte};
 pub use tela::{HISTORICO, TelaDoTerminal};
 
 use std::sync::Arc;

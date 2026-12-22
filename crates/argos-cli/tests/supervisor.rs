@@ -843,7 +843,12 @@ fn testar_adaptador_pelo_supervisor_com_passos_e_fim() {
             CorpoServidor::PassoDoTeste { teste: t, passo } if t == teste => {
                 passos.insert(passo.indice, passo);
             }
-            CorpoServidor::FimDoTeste { teste: t, ok, mensagem, .. } if t == teste => {
+            CorpoServidor::FimDoTeste {
+                teste: t,
+                ok,
+                mensagem,
+                ..
+            } if t == teste => {
                 break (ok, mensagem);
             }
             _ => {}
@@ -875,9 +880,11 @@ fn testar_adaptador_pelo_supervisor_com_passos_e_fim() {
         teste: teste.clone(),
     })
     .unwrap();
-    let CorpoServidor::FimDoTeste { ok, mensagem, .. } = evento(&mut c, "fim parado", |e| {
-        matches!(e, CorpoServidor::FimDoTeste { teste: t, .. } if *t == teste)
-    }) else {
+    let CorpoServidor::FimDoTeste { ok, mensagem, .. } = evento(
+        &mut c,
+        "fim parado",
+        |e| matches!(e, CorpoServidor::FimDoTeste { teste: t, .. } if *t == teste),
+    ) else {
         unreachable!()
     };
     assert!(!ok);

@@ -89,11 +89,13 @@ fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
                 a.estado.devolver_teclado();
             }
             // O foco mostra o terminal maior: ele manda no tamanho do PTY enquanto está aberto.
-            EventoDoTerminal::Redimensionar { colunas, linhas } => a.fonte.enviar(Comando::Redimensionar {
-                sessao: sessao.clone(),
-                colunas: *colunas,
-                linhas: *linhas,
-            }),
+            EventoDoTerminal::Redimensionar { colunas, linhas } => {
+                a.fonte.enviar(Comando::Redimensionar {
+                    sessao: sessao.clone(),
+                    colunas: *colunas,
+                    linhas: *linhas,
+                })
+            }
         }
         cx.notify();
     })
@@ -221,7 +223,6 @@ pub fn ligar_demo() {
 pub fn demo() -> bool {
     DEMO.load(Ordering::Relaxed)
 }
-
 
 /// `Enter` no lançador.
 pub fn recrutar(a: &mut Argos, p: PedidoDeRecrutar, cx: &mut Context<Argos>) {
@@ -768,7 +769,10 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
             });
             a.estado.adaptadores.atualizar();
         }
-        Evento::TesteRecusado { adaptador, mensagem } => {
+        Evento::TesteRecusado {
+            adaptador,
+            mensagem,
+        } => {
             if let Some(te) = a
                 .estado
                 .adaptadores

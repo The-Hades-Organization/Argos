@@ -420,7 +420,9 @@ impl RenderOnce for PaletaDeSquads {
                 lista = lista.child(
                     div()
                         .id(("arrastar-squad", i))
-                        .on_drag(arrasto, |a: &SquadArrastado, _, _, cx| cx.new(|_| a.clone()))
+                        .on_drag(arrasto, |a: &SquadArrastado, _, _, cx| {
+                            cx.new(|_| a.clone())
+                        })
                         .child(item),
                 );
             } else {

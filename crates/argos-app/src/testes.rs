@@ -8,16 +8,16 @@ use std::time::Duration;
 
 use argos_core::estado::Escolha;
 use gpui::{
-    AppContext, Entity, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px, size,
+    AppContext, Entity, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext, point, px, size,
 };
 
 use crate::acoes;
 use crate::app::Argos;
 use crate::estado::{Area, EstadoDoApp, Teclado};
 use crate::fonte::{Cenario, Comando, Fonte, FonteDemo, ModeloDoApp, Passo, TelaDoTerminal};
-use crate::tema::{self, ModoTema};
 use crate::telas::canvas::camera;
+use crate::tema::{self, ModoTema};
 
 mod supervisor;
 
@@ -56,7 +56,10 @@ pub(crate) struct Janela<'a> {
 }
 
 /// Abre a janela de 1440 × 900 sobre uma fonte.
-pub(crate) fn abrir_com(cx: &mut TestAppContext, fonte: Box<dyn Fonte>) -> (Entity<Argos>, &mut VisualTestContext) {
+pub(crate) fn abrir_com(
+    cx: &mut TestAppContext,
+    fonte: Box<dyn Fonte>,
+) -> (Entity<Argos>, &mut VisualTestContext) {
     cx.update(|cx| {
         tema::instalar(cx, ModoTema::Escuro);
         acoes::registrar_teclas(cx);
@@ -128,7 +131,12 @@ impl Janela<'_> {
 
     /// Caixa (na exibição) do nó da sessão.
     fn caixa_do_no(&mut self, sessao: &str) -> argos_core::canvas::Retangulo {
-        self.ler(|a| a.estado.canvas.caixa_do_agente(sessao).expect("nó no canvas"))
+        self.ler(|a| {
+            a.estado
+                .canvas
+                .caixa_do_agente(sessao)
+                .expect("nó no canvas")
+        })
     }
 
     /// Um ponto vazio da área do canvas (longe de qualquer nó).
@@ -145,10 +153,16 @@ impl Janela<'_> {
                     let p = camera::para_canvas(&c.camera, c.area, lx, ly);
                     let livre = e.nos.iter().all(|n| {
                         let r = n.caixa;
-                        p.x < r.x - 30.0 || p.x > r.direita() + 30.0 || p.y < r.y - 30.0 || p.y > r.baixo() + 30.0
+                        p.x < r.x - 30.0
+                            || p.x > r.direita() + 30.0
+                            || p.y < r.y - 30.0
+                            || p.y > r.baixo() + 30.0
                     }) && e.quadros.iter().all(|q| {
                         let r = q.caixa;
-                        p.x < r.x - 30.0 || p.x > r.direita() + 30.0 || p.y < r.y - 60.0 || p.y > r.baixo() + 30.0
+                        p.x < r.x - 30.0
+                            || p.x > r.direita() + 30.0
+                            || p.y < r.y - 60.0
+                            || p.y > r.baixo() + 30.0
                     });
                     if livre {
                         return point(px(lx + c.origem.0), px(ly + c.origem.1));
@@ -170,7 +184,8 @@ impl Janela<'_> {
     }
 
     fn arrastar(&mut self, de: Point<Pixels>, para: Point<Pixels>) {
-        self.cx.simulate_mouse_down(de, MouseButton::Left, Modifiers::default());
+        self.cx
+            .simulate_mouse_down(de, MouseButton::Left, Modifiers::default());
         andar(self.cx, 33);
         let passos = 6;
         for i in 1..=passos {
@@ -183,7 +198,8 @@ impl Janela<'_> {
             });
             andar(self.cx, 33);
         }
-        self.cx.simulate_mouse_up(para, MouseButton::Left, Modifiers::default());
+        self.cx
+            .simulate_mouse_up(para, MouseButton::Left, Modifiers::default());
         andar(self.cx, 66);
     }
 }
@@ -202,7 +218,9 @@ fn pan_arrastando_o_fundo_move_a_camera(cx: &mut TestAppContext) {
     );
     assert!((antes.centro.y - depois.centro.y - 60.0 / antes.zoom).abs() < 2.0);
     assert!(
-        !j.enviados().iter().any(|c| matches!(c, Comando::GravarCanvas(_))),
+        !j.enviados()
+            .iter()
+            .any(|c| matches!(c, Comando::GravarCanvas(_))),
         "pan não grava o canvas"
     );
 }
@@ -245,7 +263,10 @@ fn arrastar_no_pelo_cabecalho_move_e_grava(cx: &mut TestAppContext) {
     j.arrastar(de, para);
     let zoom = j.ler(|a| a.estado.canvas.camera.zoom);
     let pos1 = j.ler(|a| a.estado.canvas.canvas.no(&id).unwrap().pos);
-    assert!((pos1.x - pos0.x - 90.0 / zoom).abs() < 2.0, "{pos0:?} → {pos1:?}");
+    assert!(
+        (pos1.x - pos0.x - 90.0 / zoom).abs() < 2.0,
+        "{pos0:?} → {pos1:?}"
+    );
     assert!((pos1.y - pos0.y - 45.0 / zoom).abs() < 2.0);
     let gravou = j.enviados().into_iter().find_map(|c| match c {
         Comando::GravarCanvas(c) => Some(c),
@@ -285,13 +306,19 @@ fn teclado_no_terminal_manda_as_teclas_e_ctrl_colchete_devolve(cx: &mut TestAppC
         b"\x1b[H\x1b[F\x1b[5~\x1b[6~\x1b[3~a\x1b".to_vec(),
         "Home, End, PgUp, PgDn, Delete, letra e Esc vão ao agente"
     );
-    assert_eq!(j.ler(|a| a.estado.area), Area::Canvas, "Esc fica com o agente");
+    assert_eq!(
+        j.ler(|a| a.estado.area),
+        Area::Canvas,
+        "Esc fica com o agente"
+    );
     j.teclas("ctrl-]");
     assert_eq!(j.ler(|a| a.estado.teclado.clone()), Teclado::Argos);
     j.limpar();
     j.teclas("x");
     assert!(
-        !j.enviados().iter().any(|c| matches!(c, Comando::Escrever { .. })),
+        !j.enviados()
+            .iter()
+            .any(|c| matches!(c, Comando::Escrever { .. })),
         "depois de Ctrl+], a tecla não vai mais ao terminal"
     );
 }
@@ -314,7 +341,9 @@ fn prompt_do_no_enter_quebra_ctrl_enter_envia_esc_fecha(cx: &mut TestAppContext)
     j.cx.simulate_input("linha dois");
     andar(j.cx, 66);
     assert!(
-        !j.enviados().iter().any(|c| matches!(c, Comando::MandarPrompt { .. })),
+        !j.enviados()
+            .iter()
+            .any(|c| matches!(c, Comando::MandarPrompt { .. })),
         "Enter quebra a linha, não envia"
     );
     j.teclas("ctrl-enter");
@@ -346,7 +375,11 @@ fn decisoes_j_k_enter_e_numeros(cx: &mut TestAppContext) {
     assert!(n >= 3, "o cenário padrão tem decisões: {n}");
     let aberta0 = j.ler(|a| a.estado.coluna.aberta);
     j.teclas("j");
-    assert_eq!(j.ler(|a| a.estado.coluna.aberta), aberta0 + 1, "J passa para a próxima");
+    assert_eq!(
+        j.ler(|a| a.estado.coluna.aberta),
+        aberta0 + 1,
+        "J passa para a próxima"
+    );
     j.teclas("k");
     assert_eq!(j.ler(|a| a.estado.coluna.aberta), aberta0, "K volta");
     // Enter aceita a recomendada da aberta
@@ -355,10 +388,16 @@ fn decisoes_j_k_enter_e_numeros(cx: &mut TestAppContext) {
     j.teclas("enter");
     let respondeu = j.enviados().into_iter().any(|c| match c {
         Comando::Responder { pendencia, .. } => pendencia == id,
-        Comando::DecidirProposta { proposta, escolha } => proposta == id && escolha == Escolha::Aceitar,
+        Comando::DecidirProposta { proposta, escolha } => {
+            proposta == id && escolha == Escolha::Aceitar
+        }
         _ => false,
     });
-    assert!(respondeu, "Enter responde a decisão aberta {id}: {:?}", j.enviados());
+    assert!(
+        respondeu,
+        "Enter responde a decisão aberta {id}: {:?}",
+        j.enviados()
+    );
     andar(j.cx, 200);
     assert!(
         !j.ler(|a| a.estado.coluna.decisoes.iter().any(|d| d.id == id)),
@@ -372,7 +411,11 @@ fn decisoes_j_k_enter_e_numeros(cx: &mut TestAppContext) {
         Comando::DecidirProposta { escolha, .. } => Some(escolha),
         _ => None,
     });
-    assert!(escolheu.is_some(), "2 escolhe a segunda opção: {:?}", j.enviados());
+    assert!(
+        escolheu.is_some(),
+        "2 escolhe a segunda opção: {:?}",
+        j.enviados()
+    );
 }
 
 #[gpui::test]
@@ -383,9 +426,14 @@ fn recrutar_r_filtra_tab_edita_enter_recruta(cx: &mut TestAppContext) {
     j.cx.simulate_input("sh");
     andar(j.cx, 66);
     j.teclas("tab");
-    assert!(j.ler(|a| a.estado.recrutar.aberto), "Tab edita, não recruta");
     assert!(
-        !j.enviados().iter().any(|c| matches!(c, Comando::Recrutar(_))),
+        j.ler(|a| a.estado.recrutar.aberto),
+        "Tab edita, não recruta"
+    );
+    assert!(
+        !j.enviados()
+            .iter()
+            .any(|c| matches!(c, Comando::Recrutar(_))),
         "Tab não recruta"
     );
     j.teclas("escape");
@@ -432,7 +480,11 @@ fn foco_f_abre_e_esc_volta_na_mesma_camera(cx: &mut TestAppContext) {
     j.limpar();
     j.teclas("escape");
     assert_eq!(j.ler(|a| a.estado.area), Area::Canvas);
-    assert_eq!(j.ler(|a| a.estado.canvas.camera), cam, "volta no mesmo enquadramento");
+    assert_eq!(
+        j.ler(|a| a.estado.canvas.camera),
+        cam,
+        "volta no mesmo enquadramento"
+    );
     andar(j.cx, 100);
     assert!(
         j.enviados()
