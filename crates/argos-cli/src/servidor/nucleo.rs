@@ -37,6 +37,9 @@ use super::hades::{self, Tarefa};
 use super::processo;
 use super::tela;
 
+mod convocar;
+mod teste;
+
 /// Fila de mensagens por cliente; cheia, as mensagens são descartadas e o cliente é avisado para ressincronizar.
 pub const FILA_CLIENTE: usize = 1024;
 /// Fila de escrita por sessão (pedaços de bytes).
@@ -105,6 +108,8 @@ pub struct Sessao {
     pub inicio_ms: i64,
     pub inicio: SystemTime,
     pub coordenador: bool,
+    /// Agente de prova de um teste de adaptador (fora do canvas, fora do Hades-Core).
+    pub teste: bool,
     geracao: u64,
     mestre: Option<Box<dyn portable_pty::MasterPty + Send>>,
     escrita: Option<SyncSender<Vec<u8>>>,
@@ -157,6 +162,7 @@ impl Sessao {
             estado: self.maquina.estado().clone(),
             dispensando_ate_ms: dispensando,
             coordenador: self.coordenador,
+            teste: self.teste,
         }
     }
 
@@ -261,6 +267,11 @@ pub struct Nucleo {
     hades: SyncOrSender,
     /// Diretório do binário (entra no PATH dos agentes, para o `argos` deles ser este).
     dir_binario: Option<PathBuf>,
+    /// Testes de adaptador em curso.
+    testes: BTreeMap<String, teste::Teste>,
+    seq_teste: u64,
+    /// Convocações com membros esperando entrega (`depende_de`).
+    convocacoes: BTreeMap<String, convocar::EmCurso>,
 }
 
 /// O canal da thread do Hades-Core.
@@ -297,6 +308,9 @@ impl Nucleo {
             dir_binario: std::env::current_exe()
                 .ok()
                 .and_then(|p| p.parent().map(Path::to_path_buf)),
+            testes: BTreeMap::new(),
+            seq_teste: 0,
+            convocacoes: BTreeMap::new(),
         }
     }
 
@@ -473,6 +487,14 @@ impl Nucleo {
                     .executar(n, proposta, None)
                     .map(|(sessoes, mensagem)| CorpoServidor::Executado { sessoes, mensagem }),
             },
+            CorpoPedido::TestarAdaptador { adaptador, dir } => match coord {
+                Some(_) => Err(so_o_dono("testar adaptadores")),
+                None => g.testar_adaptador(n, &adaptador, dir),
+            },
+            CorpoPedido::PararTeste { teste } => g.parar_teste(&teste),
+            CorpoPedido::ListarConvocacoes => Ok(CorpoServidor::Convocacoes {
+                convocacoes: g.convocacoes.values().map(convocar::EmCurso::resumo).collect(),
+            }),
             CorpoPedido::Desconhecido => Err(falha(
                 CodigoErro::PedidoInvalido,
                 format!(
@@ -622,6 +644,17 @@ impl Nucleo {
         pedido: PedidoRecrutar,
         coordenador: bool,
     ) -> Result<String, Falha> {
+        self.recrutar_com(n, pedido, coordenador, false)
+    }
+
+    /// Recruta; `teste`: agente de prova (fora do canvas, sem registro no Hades-Core).
+    fn recrutar_com(
+        &mut self,
+        n: &Compartilhado,
+        pedido: PedidoRecrutar,
+        coordenador: bool,
+        teste: bool,
+    ) -> Result<String, Falha> {
         let a = self.adaptador(&pedido.adaptador)?;
         let path = self.env.get("PATH").map(str::to_owned);
         if let Disponibilidade::Indisponivel { motivo } = disponibilidade(&a, path.as_deref()) {
@@ -664,6 +697,7 @@ impl Nucleo {
             inicio_ms: agora_ms,
             inicio: SystemTime::now(),
             coordenador,
+            teste,
             geracao: 0,
             mestre: None,
             escrita: None,
@@ -690,12 +724,14 @@ impl Nucleo {
         ligar(n, &mut s, pty);
         self.preparar_diarios(&mut s);
         let resumo = s.resumo(None);
-        self.registrar_hades(&s);
-        self.diario(
-            &s,
-            diario::KIND_RECRUTADO,
-            &format!("recrutou {} ({}) em {}", s.nome, a.id(), s.dir.display()),
-        );
+        if !teste {
+            self.registrar_hades(&s);
+            self.diario(
+                &s,
+                diario::KIND_RECRUTADO,
+                &format!("recrutou {} ({}) em {}", s.nome, a.id(), s.dir.display()),
+            );
+        }
         self.sessoes.insert(id.clone(), s);
         self.gerais(CorpoServidor::SessaoNova { sessao: resumo });
         Ok(id)
@@ -1175,24 +1211,38 @@ impl Nucleo {
                 format!("Não deu para criar {}: {e}", c.pasta.display()),
             )
         })?;
-        let mut ids = Vec::new();
-        for m in &c.membros {
-            match self.recrutar(n, m.recrutar.clone(), false) {
-                Ok(s) => ids.push(s),
-                Err((cod, msg)) => {
-                    return Err((
-                        cod,
-                        format!(
-                            "A convocação {id} recrutou {} de {} membros e parou em `{}`: {msg}",
-                            ids.len(),
-                            c.membros.len(),
-                            m.papel
-                        ),
-                    ));
-                }
-            }
-        }
+        let total = c.membros.len();
         let ev = evento_convocacao(&c, None, agora_ms);
+        self.convocacoes.insert(
+            id.clone(),
+            convocar::EmCurso {
+                c,
+                nome: sq.manifesto.nome.clone(),
+                inicio_ms: agora_ms,
+                sessoes: BTreeMap::new(),
+                entregues: Default::default(),
+                bloqueios: BTreeMap::new(),
+            },
+        );
+        let ids = self.nascer_liberados(n, &id);
+        let ec = self.convocacoes.get(&id).expect("convocação");
+        if ids.is_empty() {
+            let motivo = ec
+                .bloqueios
+                .values()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| "nenhum membro pôde nascer".into());
+            self.convocacoes.remove(&id);
+            return Err(falha(
+                CodigoErro::AdaptadorIndisponivel,
+                format!("A convocação {id} não recrutou ninguém: {motivo}"),
+            ));
+        }
+        let esperam = total - ec.sessoes.len() - ec.bloqueios.len();
+        let bloqueados = ec.bloqueios.len();
+        let resumo = ec.resumo();
+        self.gerais(CorpoServidor::ConvocacaoMudou { convocacao: resumo });
         if let Some(s) = ids.first().and_then(|i| self.sessoes.get(i)) {
             let _ = self.hades.send(Tarefa::Evento {
                 sessao: s.id.clone(),
@@ -1204,14 +1254,18 @@ impl Nucleo {
         self.gerais(CorpoServidor::Enquadrar {
             alvo: AlvoEnquadrar::Convocacao(id.clone()),
         });
-        Ok((
-            ids.clone(),
-            format!(
-                "Convocou o squad {squad} (revisão {}): {} membros, convocação {id}",
-                c.revisao,
-                ids.len()
-            ),
-        ))
+        let revisao = sq.manifesto.revisao;
+        let mut m = format!(
+            "Convocou o squad {squad} (revisão {revisao}): {} de {total} membros agora, convocação {id}",
+            ids.len()
+        );
+        if esperam > 0 {
+            m.push_str(&format!("; {esperam} esperam entregas (depende_de)"));
+        }
+        if bloqueados > 0 {
+            m.push_str(&format!("; {bloqueados} não nasceram"));
+        }
+        Ok((ids, m))
     }
 
     // ------------------------------------------------------------------ sinais
@@ -1297,11 +1351,12 @@ impl Nucleo {
     }
 
     /// Passagem do tempo: fontes de estado, prazos, dispensas vencidas, recarga de adaptadores, clientes atrasados.
-    pub fn tique(&mut self) {
+    pub fn tique(&mut self, n: &Compartilhado) {
         let agora_ms = self.agora();
         if self.ultima_varredura.elapsed() >= Duration::from_secs(1) {
             self.ultima_varredura = Instant::now();
             self.recarregar_adaptadores();
+            self.andar_convocacoes(n);
             let wr = work_root(&self.env);
             if wr != self.work_root {
                 self.work_root = wr.clone();
@@ -1333,6 +1388,7 @@ impl Nucleo {
         for id in self.dispensas.vencidas(agora_ms) {
             self.fim_da_dispensa(&id);
         }
+        self.andar_testes();
         self.sessoes.retain(|_, s| {
             s.encerrada
                 .as_ref()

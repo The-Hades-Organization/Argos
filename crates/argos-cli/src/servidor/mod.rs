@@ -78,7 +78,7 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
         .map_err(|e| format!("não deu para abrir a thread do socket: {e}"))?;
     while !parar.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(100));
-        travar(&n).tique();
+        travar(&n).tique(&n);
     }
     eprintln!("argos serve: encerrando");
     let pids = travar(&n).encerrar_tudo();

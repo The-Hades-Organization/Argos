@@ -79,6 +79,7 @@ pub enum EventoCliente {
 
 enum Interno {
     Pedir(u64, Box<CorpoPedido>),
+    TentarJa,
     Mensagem(u64, Box<MensagemServidor>),
     Caiu(u64),
     Encerrar,
@@ -139,6 +140,11 @@ impl Cliente {
         self.conectado.load(Ordering::Relaxed)
     }
 
+    /// Sem conexão: tenta de novo já, sem esperar o intervalo ("Tentar de novo" da faixa).
+    pub fn tentar_agora(&self) {
+        let _ = self.tx.send(Interno::TentarJa);
+    }
+
     /// Fecha a conexão e para a thread (o supervisor segue vivo).
     pub fn encerrar(&self) {
         let _ = self.tx.send(Interno::Encerrar);
@@ -190,6 +196,7 @@ impl Dono {
             }
             match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(Interno::Pedir(id, corpo)) => self.pedir(id, *corpo),
+                Ok(Interno::TentarJa) => self.proxima_tentativa = Instant::now(),
                 Ok(Interno::Mensagem(g, m)) if g == self.geracao => self.receber(*m),
                 Ok(Interno::Caiu(g)) if g == self.geracao && self.ligacao.is_some() => {
                     self.cair("a conexão caiu".into())
