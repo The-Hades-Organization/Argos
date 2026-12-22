@@ -53,6 +53,8 @@ pub struct EstadoDoFoco {
     /// "Copiado" por 2 s depois de copiar o diretório.
     pub copiado: bool,
     pub entradas: Option<EntradasDoFoco>,
+    /// O terminal de verdade do agente em foco (tela vt100 da fonte, fonte 13/17), com o id da sessão.
+    pub vivo: Option<(String, Entity<crate::terminal::Terminal>)>,
 }
 
 /// As entradas de texto do foco, criadas ao abrir a busca ou o prompt.
@@ -639,6 +641,17 @@ fn terminal(
                 .child(giro("giro-terminal", 12.0, t.term_fg))
                 .child("Reconectando ao terminal"),
         );
+    }
+    // Com a tela da fonte, o foco mostra o terminal de verdade (cores, cursor, rolagem, seleção e teclado).
+    if let Some((id, term)) = &f.vivo
+        && *id == a.id
+        && f.busca.is_none()
+    {
+        return saida
+            .p_0()
+            .justify_start()
+            .child(div().size_full().child(term.clone()))
+            .into_any_element();
     }
     let achados = f.busca.as_ref();
     for (i, l) in a.linhas.iter().enumerate() {

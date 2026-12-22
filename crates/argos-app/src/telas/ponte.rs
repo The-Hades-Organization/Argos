@@ -9,7 +9,7 @@ mod mapa;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 
 pub use mapa::*;
 
@@ -21,6 +21,71 @@ use crate::telas::recrutar::PedidoDeRecrutar;
 static DEMO: AtomicBool = AtomicBool::new(false);
 fn mapear_casa(c: &str) -> String {
     crate::fonte::mapear::encurtar_casa(c)
+}
+
+/// Cria (ou solta) o terminal do agente em foco sobre a tela vt100 da fonte. O teclado vai ao agente pela fonte;
+/// o tamanho da grade segue o do nó no canvas (o foco não redimensiona a sessão).
+fn garantir_terminal_do_foco(a: &mut Argos, cx: &mut Context<Argos>) {
+    use crate::terminal::{EventoDoTerminal, Terminal};
+    let alvo = a
+        .estado
+        .foco
+        .agente
+        .clone()
+        .filter(|_| a.estado.area == crate::estado::Area::Foco);
+    let Some(id) = alvo else {
+        a.estado.foco.vivo = None;
+        return;
+    };
+    let so_leitura = !a.fonte.modelo().supervisor.ligado()
+        || a.fonte
+            .modelo()
+            .agente(&id)
+            .is_none_or(|x| x.estado().estado.terminal());
+    if let Some((s, t)) = &a.estado.foco.vivo
+        && *s == id
+    {
+        let t = t.clone();
+        t.update(cx, |t, cx| {
+            if t.definir_so_leitura(so_leitura) {
+                cx.notify();
+            }
+        });
+        return;
+    }
+    let Some(tela) = a.fonte.tela(&id) else {
+        a.estado.foco.vivo = None;
+        return;
+    };
+    let term = cx.new(|cx| {
+        let mut t = Terminal::new(tela, cx);
+        t.definir_base(13.0, 17.0);
+        t.definir_so_leitura(so_leitura);
+        t
+    });
+    let sessao = id.clone();
+    cx.subscribe(&term, move |a: &mut Argos, _, ev: &EventoDoTerminal, cx| {
+        match ev {
+            EventoDoTerminal::Bytes(b) => a.fonte.enviar(Comando::Escrever {
+                sessao: sessao.clone(),
+                bytes: b.clone(),
+            }),
+            EventoDoTerminal::PegouTeclado => {
+                a.estado.teclado = crate::estado::Teclado::Terminal {
+                    agente: sessao.clone(),
+                };
+            }
+            EventoDoTerminal::Devolver => {
+                a.estado.devolver_teclado();
+            }
+            // A sessão tem um tamanho só, o do nó no canvas.
+            EventoDoTerminal::Redimensionar { .. } => {}
+        }
+        cx.notify();
+    })
+    .detach();
+    a.estado.foco.vivo = Some((id, term));
+    cx.notify();
 }
 
 /// Versão do retrato da fonte já levada às telas.
@@ -36,6 +101,7 @@ pub fn sincronizar(a: &mut Argos, cx: &mut Context<Argos>) {
     if demo() {
         return;
     }
+    garantir_terminal_do_foco(a, cx);
     let m = a.fonte.modelo();
     if VERSAO.swap(m.versao, Ordering::Relaxed) == m.versao {
         return;
