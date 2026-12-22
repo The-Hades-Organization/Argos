@@ -649,7 +649,6 @@ fn terminal(
         && f.busca.is_none()
     {
         return saida
-            .p_0()
             .justify_start()
             .child(div().size_full().child(term.clone()))
             .into_any_element();
