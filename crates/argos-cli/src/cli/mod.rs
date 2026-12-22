@@ -292,6 +292,7 @@ mod tests {
             },
             dispensando_ate_ms: None,
             coordenador: false,
+            teste: false,
         }
     }
 

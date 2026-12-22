@@ -761,16 +761,37 @@ fn squad_salvar_listar_convocar_e_aposentar() {
         "squad", "convocar", "dupla", "--tarefa", "issue 7", "--dir", &proj,
     ]);
     assert!(r.starts_with("Convocou o squad dupla"), "{r}");
-    let membros: Vec<ResumoSessao> = a
-        .sessoes()
-        .into_iter()
-        .filter(|s| s.convocacao.is_some())
-        .collect();
-    assert_eq!(membros.len(), 2);
-    let mut nomes: Vec<&str> = membros.iter().map(|s| s.nome.as_str()).collect();
+    assert!(r.contains("1 esperam entregas"), "{r}");
+    let membros = |a: &Ambiente| -> Vec<ResumoSessao> {
+        a.sessoes()
+            .into_iter()
+            .filter(|s| s.convocacao.is_some())
+            .collect()
+    };
+    // o revisor depende do autor: só nasce quando a entrega do autor existe
+    let m = membros(&a);
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0].nome, "dupla · autor");
+    let conv = m[0].convocacao.clone().unwrap();
+    let CorpoServidor::Convocacoes { convocacoes } =
+        a.conexao().pedir(CorpoPedido::ListarConvocacoes).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(convocacoes.len(), 1);
+    let rev = &convocacoes[0].membros[1];
+    assert_eq!((rev.papel.as_str(), rev.sessao.as_ref()), ("revisor", None));
+    assert_eq!(rev.aguarda, vec!["autor".to_string()]);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(membros(&a).len(), 1, "sem entrega, o revisor não nasce");
+    std::fs::write(&convocacoes[0].membros[0].entrega, "feito\n").unwrap();
+    let fim = Instant::now() + Duration::from_secs(10);
+    while membros(&a).len() < 2 && Instant::now() < fim {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut nomes: Vec<String> = membros(&a).into_iter().map(|s| s.nome).collect();
     nomes.sort();
     assert_eq!(nomes, vec!["dupla · autor", "dupla · revisor"]);
-    let conv = membros[0].convocacao.clone().unwrap();
     assert!(
         a.proj
             .join(".argos/convocacoes")
@@ -788,4 +809,84 @@ fn squad_salvar_listar_convocar_e_aposentar() {
     ]);
     assert_eq!(o.status.code(), Some(5));
     assert!(String::from_utf8_lossy(&o.stderr).contains("aposentado"));
+}
+
+#[test]
+fn testar_adaptador_pelo_supervisor_com_passos_e_fim() {
+    let a = Ambiente::novo();
+    a.ok(&["serve"]);
+    let mut c = Conexao::conectar(
+        &a.caminhos,
+        TipoCliente::App,
+        Some("teste"),
+        Duration::from_millis(300),
+    )
+    .unwrap();
+    let CorpoServidor::TesteIniciado { teste, sessao } = c
+        .pedir(CorpoPedido::TestarAdaptador {
+            adaptador: "shell".into(),
+            dir: None,
+        })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(a.sessao(&sessao).teste, "o agente de prova vem marcado");
+    let mut passos = std::collections::BTreeMap::new();
+    let fim = loop {
+        match evento(&mut c, "passo ou fim", |e| {
+            matches!(
+                e,
+                CorpoServidor::PassoDoTeste { .. } | CorpoServidor::FimDoTeste { .. }
+            )
+        }) {
+            CorpoServidor::PassoDoTeste { teste: t, passo } if t == teste => {
+                passos.insert(passo.indice, passo);
+            }
+            CorpoServidor::FimDoTeste {
+                teste: t,
+                ok,
+                mensagem,
+                ..
+            } if t == teste => {
+                break (ok, mensagem);
+            }
+            _ => {}
+        }
+    };
+    use argos_core::protocolo::SituacaoPasso as S;
+    let situacoes: Vec<S> = (0..5).map(|i| passos[&i].situacao).collect();
+    assert_eq!(
+        situacoes,
+        vec![S::Feito, S::Feito, S::Feito, S::Feito, S::NaoTestado],
+        "{passos:?}"
+    );
+    assert!(fim.0, "{fim:?}");
+    a.esperar(&sessao, "agente de prova encerrado", |s| {
+        s.estado.estado.terminal()
+    });
+
+    // parar no meio: o passo em curso falha com o motivo
+    let CorpoServidor::TesteIniciado { teste, .. } = c
+        .pedir(CorpoPedido::TestarAdaptador {
+            adaptador: "shell".into(),
+            dir: None,
+        })
+        .unwrap()
+    else {
+        panic!()
+    };
+    c.pedir(CorpoPedido::PararTeste {
+        teste: teste.clone(),
+    })
+    .unwrap();
+    let CorpoServidor::FimDoTeste { ok, mensagem, .. } = evento(
+        &mut c,
+        "fim parado",
+        |e| matches!(e, CorpoServidor::FimDoTeste { teste: t, .. } if *t == teste),
+    ) else {
+        unreachable!()
+    };
+    assert!(!ok);
+    assert_eq!(mensagem, "Parado");
 }

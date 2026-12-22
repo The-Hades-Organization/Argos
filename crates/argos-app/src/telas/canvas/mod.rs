@@ -1187,8 +1187,9 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     };
     let mut camada = div().absolute().inset_0();
+    // Abaixo da faixa do topo, que pode quebrar em várias linhas (a altura vem do desenho anterior).
     let topo = if a.estado.faixa_visivel().is_some() {
-        52.0
+        a.altura_da_faixa.get().max(40.0) + 12.0
     } else {
         12.0
     };

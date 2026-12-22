@@ -35,9 +35,13 @@ pub enum EstadoSupervisor {
 }
 
 impl EstadoSupervisor {
-    /// Com o supervisor ligado, os terminais aceitam digitação.
+    /// Com o supervisor ligado, os terminais aceitam digitação. `Morreu` já é o supervisor novo, ligado; a faixa
+    /// fica até o dono decidir o que fazer com os encerrados.
     pub fn ligado(&self) -> bool {
-        matches!(self, EstadoSupervisor::Conectado)
+        matches!(
+            self,
+            EstadoSupervisor::Conectado | EstadoSupervisor::Morreu { .. }
+        )
     }
 }
 
@@ -238,6 +242,8 @@ pub struct ModeloDoApp {
     pub dispensados_hoje: u32,
     /// Pasta do estado do Argos (onde ficam o canvas e o histórico), para as mensagens.
     pub pasta_estado: PathBuf,
+    /// Raiz do projeto de onde o app abriu (squads do projeto, diretório da convocação).
+    pub raiz_projeto: Option<PathBuf>,
 }
 
 impl ModeloDoApp {
@@ -272,6 +278,7 @@ impl ModeloDoApp {
             ja_usado: false,
             dispensados_hoje: 0,
             pasta_estado: PathBuf::from("~/.local/state/argos"),
+            raiz_projeto: None,
         }
     }
 
@@ -314,11 +321,11 @@ impl ModeloDoApp {
         v
     }
 
-    /// Agentes que não encerraram.
+    /// Agentes que não encerraram (o coordenador conta à parte).
     pub fn vivos(&self) -> impl Iterator<Item = &Agente> {
         self.agentes
             .iter()
-            .filter(|a| !a.estado().estado.terminal())
+            .filter(|a| !a.estado().estado.terminal() && !a.resumo.coordenador)
     }
 
     /// A proposta que responde ao pedido em andamento, quando há.

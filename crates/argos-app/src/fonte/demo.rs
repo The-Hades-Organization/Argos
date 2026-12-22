@@ -322,6 +322,8 @@ impl FonteDemo {
             inicio_ms: desde - 20 * MIN,
             estado,
             dispensando_ate_ms: None,
+            coordenador: false,
+            teste: false,
         };
         let adaptador = self.m.registro.adaptador(d.adaptador);
         let retomavel = adaptador
@@ -1301,6 +1303,8 @@ impl FonteDemo {
                 inicio_ms: agora,
                 estado,
                 dispensando_ate_ms: None,
+                coordenador: false,
+                teste: false,
             },
             esforco: p.esforco.clone(),
             branch: None,
@@ -1574,6 +1578,43 @@ impl FonteDemo {
                 }
                 self.m.agentes.retain(|a| a.id() != sessao);
                 self.tocar();
+            }
+            Comando::TestarAdaptador { adaptador } => {
+                // A demo não sobe processo: os passos passam na hora, sem custo.
+                let teste = self.novo_id("teste");
+                self.eventos.push(Evento::TesteIniciado {
+                    adaptador,
+                    teste: teste.clone(),
+                    sessao: format!("{teste}-s"),
+                });
+                for i in 0..argos_core::protocolo::PASSOS_DO_TESTE {
+                    self.eventos.push(Evento::PassoDoTeste {
+                        teste: teste.clone(),
+                        passo: argos_core::protocolo::PassoTeste {
+                            indice: i as u8,
+                            situacao: argos_core::protocolo::SituacaoPasso::Feito,
+                            tempo_ms: Some(300),
+                            detalhe: None,
+                            ultimas: Vec::new(),
+                        },
+                    });
+                }
+                self.eventos.push(Evento::FimDoTeste {
+                    teste,
+                    ok: true,
+                    duracao_ms: 1_500,
+                    custo_usd: None,
+                    mensagem: "Passou".into(),
+                });
+            }
+            Comando::PararTeste { .. } => {}
+            Comando::Convocar { squad, .. } => {
+                let convocacao = argos_core::squad::novo_id_convocacao(&squad, agora);
+                self.eventos.push(Evento::Convocado {
+                    squad,
+                    convocacao: Some(convocacao),
+                    mensagem: "Convocado (demo)".into(),
+                });
             }
         }
     }

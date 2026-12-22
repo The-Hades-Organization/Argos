@@ -1,8 +1,8 @@
 //! Squads como planta no quadro: a proposta do coordenador aparece tracejada, com cabos rotulados pelo que passa de
 //! um papel para o outro; a paleta flutuante (`S`) mostra a biblioteca global e do projeto com as últimas
-//! convocações; soltar um squad (`Enter` na paleta) pede a tarefa num balão com o custo estimado; convocado, o squad
-//! recolhe numa faixa que desdobra com `F`. Editar pede ao coordenador uma proposta (que volta com a diferença) e
-//! Aposentar tira o squad da paleta.
+//! convocações; soltar um squad (`Enter` na paleta, segundo clique ou arrastar da paleta ao quadro) pede a tarefa
+//! num balão com o custo estimado; convocado, o squad recolhe numa faixa que desdobra com `F`. Editar pede ao
+//! coordenador uma proposta (que volta com a diferença) e Aposentar tira o squad da paleta.
 
 pub mod modelo;
 
@@ -24,6 +24,7 @@ pub use modelo::*;
 
 use crate::app::Argos;
 use crate::componentes::comum::{ComEstilo, coluna, linha};
+use crate::componentes::paleta_de_squads::SquadArrastado;
 use crate::componentes::{
     BalaoDeTarefa, Botao, Faixa, FaixaDoSquad, PaletaDeSquads, PlantaDoSquad, Tamanho, Vazio,
 };
@@ -269,6 +270,20 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             .overflow_scroll()
             .child(conteudo),
     );
+    // Soltar um squad arrastado da paleta em qualquer ponto do quadro: o mesmo que o segundo clique.
+    let realce = t.tint_hover;
+    area = area
+        .drag_over::<SquadArrastado>(move |st, _, _, _| st.bg(realce))
+        .on_drop(
+            cx.listener(|a: &mut Argos, d: &SquadArrastado, window, cx| {
+                let s = &mut a.estado.squads;
+                if let Some(id) = s.ids.get(d.indice).cloned() {
+                    s.selecionado = Some(id);
+                    s.atualizar();
+                    soltar(a, window, cx);
+                }
+            }),
+        );
 
     // Balão da tarefa, embaixo no meio.
     if let Some(id) = fase.id()

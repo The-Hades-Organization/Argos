@@ -3,8 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, AppContext, ClickEvent, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, px,
 };
 use hades_ui::{Icon, IconName};
 
@@ -15,6 +16,31 @@ use crate::tema::{Tema, fonte, tema, tipo};
 
 type AoIndice = Rc<dyn Fn(usize, &ClickEvent, &mut Window, &mut App)>;
 type AoClicar = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// O squad que está sendo arrastado da paleta para o quadro.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SquadArrastado {
+    /// Índice na lista da paleta.
+    pub indice: usize,
+    pub nome: String,
+}
+
+impl Render for SquadArrastado {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let t = tema(cx);
+        div()
+            .px(px(10.0))
+            .py(px(6.0))
+            .bg(t.surface)
+            .border_1()
+            .border_dashed()
+            .border_color(t.border_hover)
+            .shadow(t.elev_float())
+            .estilo(tipo::LABEL)
+            .text_color(t.text)
+            .child(SharedString::from(self.nome.clone()))
+    }
+}
 
 /// Um squad da lista.
 #[derive(IntoElement)]
@@ -381,10 +407,27 @@ impl RenderOnce for PaletaDeSquads {
             if sel && !vm.historico.is_empty() {
                 item = item.aberto(convocacoes(vm, &t, self.ao_historico.clone()));
             }
+            let arrastavel = self.ao_escolher.is_some();
             if let Some(f) = self.ao_escolher.clone() {
                 item = item.ao_clicar(move |e, w, cx| f(i, e, w, cx));
             }
-            lista = lista.child(item);
+            if arrastavel {
+                // Arrastar o item até o quadro solta o squad lá (o mesmo que o segundo clique).
+                let arrasto = SquadArrastado {
+                    indice: i,
+                    nome: it.nome.clone(),
+                };
+                lista = lista.child(
+                    div()
+                        .id(("arrastar-squad", i))
+                        .on_drag(arrasto, |a: &SquadArrastado, _, _, cx| {
+                            cx.new(|_| a.clone())
+                        })
+                        .child(item),
+                );
+            } else {
+                lista = lista.child(item);
+            }
         }
         let mut novo = Botao::new("novo-squad", "Novo squad")
             .fantasma()

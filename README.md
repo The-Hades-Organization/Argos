@@ -9,6 +9,46 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 - `crates/argos-sessao`: cliente do supervisor, sem gpui (o app e a CLI usam).
 - `crates/argos-app`: view gpui exportada e binário `argos-app`.
 
+## Instalar
+
+Precisa de Rust (edition 2024, 1.85 ou mais novo) e, para o app, das bibliotecas de janela do gpui (Wayland ou X11,
+Vulkan, fontconfig, xkbcommon).
+
+```sh
+cargo install --path crates/argos-cli     # binário `argos`: CLI e supervisor
+cargo install --path crates/argos-app     # binário `argos-app`: o canvas
+```
+
+Os dois binários precisam estar no `PATH`: o app sobe o supervisor (`argos serve`) quando não acha um vivo.
+
+## Usar o app
+
+```sh
+argos-app                 # abre o canvas sobre o supervisor de verdade (sobe um se preciso)
+argos-app --demo          # dados de mentira, sem supervisor nem agentes: para conhecer as telas
+```
+
+- **R** abre o Recrutar: duas letras filtram o tipo, **Enter** recruta com os campos do último agente daquele tipo
+  no projeto, **Tab** edita antes.
+- Cada agente é um nó com o terminal dele. Clicar no terminal dá o teclado a ele (todas as teclas vão ao agente,
+  inclusive **Esc**); **Ctrl+]** devolve o teclado ao canvas. **P** abre o campo de prompt do nó selecionado
+  (**Enter** quebra a linha, **Ctrl+Enter** envia, **Esc** fecha).
+- A caixa de decisões, na coluna da esquerda, junta quem espera você: **J**/**K** andam, **Enter** aceita a
+  recomendada, **1**–**9** escolhem a opção. **T** abre o terminal do agente da decisão.
+- **F** abre o agente em foco (tela cheia); **Esc** volta ao canvas no mesmo enquadramento. No foco, **D** dispensa
+  (5 s para desfazer).
+- Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o cabeçalho de um nó move o nó.
+- "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o de
+  `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele aparece à parte na barra.
+- **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
+  agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
+- **Squads**: **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação mostra o custo
+  estimado antes de convocar. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
+
+O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
+`<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
+`~/.local/state/argos`).
+
 ## Supervisor e CLI
 
 O supervisor (`argos serve`) é dono dos terminais dos agentes: abre os PTYs, guarda a tela e o histórico de rolagem de
@@ -70,14 +110,26 @@ Regras do supervisor:
 
 ## Estado
 
-Em construção. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de Claude Code,
-Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes, o responder,
-o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor (`argos serve`), a
-CLI `argos` e o cliente para o app (`argos-sessao`) estão prontos, com testes de integração sobre PTYs reais. Falta o
-app gpui. A proposta aprovada está em `docs/proposta/` e no `DESIGN.md`.
+Em uso, ainda sem versão. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
+Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,
+o responder, o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor, a CLI
+e o cliente (`argos-sessao`) têm testes de integração sobre PTYs reais. O app abre sobre o supervisor de verdade: o
+canvas, os terminais, a caixa de decisões, o foco, o Recrutar, os Adaptadores (com teste pelo supervisor e recarga),
+os Squads (convocação com espera de `depende_de`) e o Histórico leem e escrevem pelo supervisor e pelo disco, fora da
+thread de interface. Há testes de interação do gpui (teclado e mouse) e testes ponta a ponta do app com o supervisor
+em pastas temporárias.
 
-Ainda não: mandar prompt por argumento (recriar o processo a cada prompt; nenhum adaptador de fábrica usa), acesso pelo
-celular (fora desta rodada) e o backend herdr.
+Limites conhecidos:
+
+- A espera de `depende_de` vive na memória do supervisor: se ele cair no meio, os membros que esperavam não nascem; a
+  convocação some da faixa e é preciso convocar de novo.
+- Ao reabrir o app, cada terminal volta com a tela visível (o trecho que o supervisor guarda); a rolagem anterior
+  continua no supervisor (`argos tela <agente> --linhas N`), mas não é repintada no app.
+- O coordenador precisa do adaptador `claude-code` disponível (ou de `ARGOS_COORDENADOR`); sem ele, a coluna diz por
+  quê e o resto do app funciona.
+- Configuração (no trilho) ainda não tem tela.
+- Não há: mandar prompt por argumento (recriar o processo a cada prompt; nenhum adaptador de fábrica usa), acesso pelo
+  celular e o backend herdr.
 
 ## Relação com o Hades-Skill
 

@@ -343,7 +343,16 @@ pub fn coluna(
         .map(|e| decisao(e, m, &e.sessao().map(ultimas).unwrap_or_default()))
         .collect::<Vec<_>>();
     ColunaVm {
-        coordenador: estado(&m.coordenador.estado, m.agora_ms),
+        coordenador: if m.coordenador.sessao.is_none() && m.coordenador.indisponivel.is_none() {
+            // ainda não nasceu: ele sobe no primeiro pedido ao time, não ao abrir o app
+            EstadoDoAgente {
+                complemento: None,
+                rotulo: Some("Sobe no 1º pedido".into()),
+                ..estado(&m.coordenador.estado, m.agora_ms)
+            }
+        } else {
+            estado(&m.coordenador.estado, m.agora_ms)
+        },
         aberta: aberta.min(decisoes.len().saturating_sub(1)),
         decisoes,
         agentes_ativos: m
@@ -478,7 +487,11 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     ),
                 });
             }
-            f = f.texto(format!("Causa no log: {motivo}."));
+            f = f.texto(if motivo.is_empty() {
+                "O log não diz a causa.".to_owned()
+            } else {
+                format!("Causa no log: {}.", motivo.trim_end_matches('.'))
+            });
             por(
                 f.acao(match n {
                     1 => "Recrutar de novo".to_owned(),

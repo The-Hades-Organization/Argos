@@ -7,7 +7,8 @@
 //!
 //! Assinatura: `Assinar { sessao: "*" }` assina todas as sessões, inclusive as que nascerem depois. Os eventos gerais
 //! (sessão nova ou encerrada, propostas, enquadrar, recarga de adaptador, dispensa) vão a quem assina `*` e a todo
-//! cliente `app`.
+//! cliente `app`, e também os do teste de adaptador (`TesteIniciado`, `PassoDoTeste`, `FimDoTeste`) e das convocações
+//! (`ConvocacaoMudou`, `ConvocacaoTerminou`).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -161,6 +162,21 @@ pub enum CorpoPedido {
     Coordenador {
         pedido: PedidoRecrutar,
     },
+    /// Testa um adaptador: um agente de prova sobe à parte (fora do canvas) e cada passo do contrato é conferido. A
+    /// resposta é [`CorpoServidor::TesteIniciado`]; os passos chegam como [`CorpoServidor::PassoDoTeste`] e o fim,
+    /// com o custo, como [`CorpoServidor::FimDoTeste`].
+    TestarAdaptador {
+        adaptador: String,
+        /// Diretório do agente de prova (padrão: uma pasta temporária do supervisor).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dir: Option<String>,
+    },
+    /// Para um teste em curso (o agente de prova encerra).
+    PararTeste {
+        teste: String,
+    },
+    /// Convocações em curso (membros recrutados, esperando entrega, entregues).
+    ListarConvocacoes,
     /// Está vivo? Responde `ok`.
     Ping,
     Tchau,
@@ -243,6 +259,79 @@ pub struct ResumoSessao {
     /// É o coordenador (a coluna da esquerda; custo separado).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub coordenador: bool,
+    /// Agente de prova de um teste de adaptador: fica fora do canvas.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub teste: bool,
+}
+
+/// Situação de um passo do teste de adaptador.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SituacaoPasso {
+    Rodando,
+    Feito,
+    Falhou,
+    /// O adaptador não declara a parte, ou um passo anterior falhou.
+    NaoTestado,
+}
+
+/// Passos do teste, na ordem: iniciou o processo, sinal de pronto, mandou o prompt de prova, leu o estado, leu custo
+/// e contexto.
+pub const PASSOS_DO_TESTE: usize = 5;
+
+/// Um passo do teste de adaptador.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PassoTeste {
+    /// 0 a [`PASSOS_DO_TESTE`] - 1.
+    pub indice: u8,
+    pub situacao: SituacaoPasso,
+    /// Quanto o passo levou (feito ou falhou).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo_ms: Option<u64>,
+    /// O que foi lido, ou o motivo da falha.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detalhe: Option<String>,
+    /// Últimas linhas do terminal de prova, na falha.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ultimas: Vec<String>,
+}
+
+/// Um membro de uma convocação em curso.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MembroDaConvocacao {
+    pub papel: String,
+    pub adaptador: String,
+    /// Sessão, quando já recrutado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessao: Option<String>,
+    /// Papéis cuja entrega ele espera (os que ainda não entregaram).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aguarda: Vec<String>,
+    /// O arquivo de entrega existe e não está vazio.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub entregue: bool,
+    /// Caminho da entrega.
+    pub entrega: String,
+    /// Não vai nascer sozinho: um papel de que depende encerrou sem entregar, ou o recrutamento falhou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bloqueio: Option<String>,
+}
+
+/// Uma convocação de squad em curso, com quem já nasceu e quem espera entrega (`depende_de`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ResumoConvocacao {
+    pub convocacao: String,
+    pub squad: String,
+    /// Nome do squad ("Concorrência no hades-core").
+    pub nome: String,
+    pub revisao: u64,
+    pub tarefa: String,
+    pub dir: String,
+    pub inicio_ms: i64,
+    /// Orçamento declarado no manifesto, em US$.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orcamento_usd: Option<f64>,
+    pub membros: Vec<MembroDaConvocacao>,
 }
 
 /// Cor de uma célula.
@@ -388,6 +477,38 @@ pub enum CorpoServidor {
         mensagem: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         erro: Option<String>,
+    },
+    /// Resposta a `TestarAdaptador`.
+    TesteIniciado {
+        teste: String,
+        sessao: String,
+    },
+    /// Um passo do teste mudou.
+    PassoDoTeste {
+        teste: String,
+        passo: PassoTeste,
+    },
+    /// O teste terminou (passou, falhou ou foi parado); o agente de prova encerra.
+    FimDoTeste {
+        teste: String,
+        adaptador: String,
+        ok: bool,
+        duracao_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custo_usd: Option<f64>,
+        mensagem: String,
+    },
+    /// Resposta a `ListarConvocacoes`.
+    Convocacoes {
+        convocacoes: Vec<ResumoConvocacao>,
+    },
+    /// Uma convocação mudou (membro nasceu, entregou ou ficou bloqueado).
+    ConvocacaoMudou {
+        convocacao: ResumoConvocacao,
+    },
+    /// A convocação saiu da lista: todos nasceram e encerraram.
+    ConvocacaoTerminou {
+        convocacao: String,
     },
     #[serde(other)]
     Desconhecido,
@@ -704,6 +825,12 @@ mod tests {
             },
             CorpoPedido::Ping,
             CorpoPedido::Tchau,
+            CorpoPedido::TestarAdaptador {
+                adaptador: "shell".into(),
+                dir: None,
+            },
+            CorpoPedido::PararTeste { teste: "t1".into() },
+            CorpoPedido::ListarConvocacoes,
         ] {
             ida_e_volta_pedido(c);
         }
@@ -724,6 +851,7 @@ mod tests {
             estado: estado(),
             dispensando_ate_ms: None,
             coordenador: true,
+            teste: false,
         };
         let mut props = Propostas::default();
         let aberta = props.propor(
@@ -803,6 +931,55 @@ mod tests {
                 adaptador: "codex".into(),
                 mensagem: "Ler estado vale agora".into(),
                 erro: None,
+            }),
+            MensagemServidor::resposta(
+                8,
+                CorpoServidor::TesteIniciado {
+                    teste: "t1".into(),
+                    sessao: "s".into(),
+                },
+            ),
+            MensagemServidor::evento(CorpoServidor::PassoDoTeste {
+                teste: "t1".into(),
+                passo: PassoTeste {
+                    indice: 1,
+                    situacao: SituacaoPasso::Falhou,
+                    tempo_ms: Some(1200),
+                    detalhe: Some("sem sinal de pronto".into()),
+                    ultimas: vec!["$".into()],
+                },
+            }),
+            MensagemServidor::evento(CorpoServidor::FimDoTeste {
+                teste: "t1".into(),
+                adaptador: "shell".into(),
+                ok: true,
+                duracao_ms: 3400,
+                custo_usd: Some(0.002),
+                mensagem: "Passou".into(),
+            }),
+            MensagemServidor::evento(CorpoServidor::ConvocacaoMudou {
+                convocacao: ResumoConvocacao {
+                    convocacao: "c1".into(),
+                    squad: "sq".into(),
+                    nome: "Squad".into(),
+                    revisao: 2,
+                    tarefa: "t".into(),
+                    dir: "/p".into(),
+                    inicio_ms: 5,
+                    orcamento_usd: Some(1.5),
+                    membros: vec![MembroDaConvocacao {
+                        papel: "revisor".into(),
+                        adaptador: "shell".into(),
+                        sessao: None,
+                        aguarda: vec!["autor".into()],
+                        entregue: false,
+                        entrega: "/p/.argos/convocacoes/c1/revisao.md".into(),
+                        bloqueio: None,
+                    }],
+                },
+            }),
+            MensagemServidor::evento(CorpoServidor::ConvocacaoTerminou {
+                convocacao: "c1".into(),
             }),
         ] {
             let l = codificar(&m);

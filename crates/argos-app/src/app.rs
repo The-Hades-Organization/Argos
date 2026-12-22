@@ -63,6 +63,9 @@ pub struct Argos {
     vistos: HashMap<String, (u64, u32)>,
     /// Área do canvas na janela, medida no desenho.
     pub medida_area: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Altura da faixa no topo da área, medida no desenho (os controles flutuantes do canvas descem abaixo dela).
+    pub altura_da_faixa: Rc<Cell<f32>>,
+    altura_da_faixa_vista: f32,
     enquadrou_no_inicio: bool,
     /// A câmera que a abertura escolheu; se ainda é a atual, ninguém mexeu nela.
     camera_da_abertura: Option<argos_core::canvas::Camera>,
@@ -77,6 +80,8 @@ pub struct Argos {
     /// Faixa passageira (verde de 5 s, aviso de erro de um pedido) e até quando.
     faixa_passageira: Option<(FaixaVm, i64)>,
     versao_vista: u64,
+    /// Versão do retrato já levada às telas (foco, Recrutar, Adaptadores, squads, Histórico).
+    pub(crate) versao_das_telas: u64,
     /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
     pedir_foco_raiz: bool,
     relogio: (Instant, i64),
@@ -162,6 +167,23 @@ impl Argos {
         window.focus(&foco, cx);
         telas::iniciar(cx);
 
+        // As threads da fonte acordam a interface quando algo chega, sem esperar o próximo quadro.
+        let mut fonte = fonte;
+        let (tx_acordar, mut rx_acordar) = futures::channel::mpsc::unbounded::<()>();
+        fonte.ao_acordar(std::sync::Arc::new(move || {
+            let _ = tx_acordar.unbounded_send(());
+        }));
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            while rx_acordar.next().await.is_some() {
+                while rx_acordar.try_recv().is_ok() {}
+                if this.update(cx, |a, cx| a.tique(cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
         let agora_inicial = fonte.modelo().agora_ms;
         let mut estado = estado;
         {
@@ -188,6 +210,8 @@ impl Argos {
             terminais: HashMap::new(),
             vistos: HashMap::new(),
             medida_area: Rc::new(Cell::new(None)),
+            altura_da_faixa: Rc::new(Cell::new(0.0)),
+            altura_da_faixa_vista: 0.0,
             enquadrou_no_inicio: false,
             camera_da_abertura: None,
             rotulo_da_proposta: None,
@@ -197,6 +221,7 @@ impl Argos {
             faixas_do_sistema: Vec::new(),
             faixa_passageira: None,
             versao_vista: u64::MAX,
+            versao_das_telas: u64::MAX,
             pedir_foco_raiz: false,
             relogio: (Instant::now(), agora_inicial),
             foco,
@@ -248,6 +273,11 @@ impl Argos {
                 self.camera_da_abertura = Some(self.estado.canvas.camera);
                 redesenhar = true;
             }
+        }
+        let altura = self.altura_da_faixa.get();
+        if (altura - self.altura_da_faixa_vista).abs() > 0.5 {
+            self.altura_da_faixa_vista = altura;
+            redesenhar = true;
         }
         let m_agora = self.fonte.modelo().agora_ms;
         if self.estado.canvas.animar(m_agora.max(agora)) {
@@ -516,11 +546,25 @@ impl Argos {
                     agora + FAIXA_DE_ERRO_MS,
                 ));
             }
+            Evento::Enquadrar(alvo) => {
+                let m_agora = self.fonte.modelo().agora_ms;
+                let rotulo = match &alvo {
+                    argos_core::proposta::AlvoEnquadrar::Agente(s) => self.rotulo_do_agente(s),
+                    argos_core::proposta::AlvoEnquadrar::Projeto(p) => p.clone(),
+                    argos_core::proposta::AlvoEnquadrar::Convocacao(v) => v.clone(),
+                };
+                let c = &mut self.estado.canvas;
+                if let Some(caixa) = c.canvas.caixa(&alvo) {
+                    let para = camera::enquadrar(caixa, c.area);
+                    c.ir_para(para, m_agora);
+                    c.enquadrado = Some(rotulo);
+                }
+            }
             Evento::Respondido { .. } | Evento::Encerrado { .. } | Evento::CanvasGravado { .. } => {
             }
+            outro => telas::ponte::evento(self, outro, cx),
         }
         self.montar_faixas();
-        let _ = cx;
     }
 
     fn evento_do_terminal(&mut self, sessao: &str, ev: &EventoDoTerminal, cx: &mut Context<Self>) {
@@ -1467,7 +1511,25 @@ impl Render for Argos {
                     }
                 }));
             }
-            area = area.child(div().absolute().top_0().left_0().right_0().child(faixa));
+            let medida = self.altura_da_faixa.clone();
+            area = area.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .child(
+                        gpui::canvas(
+                            move |b, _, _| medida.set(f32::from(b.size.height)),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .child(faixa),
+            );
+        } else {
+            self.altura_da_faixa.set(0.0);
         }
         if let Some(flutuante) = telas::recrutar::render(&self.estado, window, cx) {
             area = area.child(div().absolute().inset_0().child(flutuante));
