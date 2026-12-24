@@ -1,0 +1,158 @@
+name: Release
+
+# Publica só no push de uma tag v*. Em PR que mexe aqui e no disparo manual, compila e confere sem publicar.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/linux-deps.sh
+      - scripts/notas-da-release.sh
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  ALVO: x86_64-unknown-linux-gnu
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (x86_64 Linux)
+    timeout-minutes: 90
+    # 22.04 de propósito: o binário pede a glibc de quem compila, e a 2.35 cobre distribuições mais antigas.
+    runs-on: ubuntu-22.04
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Versão do workspace, conferida com a tag e com o changelog
+        id: versao
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          versao="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' Cargo.toml)"
+          echo "tag=$TAG workspace=$versao"
+          test -n "$versao"
+          if [ -n "$TAG" ]; then
+            test "$TAG" = "v$versao" || { echo "::error::a tag $TAG não é v$versao"; exit 1; }
+            ./scripts/notas-da-release.sh "$versao" > /dev/null
+          fi
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+      - name: Dependências do Linux
+        run: ./scripts/linux-deps.sh
+      # Sem cache: a release sai só do código da tag.
+      - run: cargo build --release --locked -p argos-cli -p argos-app
+      - name: Empacotar
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          pasta="argos-$VERSAO-$ALVO"
+          mkdir -p "dist/$pasta"
+          install -m 755 target/release/argos target/release/argos-app "dist/$pasta/"
+          install -m 644 LICENSE "dist/$pasta/"
+          tar -C dist --owner=0 --group=0 --numeric-owner -czf "dist/$pasta.tar.gz" "$pasta"
+          rm -r "dist/$pasta"
+          (cd dist && sha256sum "$pasta.tar.gz" > SHA256SUMS && cat SHA256SUMS && ls -l)
+      - name: Bibliotecas e glibc que os binários pedem
+        run: |
+          for b in argos argos-app; do
+            echo "== $b"
+            readelf -d "target/release/$b" | grep NEEDED
+            echo "glibc: $(objdump -T "target/release/$b" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
+            echo "nomes de biblioteca no binário (inclui as abertas em execução):"
+            strings "target/release/$b" | grep -oE 'lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*' | sort -u
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: argos
+          path: dist/
+          if-no-files-found: error
+
+  conferir:
+    name: Conferir num Ubuntu 22.04 limpo
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSAO: ${{ needs.build.outputs.versao }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: argos
+          path: dist
+      - name: Checksum, arquivos e versão
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          tar -xzf "argos-$VERSAO-$ALVO.tar.gz"
+          cd "argos-$VERSAO-$ALVO"
+          test "$(ls | LC_ALL=C sort | xargs)" = "LICENSE argos argos-app"
+          test "$(./argos --version)" = "argos $VERSAO"
+          echo "$PWD" >> "$GITHUB_PATH"
+      # A mesma lista de pacotes do README ("Install").
+      - name: Bibliotecas de execução do app
+        run: |
+          app="$(command -v argos-app)"
+          echo "antes:"; ldd "$app"
+          apt-get update -q
+          apt-get install -qy --no-install-recommends \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libx11-6 libx11-xcb1 \
+            libfontconfig1 libfreetype6 libwayland-client0 libvulkan1 mesa-vulkan-drivers
+          echo "depois:"; ldd "$app" | tee ldd.txt
+          if grep 'not found' ldd.txt; then exit 1; fi
+      - name: Supervisor sobe, responde e para
+        run: |
+          export ARGOS_CONFIG_DIR="$RUNNER_TEMP/config" ARGOS_STATE_DIR="$RUNNER_TEMP/estado"
+          argos serve
+          argos listar --json
+          argos parar
+          test ! -S "$ARGOS_STATE_DIR/argos.sock"
+      - name: O app abre a demo (X11 virtual, Vulkan por software)
+        run: |
+          apt-get install -qy --no-install-recommends xvfb xauth
+          export ARGOS_CONFIG_DIR="$RUNNER_TEMP/config" ARGOS_STATE_DIR="$RUNNER_TEMP/estado"
+          export ZED_ALLOW_EMULATED_GPU=1
+          # 124: continuava aberto quando o tempo acabou.
+          codigo=0
+          xvfb-run -a timeout 20 argos-app --demo > app.log 2>&1 || codigo=$?
+          cat app.log
+          echo "código $codigo"
+          test "$codigo" = 124
+          if grep -i panicked app.log; then exit 1; fi
+
+  publicar:
+    name: Release no GitHub
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, conferir]
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      VERSAO: ${{ needs.build.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: argos
+          path: dist
+      - run: |
+          ./scripts/notas-da-release.sh "$VERSAO" > notas.md
+          gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --title "Argos $VERSAO" --notes-file notas.md --verify-tag
