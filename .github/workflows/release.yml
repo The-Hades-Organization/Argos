@@ -160,7 +160,10 @@ jobs:
       # o apaga e recomeça. Uma versão já publicada nunca tem os arquivos trocados.
       - name: Publicar
         run: |
-          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+          # só "release not found" quer dizer que ela não existe; outro erro da API para aqui
+          rascunho="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> erro.txt)" \
+            || grep -q 'release not found' erro.txt || { cat erro.txt; exit 1; }
+          case "$rascunho" in
             false) echo "::error::$TAG já está publicada; lance uma versão nova"; exit 1 ;;
             true) gh release delete "$TAG" --yes ;;
           esac

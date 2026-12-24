@@ -5,7 +5,7 @@ versao="${1:?uso: notas-da-release.sh <versão>}"
 arquivo="$(dirname "$0")/../CHANGELOG.md"
 notas="$(awk -v t="## [$versao]" '
   index($0, t) == 1 { dentro = 1; next }
-  dentro && (/^## \[/ || /^\[(Unreleased|[0-9][^]]*)\]: /) { exit }
+  dentro && (/^## \[/ || /^\[(Unreleased|[0-9]+\.[^]]*)\]: /) { exit }
   dentro { print }
 ' "$arquivo")"
 if ! grep -q '^- ' <<< "$notas"; then
