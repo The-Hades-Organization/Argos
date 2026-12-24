@@ -9,6 +9,9 @@ on:
       - .github/workflows/release.yml
       - scripts/linux-deps.sh
       - scripts/notas-da-release.sh
+      # A CI comum não compila nem liga o app em PR; uma dependência nova pode quebrar só aqui.
+      - Cargo.toml
+      - Cargo.lock
   workflow_dispatch:
 
 concurrency:
@@ -43,8 +46,8 @@ jobs:
           test -n "$versao"
           if [ -n "$TAG" ]; then
             test "$TAG" = "v$versao" || { echo "::error::a tag $TAG não é v$versao"; exit 1; }
-            ./scripts/notas-da-release.sh "$versao" > /dev/null
           fi
+          ./scripts/notas-da-release.sh "$versao"
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -111,8 +114,8 @@ jobs:
           echo "antes:"; ldd "$app"
           apt-get update -q
           apt-get install -qy --no-install-recommends \
-            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libx11-6 libx11-xcb1 \
-            libfontconfig1 libfreetype6 libwayland-client0 libvulkan1 mesa-vulkan-drivers
+            libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 \
+            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
           echo "depois:"; ldd "$app" | tee ldd.txt
           if grep 'not found' ldd.txt; then exit 1; fi
       - name: Supervisor sobe, responde e para
@@ -153,6 +156,16 @@ jobs:
         with:
           name: argos
           path: dist
-      - run: |
+      # O gh cria um rascunho, envia os arquivos e só então publica. Se cair no meio, o rascunho sobra: a reexecução
+      # o apaga e recomeça. Uma versão já publicada nunca tem os arquivos trocados.
+      - name: Publicar
+        run: |
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+            false) echo "::error::$TAG já está publicada; lance uma versão nova"; exit 1 ;;
+            true) gh release delete "$TAG" --yes ;;
+          esac
           ./scripts/notas-da-release.sh "$VERSAO" > notas.md
-          gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --title "Argos $VERSAO" --notes-file notas.md --verify-tag
+          extra=()
+          case "$VERSAO" in *-*) extra+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --title "Argos $VERSAO" --notes-file notas.md --verify-tag "${extra[@]}"
+          test "$(gh release view "$TAG" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"')" = "false 2"
