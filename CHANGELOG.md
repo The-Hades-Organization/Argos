@@ -4,8 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+First release with binaries. The commands, the app and the file formats are the same as in 0.1.0.
+
 ### Added
 
+- Binaries of `argos` and `argos-app` for Linux x86_64 (glibc 2.35 or newer) with `SHA256SUMS`, built from the tag by the release workflow.
+- Installation from the release in both READMEs, with the system libraries the app needs.
 - `CHANGELOG.md`, `CONTRIBUTING.md` and `SECURITY.md`.
 
 ### Changed
@@ -27,5 +33,6 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/The-Hades-Organization/Argos/tree/v0.1.0

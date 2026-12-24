@@ -13,15 +13,45 @@ Argos: the Hades agent canvas, rewritten in Rust.
 
 ## Install
 
-You need Rust (edition 2024, 1.85 or newer) and, for the app, gpui's windowing libraries (Wayland or X11, Vulkan,
-fontconfig, xkbcommon).
+### From the release
+
+The [releases](https://github.com/The-Hades-Organization/Argos/releases) carry both binaries for Linux x86_64:
+
+```sh
+V=0.2.0
+P=argos-$V-x86_64-unknown-linux-gnu
+curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
+curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
+sha256sum --check SHA256SUMS
+tar -xzf "$P.tar.gz"
+install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # any folder on the PATH
+argos --version     # argos 0.2.0
+```
+
+They are built on Ubuntu 22.04 and need glibc 2.35 or newer. The CLI and the supervisor need nothing else. The app also
+loads xcb, xkbcommon (with its X11 part), the Wayland client and the Vulkan loader from the system, and needs a Vulkan
+driver and a font. On Ubuntu 22.04 (`mesa-vulkan-drivers` covers AMD and Intel; NVIDIA has its own driver):
+
+```sh
+sudo apt install libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
+```
+
+On Arch: `libxcb libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader` and your card's Vulkan driver. If the app does
+not open, `ldd "$(command -v argos-app)" | grep "not found"` shows what is missing (it does not list the
+Wayland client and Vulkan, which the app opens at run time).
+
+### From the source
+
+You need [rustup](https://rustup.rs) (`rust-toolchain.toml` picks the Rust version) and, for the app, the libraries that
+`scripts/linux-deps.sh` installs on Debian and Ubuntu.
 
 ```sh
 cargo install --path crates/argos-cli     # `argos` binary: CLI and supervisor
 cargo install --path crates/argos-app     # `argos-app` binary: the canvas
 ```
 
-Both binaries must be on the `PATH`: the app starts the supervisor (`argos serve`) when it does not find one alive.
+Keep the two binaries in the same folder, or `argos` on the `PATH`: the app starts the supervisor (`argos serve`) when it
+does not find one alive.
 
 ## Use the app
 
@@ -118,7 +148,9 @@ Supervisor rules:
 
 ## Status
 
-In use, still without a release. The core (`argos-core`) has the adapter contract (eight parts, with the built-in ones
+Version 0.2.0, the first with published binaries, for Linux x86_64. Argos is pre-1.0: commands and file formats can still
+change between versions, and [CHANGELOG.md](CHANGELOG.md) says what did. The interface and the CLI are in Brazilian
+Portuguese. The core (`argos-core`) has the adapter contract (eight parts, with the built-in ones
 for Claude Code, Codex, Gemini CLI, OpenCode, agy and shell), the agent state machine and the readers of the three
 sources, the responder, the canvas model and file, squads and summoning, and the supervisor protocol. The supervisor,
 the CLI and the client (`argos-sessao`) have integration tests on real PTYs. The app opens on the real supervisor: the
