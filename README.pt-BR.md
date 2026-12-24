@@ -28,7 +28,10 @@ install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do
 argos --version     # argos 0.2.0
 ```
 
-Eles são compilados no Ubuntu 22.04 e pedem glibc 2.35 ou mais nova. A CLI e o supervisor não precisam de mais nada. O app
+Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
+na sessão.
+
+Os binários são compilados no Ubuntu 22.04 e pedem glibc 2.35 ou mais nova. A CLI e o supervisor não precisam de mais nada. O app
 também carrega do sistema o xcb, o xkbcommon (com a parte de X11), o cliente Wayland e o carregador do Vulkan, e precisa
 de um driver Vulkan e de uma fonte. No Ubuntu 22.04 (`mesa-vulkan-drivers` atende AMD e Intel; a NVIDIA tem driver próprio):
 
@@ -46,8 +49,8 @@ Precisa do [rustup](https://rustup.rs) (o `rust-toolchain.toml` escolhe a versã
 que o `scripts/linux-deps.sh` instala no Debian e no Ubuntu.
 
 ```sh
-cargo install --path crates/argos-cli     # binário `argos`: CLI e supervisor
-cargo install --path crates/argos-app     # binário `argos-app`: o canvas
+cargo install --locked --path crates/argos-cli     # binário `argos`: CLI e supervisor
+cargo install --locked --path crates/argos-app     # binário `argos-app`: o canvas
 ```
 
 Deixe os dois binários na mesma pasta, ou o `argos` no `PATH`: o app sobe o supervisor (`argos serve`) quando não acha um
