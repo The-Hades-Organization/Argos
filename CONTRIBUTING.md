@@ -21,9 +21,9 @@ cargo test --workspace --exclude argos-app --locked
 cargo clippy -p argos-app --all-targets --locked -- -D warnings
 ```
 
-CI does not run the app's tests. If you change `crates/argos-app`, run `cargo test -p argos-app --locked` too.
+CI does not run the app's tests. If you change `crates/argos-app`, run `cargo build -p argos-cli --locked` and then `cargo test -p argos-app --locked` too: the app's tests start the `argos` binary from `target/`.
 
-To try a change without touching your own canvas and agents, set `ARGOS_CONFIG_DIR` and `ARGOS_STATE_DIR` to temporary folders, or open the app with `argos-app --demo`. An adapter test (`argos adaptadores testar`) starts the real agent and can cost money; the `shell` adapter does not.
+To try a change without touching your own canvas and agents, set `ARGOS_CONFIG_DIR`, `ARGOS_STATE_DIR` and `HADES_WORK_ROOT` (the Hades-Core journal) to temporary folders, or open the app with `argos-app --demo`. An adapter test (`argos adaptadores testar`) starts the real agent and can cost money; the `shell` adapter does not.
 
 ## Pull requests
 
@@ -44,8 +44,8 @@ Issues e pull requests são bem-vindos em português ou inglês.
 - **Bug:** abra uma issue com o que você fez, o que saiu, o que era esperado e a saída de `argos --version`. Para o app, diga a distribuição e se usa Wayland ou X11. Tire antes tokens e saídas privadas de terminal.
 - **Funcionalidade nova ou mudança de comportamento:** abra uma issue antes, para combinarmos o desenho antes do código.
 - **Segurança:** pelo [SECURITY.md](SECURITY.md), nunca por issue pública.
-- **Desenvolvimento:** o `rust-toolchain.toml` fixa a versão do Rust. Só o app precisa das bibliotecas de sistema que o `scripts/linux-deps.sh` instala no Debian e no Ubuntu. Os comandos que a CI roda estão na seção em inglês acima. A CI não roda os testes do app: se mexer em `crates/argos-app`, rode também `cargo test -p argos-app --locked`.
-- **Testar sem tocar no seu canvas:** aponte `ARGOS_CONFIG_DIR` e `ARGOS_STATE_DIR` para pastas temporárias ou abra o app com `argos-app --demo`. O teste de adaptador (`argos adaptadores testar`) inicia o agente de verdade e pode custar dinheiro; o adaptador `shell` não custa.
+- **Desenvolvimento:** o `rust-toolchain.toml` fixa a versão do Rust. Só o app precisa das bibliotecas de sistema que o `scripts/linux-deps.sh` instala no Debian e no Ubuntu. Os comandos que a CI roda estão na seção em inglês acima. A CI não roda os testes do app: se mexer em `crates/argos-app`, rode também `cargo build -p argos-cli --locked` e depois `cargo test -p argos-app --locked`: os testes do app iniciam o binário `argos` de `target/`.
+- **Testar sem tocar no seu canvas:** aponte `ARGOS_CONFIG_DIR`, `ARGOS_STATE_DIR` e `HADES_WORK_ROOT` (o diário do Hades-Core) para pastas temporárias ou abra o app com `argos-app --demo`. O teste de adaptador (`argos adaptadores testar`) inicia o agente de verdade e pode custar dinheiro; o adaptador `shell` não custa.
 - **Pull request:** uma mudança por PR, com testes. Mudança no arquivo do canvas, no contrato de adaptador, nos arquivos de squad ou no protocolo do supervisor precisa continuar lendo o que a versão anterior gravou. Atualize os dois READMEs quando mexer no que eles descrevem e acrescente uma linha ao `CHANGELOG.md` em `Unreleased`. A interface, a CLI e os comentários do código ficam em português.
 - **Commits:** `<tipo>(<escopo>): <descrição>`, com tipo `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci` ou `perf`.
 
