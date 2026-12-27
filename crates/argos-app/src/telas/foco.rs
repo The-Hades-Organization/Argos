@@ -12,8 +12,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div,
-    prelude::FluentBuilder, px, relative,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px, relative,
 };
 use gpui_component::Sizable;
 use gpui_component::input::{Input, InputEvent, InputState};
