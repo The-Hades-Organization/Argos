@@ -1,0 +1,8 @@
+# Read by `cargo audit`. Each exception has its reason, and goes away when it can be fixed.
+[advisories]
+ignore = [
+    # zbus 5.19.0, for which there is no fixed 5.x. The app gets it through the interface library: accesskit_unix (with
+    # atspi), ashpd and oo7, and the versions of gpui-pre-linux and gpui-base in use ask for zbus 5. zbus 6 is updated.
+    # The CLI and the supervisor do not use zbus. https://github.com/The-Hades-Organization/Argos/issues/21
+    "RUSTSEC-2026-0724",
+]

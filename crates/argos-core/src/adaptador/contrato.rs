@@ -465,6 +465,8 @@ pub struct PadraoTela {
     /// Tipo da pendência quando `estado = "esperando"`.
     #[serde(default)]
     pub pendencia: Option<TipoPendencia>,
+    /// The request shows the line where it matches. With a group `resumo`, it shows what the group caught, and the
+    /// options are looked for only after it.
     pub regex: Padrao,
     /// Extrai as opções da pendência: grupos `n` (número) e `rotulo`, e opcional `marca` (a opção destacada é a
     /// recomendada).

@@ -20,14 +20,14 @@ Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=1.0.0
+V=1.0.1
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 1.0.0
+argos --version     # argos 1.0.1
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -88,12 +88,12 @@ Este texto usa os nomes das telas em português.
 - **F** abre o agente em foco, no lugar do canvas; **Esc** volta ao canvas no mesmo enquadramento. No foco, **D**
   dispensa (5 s para desfazer).
 - O agente que terminou fica 10 minutos no canvas e depois vai para o **Histórico**, com o motivo do fim, o tempo que
-  rodou e, quando o Argos sabe, o custo.
+  rodou e, quando o Argos sabe, o custo e o começo da última resposta (Claude Code e Codex).
 - A barra no pé do canvas cria notas. Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o
   cabeçalho de um nó move o nó.
 - "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
   escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele
-  aparece à parte na barra.
+  entra no custo do dia e também aparece à parte na barra.
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
 - **Squads**: na tela Squads, **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação
@@ -128,17 +128,23 @@ Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado del
 | Adaptador | Pedidos que reconhece | Custo e contexto |
 | --- | --- | --- |
 | `claude-code` | permissão, plano e se você confia na pasta | o contexto e, para os modelos da tabela de preços dele, o custo |
-| `codex` | permissão | só o contexto |
-| `gemini`, `opencode` | permissão | nenhum dos dois |
+| `codex` | permissão e perguntas com opções | só o contexto |
+| `gemini` | permissão e uma pergunta só, com opções e uma resposta | nenhum dos dois |
+| `opencode` | permissão | nenhum dos dois |
 | `agy` | permissão, só com o hook do Hades gravando no diário do Hades-Core | nenhum dos dois |
 | `shell` | nenhum: iniciando, trabalhando, ocioso e encerrado | nenhum dos dois |
 
-- Um pedido que o Argos não reconhece não chega à fila. Responda no terminal do agente.
+- Um pedido que o Argos não reconhece não chega à fila. Responda no terminal do agente. É o caso das perguntas com opções
+  do Claude Code e do OpenCode, e de uma resposta sua, em texto, a uma pergunta do Codex ou do Gemini CLI.
 - A maior parte dos pedidos é lida do texto na tela. Eles aparecem com "(inferido)" e um botão para abrir o terminal e
   conferir antes. Uma versão nova de um agente pode mudar esse texto.
 - Os adaptadores `codex`, `gemini` e `opencode` foram escritos pela documentação e pelo código desses programas, sem
-  rodá-los. `argos adapters test <id>` confere um adaptador com um agente de verdade, o que pode custar dinheiro.
+  rodá-los. O que eles leem de uma pergunta só foi conferido com as telas de exemplo do código do Codex 0.180.0 e do
+  Gemini CLI 0.74.1. `argos adapters test <id>` confere um adaptador com um agente de verdade, o que pode custar dinheiro.
   Os testes automáticos usam o shell e um agente falso, não os programas de verdade.
+- "Recrutar de novo" continua a mesma conversa no Claude Code e no Gemini CLI, e no Codex quando o Argos sabe qual era:
+  só uma conversa começou naquela pasta enquanto o agente rodava, e nenhum outro Codex do Argos estava nela. Fora disso,
+  o Codex começa uma nova. O OpenCode sempre começa uma nova.
 - Para mudar um adaptador ou criar outro, ponha `<id>.toml` em `<config>/adapters`. Um arquivo com o id de um adaptador de
   fábrica vale no lugar dele. Os [arquivos de fábrica](crates/argos-core/src/adaptador/fabrica) servem de exemplo.
 
@@ -222,8 +228,9 @@ Regras do supervisor:
 - Só Linux x86_64: não há binários para outros sistemas ou arquiteturas, e o Argos não é testado neles.
 - O orçamento de um squad (`orcamento`) é só referência: o Argos não para nem avisa acima dele.
 - O custo, e o limite por dia que avisa sobre ele, só contam os agentes cujo adaptador tem preços. Entre os de
-  fábrica, é o Claude Code. O custo do coordenador aparece à parte e não entra no limite por dia enquanto ele roda.
-- O app usa versões do zbus com o [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): outro
+  fábrica, é o Claude Code. O custo de um coordenador que terminou conta até você fechar o app.
+- O app ainda usa uma versão do zbus (5.19.0) com o
+  [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), que não tem correção no zbus 5: outro
   programa no barramento da sua sessão pode desligar o app do barramento. A CLI e o supervisor não usam o zbus
   ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
 - O coordenador precisa do adaptador `claude-code` disponível (ou outro, escolhido na Configuração ou em
@@ -233,7 +240,7 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 1.0.0, estável, com binários para Linux x86_64. Toda 1.x mantém funcionando os seus comandos, as chaves do
+Versão 1.0.1, estável, com binários para Linux x86_64. Toda 1.x mantém funcionando os seus comandos, as chaves do
 `--json`, os adaptadores, os squads e o estado salvo, salvo correção de segurança que não possa ser feita de outro
 jeito. A volta a uma versão mais antiga não é prometida. Os detalhes estão no
 [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).

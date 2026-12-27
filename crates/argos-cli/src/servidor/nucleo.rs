@@ -20,8 +20,8 @@ use argos_core::adaptador::{
 };
 use argos_core::caminhos::{Caminhos, WorkRoot, expandir_casa, work_root};
 use argos_core::estado::{
-    Estado, EstadoAgente, LeitorDiario, LeitorSessao, MaquinaEstado, Sinal, arquivo_diario,
-    resolver_arquivo_sessao,
+    CodexAgent, Estado, EstadoAgente, LeitorDiario, LeitorSessao, MaquinaEstado, Sinal,
+    arquivo_diario, session_files,
 };
 use argos_core::proposta::{AlvoEnquadrar, Escopo, PedidoRecrutar, Proposta};
 use argos_core::protocolo::{
@@ -124,6 +124,11 @@ pub struct Sessao {
     pub pedido: PedidoRecrutar,
     pub dir: PathBuf,
     pub sessao_agente: Option<String>,
+    /// The conversation read from the session file, when the adapter cannot choose its id at the start (Codex). Only to
+    /// resume it: everything else goes by `sessao_agente`.
+    conversation: Option<String>,
+    /// Another agent whose conversations are in the same place lived in this folder at the same time.
+    shared_dir: bool,
     pub pid: Option<u32>,
     pub inicio_ms: i64,
     pub inicio: SystemTime,
@@ -176,7 +181,10 @@ impl Sessao {
             dir: self.dir.to_string_lossy().into_owned(),
             projeto: self.pedido.projeto.clone(),
             convocacao: self.pedido.convocacao.clone(),
-            sessao_agente: self.sessao_agente.clone(),
+            sessao_agente: self
+                .sessao_agente
+                .clone()
+                .or_else(|| self.conversation.clone()),
             pid: self.pid,
             inicio_ms: self.inicio_ms,
             estado: self.maquina.estado().clone(),
@@ -255,6 +263,7 @@ impl Sessao {
             || a.contexto != b.contexto
             || a.trocando != b.trocando
             || a.avisos != b.avisos
+            || a.ultima_resposta != b.ultima_resposta
     }
 }
 
@@ -865,6 +874,8 @@ impl Nucleo {
             adaptador: a.clone(),
             dir: proc.diretorio.clone(),
             sessao_agente: proc.sessao.clone(),
+            conversation: None,
+            shared_dir: false,
             pid: pty.pid,
             inicio_ms: agora_ms,
             inicio: SystemTime::now(),
@@ -895,6 +906,7 @@ impl Nucleo {
         };
         ligar(n, &mut s, pty);
         self.preparar_diarios(&mut s);
+        self.mark_shared_dir(&mut s);
         let resumo = s.resumo(None);
         let summons = s.pedido.convocacao.clone();
         let nome = s.nome.clone();
@@ -918,6 +930,53 @@ impl Nucleo {
             self.resume_role(&c, &nome, &id);
         }
         Ok(id)
+    }
+
+    /// From here on, the conversations of these Codex agents cannot be told apart.
+    fn mark_shared_dir(&mut self, new: &mut Sessao) {
+        if !reads_codex(&new.adaptador) {
+            return;
+        }
+        let mut forgotten = Vec::new();
+        for s in self
+            .sessoes
+            .values_mut()
+            .filter(|s| s.viva() && s.dir == new.dir && reads_codex(&s.adaptador))
+        {
+            new.shared_dir = true;
+            s.shared_dir = true;
+            if s.conversation.take().is_some() {
+                forgotten.push(s.id.clone());
+            }
+        }
+        for id in forgotten {
+            self.announce(&id);
+        }
+    }
+
+    /// Tells the clients about a session again: the id of its conversation changed.
+    fn announce(&mut self, id: &str) {
+        let Some(s) = self.sessoes.get(id).filter(|s| !s.teste) else {
+            return;
+        };
+        let sessao = s.resumo(self.dispensas.prazo(id));
+        self.gerais(CorpoServidor::SessaoNova { sessao });
+    }
+
+    /// The last reading of an agent that is ending: what it wrote just before, and which conversation it was.
+    fn last_reading(&mut self, id: &str) {
+        let env = self.env.clone();
+        let agora_ms = self.agora();
+        let Some(s) = self.sessoes.get_mut(id).filter(|s| s.viva()) else {
+            return;
+        };
+        s.procurou_sessao = None;
+        read_session_file(s, &env, agora_ms);
+        let found = find_conversation(s, &env);
+        if s.conversation != found {
+            s.conversation = found;
+            self.announce(id);
+        }
     }
 
     fn ambiente_do_agente(&self, id: &str, coordenador: bool) -> Vec<(String, String)> {
@@ -1572,6 +1631,10 @@ impl Nucleo {
         if s.geracao != geracao {
             return;
         }
+        self.last_reading(sessao);
+        let Some(s) = self.sessoes.get_mut(sessao) else {
+            return;
+        };
         s.maquina.aplicar(Sinal::ProcessoSaiu { codigo }, agora_ms);
         s.escrita = None;
         s.mestre = None;
@@ -1652,9 +1715,20 @@ impl Nucleo {
                 continue;
             };
             if s.viva() {
+                let unread = s.leitor_sessao.is_none();
                 ler_fontes(s, &env, agora_ms);
                 s.maquina.tique(agora_ms);
+                let found = (unread && s.leitor_sessao.is_some())
+                    .then(|| find_conversation(s, &env))
+                    .flatten();
+                let learned = found.is_some();
+                if learned {
+                    s.conversation = found;
+                }
                 self.prompt_inicial(id);
+                if learned {
+                    self.announce(id);
+                }
             }
             self.publicar(id);
         }
@@ -1709,6 +1783,7 @@ impl Nucleo {
         if let Some(t) = self.tokens.remove(id) {
             self.vencidos.insert(t);
         }
+        self.last_reading(id);
         let Some(s) = self.sessoes.get_mut(id) else {
             return;
         };
@@ -1875,6 +1950,7 @@ impl Nucleo {
         let agora_ms = self.agora();
         let ids: Vec<String> = self.sessoes.keys().cloned().collect();
         for id in ids {
+            self.last_reading(&id);
             let Some(s) = self.sessoes.get_mut(&id) else {
                 continue;
             };
@@ -1956,18 +2032,7 @@ fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) {
             s.maquina.aplicar(Sinal::Evento(e), agora_ms);
         }
     }
-    if s.leitor_sessao.is_none()
-        && s.procurou_sessao
-            .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
-    {
-        s.procurou_sessao = Some(Instant::now());
-        s.leitor_sessao = leitor_de_sessao(s, env);
-    }
-    if let Some(l) = &mut s.leitor_sessao
-        && let Some(leitura) = l.ler()
-    {
-        s.maquina.aplicar(Sinal::Sessao(leitura), agora_ms);
-    }
+    read_session_file(s, env, agora_ms);
     if s.tela_mudou && s.ultima_tela.elapsed() >= Duration::from_millis(150) {
         s.tela_mudou = false;
         s.ultima_tela = Instant::now();
@@ -1976,18 +2041,72 @@ fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) {
     }
 }
 
+fn read_session_file(s: &mut Sessao, env: &Env, agora_ms: i64) {
+    if s.leitor_sessao.is_none()
+        && s.procurou_sessao
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+    {
+        s.procurou_sessao = Some(Instant::now());
+        s.leitor_sessao = leitor_de_sessao(s, env);
+    }
+    if let Some(l) = &mut s.leitor_sessao
+        && let Some(mut leitura) = l.ler()
+    {
+        if s.shared_dir && s.sessao_agente.is_none() {
+            // The file may be the one of the other agent.
+            leitura.last_answer = None;
+        }
+        s.maquina.aplicar(Sinal::Sessao(leitura), agora_ms);
+    }
+}
+
+/// Where the adapter reads the session from.
+fn session_source(a: &Adaptador) -> Option<(&Molde, Leitor)> {
+    match (&a.ler_estado.sessao, &a.custo_contexto) {
+        (Some(f), _) => Some((&f.arquivo, f.leitor)),
+        (None, Some(c)) => Some((c.arquivo.as_ref()?, c.leitor)),
+        (None, None) => None,
+    }
+}
+
+fn reads_codex(a: &Adaptador) -> bool {
+    session_source(a).is_some_and(|(_, l)| l == Leitor::CodexJsonl)
+}
+
+fn codex_agent(s: &Sessao) -> CodexAgent<'_> {
+    let since = s.inicio.duration_since(SystemTime::UNIX_EPOCH);
+    CodexAgent {
+        id: s.sessao_agente.as_deref(),
+        dir: &s.dir,
+        since_ms: since.map_or(0, |d| d.as_millis() as i64),
+    }
+}
+
+/// The conversation that "Recruit again" can resume, for an adapter that cannot choose the id at the start. `None` when
+/// it is not certain which one it is.
+fn find_conversation(s: &Sessao, env: &Env) -> Option<String> {
+    let resumes = s.adaptador.iniciar.sessao.as_ref()?;
+    if s.shared_dir || s.sessao_agente.is_some() || resumes.retomar.is_empty() {
+        return None;
+    }
+    let (molde, leitor) = session_source(&s.adaptador)?;
+    if leitor != Leitor::CodexJsonl {
+        return None;
+    }
+    codex_agent(s).conversation(&session_files(molde, &s.valores(env), s.inicio))
+}
+
 fn leitor_de_sessao(s: &Sessao, env: &Env) -> Option<LeitorSessao> {
-    let a = &s.adaptador;
-    let (molde, leitor): (&Molde, Leitor) = match (&a.ler_estado.sessao, &a.custo_contexto) {
-        (Some(arq), _) => (&arq.arquivo, arq.leitor),
-        (None, Some(c)) => (c.arquivo.as_ref()?, c.leitor),
-        (None, None) => return None,
+    let (molde, leitor) = session_source(&s.adaptador)?;
+    let files = session_files(molde, &s.valores(env), s.inicio);
+    let file = match leitor {
+        Leitor::CodexJsonl => codex_agent(s).rollout(&files)?,
+        Leitor::ClaudeJsonl => files.into_iter().next()?,
     };
-    let arquivo = resolver_arquivo_sessao(molde, &s.valores(env), s.inicio)?;
     Some(LeitorSessao::novo(
-        arquivo,
+        file,
         leitor,
-        a.custo_contexto.clone(),
+        s.adaptador.custo_contexto.clone(),
     ))
 }
 

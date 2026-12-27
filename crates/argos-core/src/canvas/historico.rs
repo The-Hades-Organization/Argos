@@ -1,6 +1,7 @@
 //! History of the ended agents that left the canvas: JSONL in `<state>/historico.jsonl`, append only.
 
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,7 @@ pub struct EntradaHistorico {
     pub motivo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custo_usd: Option<f64>,
-    /// What the agent did, in one line, when it is known.
+    /// The last text the agent wrote, in one line, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumo: Option<String>,
 }
@@ -41,6 +42,8 @@ pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<(
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
+            // It has what the agents wrote.
+            .mode(0o600)
             .open(caminho)?
             .write_all(linha.as_bytes())
     })?

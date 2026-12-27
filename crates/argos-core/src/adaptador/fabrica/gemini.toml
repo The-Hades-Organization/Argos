@@ -85,9 +85,18 @@ estado = "esperando"
 pendencia = "permissao"
 regex = "Allow execution of|Apply this change\\?|Do you want to proceed\\?"
 
+# One question with options (`ask_user`), as in the snapshots of v0.74.1. The last option, without a description, opens a
+# text field, so it is left out. Several questions, several answers and yes or no are answered in the terminal.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^│ Answer Questions .*\n│ +│\n(?P<resumo>│ +[^\s│←].*\n(?:│ +[^\s│].*\n)*)│ +│\n[\s\S]*?^│ (?:●| ) +\d\.  \S.*\n│ {6,}[^\s│][\s\S]*?^│ Enter to select '''
+opcoes = '''^│ (?:(?P<marca>●)| ) +(?P<n>[1-9])\.  (?P<rotulo>\S.*?) +│\n│ {6,}[^\s│]'''
+
 [responder.permissao]
 permitir = "<enter>"
 negar = "<esc>"
 
 [responder.pergunta]
-texto = true
+opcao = "{n}"
+texto = false

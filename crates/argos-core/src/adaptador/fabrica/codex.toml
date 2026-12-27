@@ -20,7 +20,8 @@ prazo_pronto_s = 120
 modo = "argumento"
 argumentos = ["{prompt_inicial}"]
 
-# Codex does not let the id be chosen at the start; it resumes by the id read from the name of the rollout.
+# Codex does not let the id be chosen at the start. Argos reads it from the first line of the rollout, when only one
+# conversation started in the folder of the agent since it was born and no other Codex of Argos ran there.
 [iniciar.sessao]
 retomar = ["resume", "{sessao}"]
 
@@ -79,7 +80,7 @@ descricao = "Leaves Codex"
 [ler_estado]
 saida_trabalhando_s = 3
 
-# Without a fixed id, the newest rollout since the agent started is used.
+# Without a fixed id, the newest rollout that started in the folder of the agent since it was born is used.
 [ler_estado.sessao]
 arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
 leitor = "codex-jsonl"
@@ -89,13 +90,23 @@ estado = "esperando"
 pendencia = "permissao"
 regex = "Would you like to (run the following command|make the following edits)\\?|Do you want to approve network access"
 
+# A question with options (`request_user_input`), as in the snapshots of rust-v0.180.0. The hint about the notes is only
+# there while a digit picks an option. A question without options is answered in the terminal.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^\s*Question \d+/\d+[^\n]*\n(?P<resumo>[^\n]*\S[^\n]*(?:\n[^\n]*\S[^\n]*)*)\n\s*\n[\s\S]*?^ *(?:option \d+/\d+ \| )?tab to add notes'''
+opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*)?$'''
+
 [responder.permissao]
 permitir = "y"
 sempre = "a"
 negar = "<esc>"
 
+# Text would go as a note to the highlighted option, and not as the answer.
 [responder.pergunta]
-texto = true
+opcao = "{n}"
+texto = false
 
 # No checked price table: Argos shows the context and makes up no cost.
 [custo_contexto]

@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-27
+
+Fixes for 1.0.0. The commands and the formats on disk are the same. To update, replace both binaries, `argos` and `argos-app`, and run `argos stop` when your agents can end: until then the old supervisor keeps running, without what this version fixes in it.
+
+### Security
+
+- `serde_json` goes to 1.0.157, for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html) and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html). The app, the CLI and the supervisor use it.
+- The zbus 6 that the app uses for notifications goes to 6.9.0, which fixes [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html). The zbus 5 that comes with the interface library has no fixed version and stays: another program on your session bus can still cut the app off from the bus ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
+- CI runs `cargo audit` every day and on each change of the dependencies. That zbus 5 is the only exception.
+
+### Fixed
+
+- The History keeps the start of the last answer of Claude Code and Codex agents, up to 300 characters in one line, with what looks like a password or token replaced by `***`. It always said that there was no summary. The text is stored in `historico.jsonl`, and `--json` shows it in the new key `ultima_resposta`. Entries that are already in the History stay as they are ([#24](https://github.com/The-Hades-Organization/Argos/issues/24)).
+- Questions with options from Codex, and single questions with options from Gemini CLI, reach the queue. They were checked against the sample screens in the code of those programs, not with the programs running. Those of Claude Code and OpenCode still have to be answered in the terminal ([#25](https://github.com/The-Hades-Organization/Argos/issues/25)).
+- When the options of a question change on the screen, the queue shows the new ones.
+- "Recruit again" resumes the conversation of a Codex agent, when only one conversation started in its folder while it ran and no other Codex of Argos was there. Otherwise it starts a new one, as before ([#26](https://github.com/The-Hades-Organization/Argos/issues/26)).
+- The context and the state of a Codex agent no longer come from a Codex that runs in another folder.
+- The cost of the day, and the limit that warns about it, include the coordinator while it runs, and after it ends until you close the app. An agent that ended on another day and is still on the canvas no longer counts ([#27](https://github.com/The-Hades-Organization/Argos/issues/27)).
+
 ### Changed
 
 - The READMEs open with what Argos is and the first steps, and say what each built-in adapter recognizes, which ones report the cost, and what was not tested.
@@ -175,7 +194,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...v1.0.0-rc.2

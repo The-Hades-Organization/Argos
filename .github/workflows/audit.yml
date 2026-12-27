@@ -1,0 +1,40 @@
+name: Audit
+
+# Known vulnerabilities in the versions of Cargo.lock. The exceptions, with their reasons, are in .cargo/audit.toml.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - Cargo.lock
+      - .cargo/audit.toml
+      - .github/workflows/audit.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: cargo audit
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      VERSION: 0.23.0
+      SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install cargo-audit
+        run: |
+          p="cargo-audit-x86_64-unknown-linux-musl-v$VERSION"
+          curl -fsSL -o audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$VERSION/$p.tgz"
+          echo "$SHA256  audit.tgz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf audit.tgz -C "$RUNNER_TEMP/bin" --strip-components=1
+          rm audit.tgz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Vulnerabilities fail; unmaintained crates and yanked versions are only listed.
+      - run: cargo audit

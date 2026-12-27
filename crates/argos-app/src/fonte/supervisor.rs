@@ -855,22 +855,7 @@ impl FonteSupervisor {
                 continue;
             };
             let a = self.m.agente(&no.sessao);
-            let e = EntradaHistorico {
-                sessao: no.sessao.clone(),
-                nome: no.nome.clone(),
-                adaptador: no.adaptador.clone(),
-                projeto: no.projeto.clone(),
-                convocacao: no.convocacao.clone(),
-                sessao_agente: a.and_then(|a| a.resumo.sessao_agente.clone()),
-                inicio_ms: a.map(|a| a.resumo.inicio_ms),
-                encerrado_em_ms: no.encerrado_em_ms.unwrap_or(self.m.agora_ms),
-                motivo: match a.map(|a| &a.resumo.estado.estado) {
-                    Some(Estado::Encerrado { motivo } | Estado::Erro { motivo }) => motivo.clone(),
-                    _ => tr("ended", "encerrado").into(),
-                },
-                custo_usd: a.and_then(|a| a.resumo.estado.custo_usd),
-                resumo: None,
-            };
+            let e = history_entry(&no, a.map(|a| &a.resumo), self.m.agora_ms);
             let _ = self.io.send(PedidoIo::Historico(e.clone()));
             self.m.historico.push(e);
             self.m.agentes.retain(|x| x.id() != no.sessao);
@@ -884,13 +869,7 @@ impl FonteSupervisor {
         let dia_ms = 86_400_000;
         let hoje = (self.m.agora_ms + i64::from(self.m.fuso_min) * 60_000).div_euclid(dia_ms);
         let do_dia = |t: i64| (t + i64::from(self.m.fuso_min) * 60_000).div_euclid(dia_ms) == hoje;
-        let vivos: f64 = self
-            .m
-            .agentes
-            .iter()
-            .filter(|a| !a.resumo.coordenador)
-            .filter_map(|a| a.resumo.estado.custo_usd)
-            .sum();
+        let vivos = day_cost(self.m.agentes.iter().map(|a| &a.resumo), do_dia);
         let vistos: HashSet<&str> = self.m.agentes.iter().map(|a| a.id()).collect();
         let saidos: f64 = self
             .m
@@ -899,13 +878,11 @@ impl FonteSupervisor {
             .filter(|e| do_dia(e.encerrado_em_ms) && !vistos.contains(e.sessao.as_str()))
             .filter_map(|e| e.custo_usd)
             .sum();
-        let coord = self
-            .m
-            .agentes
-            .iter()
-            .filter(|a| a.resumo.coordenador)
-            .filter_map(|a| a.resumo.estado.custo_usd)
-            .reduce(|a, b| a + b);
+        let coordinators = || {
+            let all = self.m.agentes.iter().map(|a| &a.resumo);
+            all.filter(|r| r.coordenador && r.estado.custo_usd.is_some())
+        };
+        let coord = (coordinators().count() > 0).then(|| day_cost(coordinators(), do_dia));
         let novo = Custos {
             dia_usd: vivos + saidos,
             coordenador_usd: coord.or(self.m.coordenador.sessao.as_ref().map(|_| 0.0)),
@@ -1741,6 +1718,37 @@ impl Drop for FonteSupervisor {
     }
 }
 
+/// What the agents known to the app cost today, with the coordinator. One that ended on another day does not count.
+fn day_cost<'a>(
+    agents: impl Iterator<Item = &'a ResumoSessao>,
+    is_today: impl Fn(i64) -> bool,
+) -> f64 {
+    agents
+        .filter(|r| !r.estado.estado.terminal() || is_today(r.estado.desde_ms))
+        .filter_map(|r| r.estado.custo_usd)
+        .sum()
+}
+
+/// The line of the History for a node that leaves the canvas.
+fn history_entry(node: &NoAgente, r: Option<&ResumoSessao>, now_ms: i64) -> EntradaHistorico {
+    EntradaHistorico {
+        sessao: node.sessao.clone(),
+        nome: node.nome.clone(),
+        adaptador: node.adaptador.clone(),
+        projeto: node.projeto.clone(),
+        convocacao: node.convocacao.clone(),
+        sessao_agente: r.and_then(|r| r.sessao_agente.clone()),
+        inicio_ms: r.map(|r| r.inicio_ms),
+        encerrado_em_ms: node.encerrado_em_ms.unwrap_or(now_ms),
+        motivo: match r.map(|r| &r.estado.estado) {
+            Some(Estado::Encerrado { motivo } | Estado::Erro { motivo }) => motivo.clone(),
+            _ => tr("ended", "encerrado").into(),
+        },
+        custo_usd: r.and_then(|r| r.estado.custo_usd),
+        resumo: r.and_then(|r| r.estado.ultima_resposta.clone()),
+    }
+}
+
 /// The supervisor lists a session for a while after its process ended, and one that failed still says "error". There is
 /// nobody left to dismiss: it is an ended agent, as when the app sees the end happen. An error with the process alive
 /// stays an error. Supervisors before 0.3.1 keep the pid of an ended process, so theirs still show as errors.
@@ -1840,24 +1848,64 @@ mod tests {
         assert_eq!(motivo_no_log(""), "");
     }
 
+    fn session(state: Estado, since_ms: i64) -> ResumoSessao {
+        ResumoSessao {
+            sessao: "s".into(),
+            nome: "s".into(),
+            adaptador: "shell".into(),
+            dir: "/tmp".into(),
+            projeto: None,
+            convocacao: None,
+            sessao_agente: None,
+            pid: None,
+            inicio_ms: 0,
+            estado: estado_agente(state, since_ms),
+            dispensando_ate_ms: None,
+            coordenador: false,
+            teste: false,
+        }
+    }
+
+    #[test]
+    fn the_history_keeps_the_last_answer_and_the_conversation() {
+        let mut r = session(Estado::Encerrado { motivo: "x".into() }, 5);
+        r.sessao_agente = Some("abc".into());
+        r.estado.ultima_resposta = Some("Tests pass.".into());
+        let node = NoAgente {
+            sessao: "s".into(),
+            encerrado_em_ms: Some(5),
+            ..Default::default()
+        };
+        let e = history_entry(&node, Some(&r), 9);
+        assert_eq!(e.resumo.as_deref(), Some("Tests pass."));
+        assert_eq!(e.sessao_agente.as_deref(), Some("abc"));
+        assert_eq!((e.encerrado_em_ms, e.motivo.as_str()), (5, "x"));
+        assert_eq!(history_entry(&node, None, 9).resumo, None);
+    }
+
+    #[test]
+    fn the_cost_of_the_day_has_the_coordinator_and_nobody_from_another_day() {
+        let costs = |state: Estado, since_ms: i64, coordinator: bool, usd: f64| {
+            let mut r = session(state, since_ms);
+            r.coordenador = coordinator;
+            r.estado.custo_usd = Some(usd);
+            r
+        };
+        let ended = || Estado::Encerrado { motivo: "x".into() };
+        let agents = [
+            costs(Estado::Trabalhando, 50, false, 1.0),
+            costs(Estado::Ocioso, 50, true, 2.0),
+            costs(ended(), 150, true, 4.0),
+            costs(ended(), 50, true, 8.0),
+        ];
+        assert_eq!(day_cost(agents.iter(), |t| t >= 100), 7.0);
+    }
+
     #[test]
     fn only_an_error_without_a_process_is_an_ended_agent() {
         let error = |pid: Option<u32>| {
-            let mut r = ResumoSessao {
-                sessao: "s".into(),
-                nome: "s".into(),
-                adaptador: "shell".into(),
-                dir: "/tmp".into(),
-                projeto: None,
-                convocacao: None,
-                sessao_agente: None,
-                pid,
-                inicio_ms: 0,
-                estado: estado_agente(Estado::Erro { motivo: "x".into() }, 0),
-                dispensando_ate_ms: None,
-                coordenador: false,
-                teste: false,
-            };
+            let mut r = session(Estado::Erro { motivo: "x".into() }, 0);
+            r.pid = pid;
             end_if_process_gone(&mut r);
             r.estado.estado
         };

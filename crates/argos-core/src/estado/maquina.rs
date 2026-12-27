@@ -91,6 +91,8 @@ pub struct MaquinaEstado {
     ler: LerEstado,
     prazo_pronto_ms: i64,
     sempre: bool,
+    /// A question takes free text (`responder.pergunta.texto`).
+    free_text: bool,
     troca_confirmar: Option<(ConfirmarTroca, i64)>,
     inicio_ms: i64,
     pronto: bool,
@@ -107,6 +109,7 @@ pub struct MaquinaEstado {
     contexto: Option<Contexto>,
     trocando: Option<TrocaEmCurso>,
     avisos: Vec<AvisoTroca>,
+    last_answer: Option<String>,
     atual: EstadoAgente,
 }
 
@@ -129,6 +132,7 @@ impl MaquinaEstado {
             ler: LerEstado::default(),
             prazo_pronto_ms: 0,
             sempre: false,
+            free_text: true,
             troca_confirmar: None,
             inicio_ms: agora_ms,
             pronto: false,
@@ -144,6 +148,7 @@ impl MaquinaEstado {
             contexto: None,
             trocando: None,
             avisos: Vec::new(),
+            last_answer: None,
             atual: EstadoAgente {
                 estado: Estado::Iniciando,
                 reason: None,
@@ -156,6 +161,7 @@ impl MaquinaEstado {
                 contexto: None,
                 trocando: None,
                 avisos: Vec::new(),
+                ultima_resposta: None,
             },
         };
         m.prazo_pronto_ms = adaptador.iniciar.prazo_pronto_s as i64 * 1000;
@@ -172,6 +178,11 @@ impl MaquinaEstado {
             .as_ref()
             .and_then(|r| r.permissao.as_ref())
             .is_some_and(|p| p.sempre.is_some());
+        self.free_text = adaptador
+            .responder
+            .as_ref()
+            .and_then(|r| r.pergunta.as_ref())
+            .is_none_or(|p| p.texto);
         self.troca_confirmar = adaptador
             .trocar_modelo
             .as_ref()
@@ -199,7 +210,8 @@ impl MaquinaEstado {
         let mesma = match (&self.votos[i], &opiniao) {
             (Some(v), Some(o)) => match (&v.opiniao, o) {
                 (Opiniao::Esperando(a), Opiniao::Esperando(b)) => {
-                    a.tipo == b.tipo && a.resumo == b.resumo
+                    // The options too: a screen read halfway through a redraw has fewer.
+                    a.tipo == b.tipo && a.resumo == b.resumo && a.opcoes == b.opcoes
                 }
                 (a, b) => a == b,
             },
@@ -271,6 +283,9 @@ impl MaquinaEstado {
                 if l.contexto.is_some() {
                     self.contexto = l.contexto;
                 }
+                if l.last_answer.is_some() {
+                    self.last_answer = l.last_answer;
+                }
                 if let Some(o) = l.estado {
                     let op = match o {
                         OpiniaoSessao::Trabalhando => Opiniao::Trabalhando,
@@ -290,6 +305,9 @@ impl MaquinaEstado {
                         let mut p =
                             Pendencia::padrao("", tipo, c.trecho.clone(), agora_ms, self.sempre);
                         p.inferida = true;
+                        if tipo == TipoPendencia::Pergunta {
+                            p.aceita_texto = self.free_text;
+                        }
                         if tipo == TipoPendencia::Pergunta && !c.opcoes.is_empty() {
                             p.opcoes = c
                                 .opcoes
@@ -520,6 +538,7 @@ impl MaquinaEstado {
             contexto: self.contexto,
             trocando: self.trocando.clone(),
             avisos: self.avisos.clone(),
+            ultima_resposta: self.last_answer.clone(),
         };
         let mudou = novo != self.atual;
         self.atual = novo;
@@ -672,9 +691,14 @@ mod tests {
                     usados: 10,
                     janela: Some(100),
                 }),
+                last_answer: Some("done".into()),
             }),
             1,
         );
+        // Reading that says nothing new about it keeps it, and so does the end.
+        m.aplicar(Sinal::Sessao(LeituraSessao::default()), 2);
+        m.aplicar(Sinal::Dispensado, 3);
+        assert_eq!(m.estado().ultima_resposta.as_deref(), Some("done"));
         let e = m.estado();
         assert_eq!(e.modelo.as_deref(), Some("opus"));
         assert_eq!(e.custo_usd, Some(1.5));
@@ -743,5 +767,26 @@ mod tests {
         assert_eq!(pendencia.opcoes.len(), 3);
         assert_eq!(pendencia.opcoes[1].escolha, Escolha::Opcao(2));
         assert_eq!(pendencia.recomendada, Some(1));
+    }
+
+    #[test]
+    fn a_question_whose_options_change_is_another_request() {
+        let a = adaptador(
+            "[[ler_estado.tela]]\nestado = \"esperando\"\npendencia = \"pergunta\"\nregex = \"Pick:\"\nopcoes = '''^(?P<n>\\d)\\. (?P<rotulo>.+)$'''\n[responder.pergunta]\nopcao = \"{n}\"\ntexto = false\n",
+        );
+        let mut m = MaquinaEstado::nova(&a, 0);
+        let mut see = |screen: &str, at| {
+            m.aplicar(Sinal::Tela(screen.into()), at);
+            let Estado::EsperandoVoce { pendencia } = &m.estado().estado else {
+                panic!()
+            };
+            pendencia.clone()
+        };
+        let half = see("Pick:\n1. One", 1);
+        assert!(!half.aceita_texto, "the adapter takes no text");
+        let whole = see("Pick:\n1. One\n2. Two", 2);
+        assert_eq!(whole.opcoes.len(), 2);
+        assert_ne!(half.id, whole.id);
+        assert_eq!(see("Pick:\n1. One\n2. Two\n", 3).id, whole.id);
     }
 }
