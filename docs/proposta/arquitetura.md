@@ -128,7 +128,7 @@ Cada pasta de squad tem um manifesto (`squad.toml`) e um brief por membro (`memb
 | `entrada` | sim | O que a convocação pede: a tarefa em texto e o diretório; branch e referências são opcionais |
 | `membros` | sim | Lista de membros: `papel`, `adaptador`, `modelo`, `esforco`, `brief` (caminho do brief), `le` (o que lê), `entrega` (o que produz e onde), `depende_de` (papéis cuja entrega ele espera) |
 | `pronto_quando` | sim | Critério de pronto do squad inteiro, verificável sem perguntar ao coordenador |
-| `orcamento` | não | Custo máximo estimado por convocação, em US$; passar dele vira pendência |
+| `orcamento` | não | Custo previsto por convocação, em US$. É só referência: aparece na proposta e na faixa do squad, e o Argos não para nem avisa quando o custo passa dele |
 
 Variáveis de ambiente entram por referência, nunca por valor, como no adaptador. Segredo não entra em arquivo de
 squad.

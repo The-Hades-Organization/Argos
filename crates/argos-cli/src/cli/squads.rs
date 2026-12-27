@@ -395,7 +395,14 @@ fn mostrar(id: &str, d: Option<PathBuf>) -> Resultado {
         trf!("Done when: {}", "Pronto quando: {}", m.pronto_quando)
     );
     if let Some(o) = m.orcamento {
-        println!("{}", trf!("Budget: {}", "Orçamento: {}", super::dolares(o)));
+        println!(
+            "{}",
+            trf!(
+                "Budget: {} (for reference: Argos does not stop or warn above it)",
+                "Orçamento: {} (só referência: o Argos não para nem avisa acima dele)",
+                super::dolares(o)
+            )
+        );
     }
     println!("{}", trf!("Folder: {}", "Pasta: {}", s.pasta.display()));
     println!("{}", tr("Members:", "Membros:"));

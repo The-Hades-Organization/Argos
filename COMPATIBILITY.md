@@ -44,7 +44,7 @@ What stays the same from 1.0.0 to the last 1.x, so that scripts, adapters, squad
 
 ## How it is checked
 
-CI leaves state with the released binaries of 0.2.0, 0.3.0, 0.3.1 and 1.0.0-rc.1 and goes on with the new one: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). It covers the CLI and the supervisor. The canvas, the history and the preferences are checked by unit tests with files in the format of 0.2.0.
+CI leaves state with the released binaries of 0.2.0, 0.3.0, 0.3.1, 1.0.0-rc.1 and 1.0.0-rc.2 and goes on with the new one: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). It covers the CLI and the supervisor. The canvas, the history and the preferences are checked by unit tests with files in the format of 0.2.0.
 
 ---
 
@@ -76,4 +76,4 @@ Vale em `argos list`, `argos state`, `argos proposal list`, `argos adapters list
 
 ## Como é conferido
 
-A CI deixa estado com os binários publicados da 0.2.0, da 0.3.0, da 0.3.1 e da 1.0.0-rc.1 e segue com o novo: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). Ele cobre a CLI e o supervisor. O canvas, o histórico e as preferências são conferidos por testes de unidade com arquivos no formato da 0.2.0.
+A CI deixa estado com os binários publicados da 0.2.0, da 0.3.0, da 0.3.1, da 1.0.0-rc.1 e da 1.0.0-rc.2 e segue com o novo: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). Ele cobre a CLI e o supervisor. O canvas, o histórico e as preferências são conferidos por testes de unidade com arquivos no formato da 0.2.0.

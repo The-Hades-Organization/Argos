@@ -447,6 +447,79 @@ fn supervisor_morto_mostra_a_faixa_e_o_novo_reconecta(cx: &mut TestAppContext) {
     );
 }
 
+/// Steps the source, in real time, until `done`.
+fn step_until(f: &mut FonteSupervisor, what: &str, done: impl Fn(&FonteSupervisor) -> bool) {
+    let end = Instant::now() + Duration::from_secs(25);
+    while Instant::now() < end {
+        f.passo(chrono::Utc::now().timestamp_millis());
+        if done(f) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    panic!("waited for {what}; agents {:?}", f.modelo().agentes);
+}
+
+/// An agent that fails while the app is closed is an ended agent when the app opens: it asks for no decision, so
+/// nothing offers to dismiss it, which the supervisor would refuse.
+#[test]
+fn an_agent_that_failed_with_the_app_closed_comes_back_ended() {
+    let env = Ambiente::novo();
+    env.subir();
+    let open = || FonteSupervisor::abrir(env.opcoes(), chrono::Utc::now().timestamp_millis());
+    let on_canvas = |f: &FonteSupervisor| f.modelo().canvas.nos.len() == 1;
+    let mut f = open();
+    step_until(&mut f, "the connection", |f| {
+        f.modelo().supervisor == EstadoSupervisor::Conectado
+    });
+    f.enviar(Comando::Recrutar(PedidoRecrutar {
+        adaptador: "shell".into(),
+        dir: env.proj.to_string_lossy().into_owned(),
+        ..Default::default()
+    }));
+    step_until(&mut f, "the node", on_canvas);
+    let session = f.modelo().agentes[0].id().to_owned();
+    let end = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(env.caminhos.canvas()).is_ok_and(|c| c.contains(&session)) {
+        assert!(Instant::now() < end, "the canvas was not saved");
+        f.passo(chrono::Utc::now().timestamp_millis());
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    drop(f);
+
+    let sent = env.argos(&["prompt", &session, "exit 3"]);
+    assert!(
+        sent.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sent.stderr)
+    );
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let o = env.argos(&["list", "--json"]);
+        if String::from_utf8_lossy(&o.stdout).contains("exit_code") {
+            break;
+        }
+        assert!(Instant::now() < end, "the agent did not end");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let refused = env.argos(&["dismiss", &session]);
+    assert!(!refused.status.success(), "nobody is left to dismiss");
+
+    let mut f = open();
+    step_until(&mut f, "the ended agent", |f| {
+        on_canvas(f) && !f.modelo().agentes.is_empty()
+    });
+    let m = f.modelo();
+    let state = &m.agente(&session).unwrap().estado().estado;
+    assert!(
+        matches!(state, Estado::Encerrado { motivo } if motivo.contains('3')),
+        "{state:?}"
+    );
+    assert!(m.esperas().is_empty());
+    let node = m.canvas.no_da_sessao(&session).unwrap().agente().unwrap();
+    assert!(node.encerrado_em_ms.is_some(), "it leaves for the History");
+}
+
 #[gpui::test]
 fn reabrir_o_app_encontra_os_agentes_vivos(cx: &mut TestAppContext) {
     let amb = Ambiente::novo();

@@ -2,7 +2,7 @@
 
 [English](README.md) · **Português (Brasil)**
 
-Argos: canvas de agentes do Hades, reescrito em Rust.
+Argos: canvas de agentes do Hades, reescrito em Rust. Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
 
 ## Crates
 
@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=1.0.0-rc.2
+V=1.0.0-rc.3
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 1.0.0-rc.2
+argos --version     # argos 1.0.0-rc.3
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -78,7 +78,8 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
 - **Squads**: **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação mostra o custo
-  estimado antes de convocar. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
+  estimado antes de convocar. O `orcamento` do manifesto (em US$) só aparece: o Argos não para nem avisa quando o
+  custo passa dele. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
   A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h. `argos stop`
   cancela as esperas.
 - **Configuração** (no pé do trilho) tem o tema, o movimento, o adaptador do coordenador, um limite de custo por dia,
@@ -172,7 +173,7 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 1.0.0-rc.2, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
+Versão 1.0.0-rc.3, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
 [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade); antes da 1.0, só um defeito achado na candidata muda isso. A interface e a CLI são em
 inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,

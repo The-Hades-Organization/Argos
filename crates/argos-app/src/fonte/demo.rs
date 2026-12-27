@@ -650,7 +650,7 @@ impl FonteDemo {
                 "codex",
                 Some("Hades-Core"),
                 Estado::Erro {
-                    motivo: tr("exited with code 101", "saiu com código 101").into(),
+                    motivo: tr("the benchmark failed", "o benchmark falhou").into(),
                 },
             )
             .ha(4 * MIN)
@@ -1140,7 +1140,7 @@ impl FonteDemo {
                         ),
                     },
                     4 => Estado::Erro {
-                        motivo: tr("code 101", "código 101").into(),
+                        motivo: tr("the benchmark failed", "o benchmark falhou").into(),
                     },
                     _ => Estado::Trabalhando,
                 };

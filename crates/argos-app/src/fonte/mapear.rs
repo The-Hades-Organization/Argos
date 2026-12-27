@@ -650,7 +650,7 @@ pub fn faixa_do_squad(c: &ConvocacaoViva, m: &ModeloDoApp) -> FaixaDoSquadVm {
         formato::custo(c.custo_usd)
     );
     if let Some(e) = c.estimado_usd {
-        resumo.push_str(&trf!(" of {}", " de {}", formato::custo_estimado(e)));
+        resumo.push_str(&trf!(" · budget {}", " · orçamento {}", formato::custo(e)));
     }
     if let Some(n) = &c.nota {
         resumo.push_str(&format!(" · {n}"));

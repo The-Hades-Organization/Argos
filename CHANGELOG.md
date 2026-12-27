@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-27
+
+The third candidate for 1.0. To update from 1.0.0-rc.2, replace both binaries and run `argos stop` when your agents can end. The formats on disk and the commands are the same. Both fixes are for defects that 0.3.1 has too.
+
+### Changed
+
+- The budget of a squad (`orcamento`) never limited anything: Argos did not stop or warn when the cost went over it, although the app said "up to US$ 5.00". The app now says "budget US$ 5.00, not a limit", and `argos squad show`, the READMEs and the squad format say that it is only a reference. Nothing is enforced, as before.
+- The READMEs link to the page of Argos, [argos-hades.vercel.app](https://argos-hades.vercel.app).
+
+### Fixed
+
+- An agent that failed while the app was closed came back as an error that waits for you, with a "Dismiss" that the supervisor refused, since the agent had already ended. The same could happen when the app reconnected. It now comes back as ended and leaves the canvas for the History after 10 minutes. An agent with an error that is still running keeps "Dismiss". With a supervisor from before 0.3.1, this fix only works after `argos stop`.
+
 ## [1.0.0-rc.2] - 2026-12-27
 
 The second candidate for 1.0. To update from 1.0.0-rc.1, replace both binaries and run `argos stop` when your agents can end. The formats on disk and the commands are the same.
@@ -120,7 +133,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.3...HEAD
+[1.0.0-rc.3]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...v1.0.0-rc.1
 [0.3.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...v0.3.1

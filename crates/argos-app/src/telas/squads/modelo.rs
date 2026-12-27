@@ -227,7 +227,8 @@ pub fn paleta(
     )
 }
 
-/// Custo estimado: a média das convocações passadas; sem passado, o orçamento; sem os dois, nada.
+/// Estimated cost: the average of the past summons; without them, the budget of the manifest, which Argos only shows;
+/// without both, nothing.
 pub fn custo_estimado(
     m: &Manifesto,
     squad: &str,
@@ -238,7 +239,13 @@ pub fn custo_estimado(
         let media = minhas.iter().map(|c| c.custo).sum::<f64>() / minhas.len() as f64;
         return Some(format!("~{}", dinheiro(media)));
     }
-    m.orcamento.map(|o| trf!("up to {}", "até {}", dinheiro(o)))
+    m.orcamento.map(|o| {
+        trf!(
+            "budget {}, not a limit",
+            "orçamento {}, não é limite",
+            dinheiro(o)
+        )
+    })
 }
 
 /// A planta de um manifesto, com o estado de cada papel. `anterior` marca o que mudou numa edição.
@@ -496,7 +503,12 @@ pub fn faixa(
     if let Some(g) = gasto {
         resumo.push_str(&format!(" · {}", dinheiro(g)));
         if let Some(e) = estimado {
-            resumo.push_str(&trf!(" of {e}", " de {e}"));
+            // Only an average of past summons is an amount to compare with.
+            if e.starts_with('~') {
+                resumo.push_str(&trf!(" of {e}", " de {e}"));
+            } else {
+                resumo.push_str(&format!(" · {e}"));
+            }
         }
     }
     let pronto = !celulas.is_empty()
@@ -707,7 +719,17 @@ depende_de = ["autor"]
         let m = ler_manifesto(M).unwrap();
         assert_eq!(
             custo_estimado(&m, "conc", &[]).as_deref(),
-            Some("até US$ 5,00")
+            Some("orçamento US$ 5,00, não é limite")
+        );
+        // The strip compares the cost with an average, never with the budget.
+        let strip = |e: &str| faixa("conc", "14h12", Some(1.02), Some(e), &[]).resumo;
+        assert_eq!(
+            strip("~US$ 2,40"),
+            "convocado 14h12 · US$ 1,02 de ~US$ 2,40"
+        );
+        assert_eq!(
+            strip("orçamento US$ 5,00, não é limite"),
+            "convocado 14h12 · US$ 1,02 · orçamento US$ 5,00, não é limite"
         );
     }
 

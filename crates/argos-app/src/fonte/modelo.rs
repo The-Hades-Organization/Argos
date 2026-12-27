@@ -146,6 +146,7 @@ pub struct ConvocacaoViva {
     pub titulo: String,
     pub inicio_ms: i64,
     pub custo_usd: f64,
+    /// Budget of the manifest: shown, not enforced.
     pub estimado_usd: Option<f64>,
     /// Nota livre do squad ("repro 0 de 1000").
     pub nota: Option<String>,

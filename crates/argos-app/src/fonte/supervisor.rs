@@ -676,10 +676,11 @@ impl FonteSupervisor {
     }
 
     /// Acrescenta ou atualiza o agente da sessão. Agente de prova fica fora.
-    fn por_agente(&mut self, r: ResumoSessao) {
+    fn por_agente(&mut self, mut r: ResumoSessao) {
         if r.teste {
             return;
         }
+        end_if_process_gone(&mut r);
         if r.coordenador {
             if !r.estado.estado.terminal() {
                 self.m.coordenador.sessao = Some(r.sessao.clone());
@@ -764,6 +765,23 @@ impl FonteSupervisor {
             .filter(|a| self.m.canvas.no_da_sessao(a.id()).is_none())
             .cloned()
             .collect();
+        // Ended while the app was closed: the node leaves for the History like the others.
+        let ended: Vec<(String, i64)> = self
+            .m
+            .canvas
+            .nos
+            .iter()
+            .filter_map(|n| n.agente())
+            .filter(|n| n.encerrado_em_ms.is_none())
+            .filter_map(|n| self.m.agente(&n.sessao))
+            .filter(|a| a.estado().estado.terminal())
+            .map(|a| (a.id().to_owned(), a.estado().desde_ms))
+            .collect();
+        for (session, at) in ended {
+            self.m.canvas.marcar_encerrado(&session, at, false);
+            self.canvas_sujo = true;
+            self.mudou = true;
+        }
         for a in sem_no {
             let r = &a.resumo;
             self.m.canvas.adicionar_recrutado(
@@ -1723,6 +1741,19 @@ impl Drop for FonteSupervisor {
     }
 }
 
+/// The supervisor lists a session for a while after its process ended, and one that failed still says "error". There is
+/// nobody left to dismiss: it is an ended agent, as when the app sees the end happen. An error with the process alive
+/// stays an error. Supervisors before 0.3.1 keep the pid of an ended process, so theirs still show as errors.
+fn end_if_process_gone(r: &mut ResumoSessao) {
+    if r.pid.is_none()
+        && let Estado::Erro { motivo } = &r.estado.estado
+    {
+        r.estado.estado = Estado::Encerrado {
+            motivo: motivo.clone(),
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1807,6 +1838,31 @@ mod tests {
         let com_erro = "argos serve: no ar (pid 1)\nvelho\nargos serve: no ar (pid 2)\npânico: disco cheio\nargos serve: no ar (pid 3)\n";
         assert_eq!(motivo_no_log(com_erro), "pânico: disco cheio");
         assert_eq!(motivo_no_log(""), "");
+    }
+
+    #[test]
+    fn only_an_error_without_a_process_is_an_ended_agent() {
+        let error = |pid: Option<u32>| {
+            let mut r = ResumoSessao {
+                sessao: "s".into(),
+                nome: "s".into(),
+                adaptador: "shell".into(),
+                dir: "/tmp".into(),
+                projeto: None,
+                convocacao: None,
+                sessao_agente: None,
+                pid,
+                inicio_ms: 0,
+                estado: estado_agente(Estado::Erro { motivo: "x".into() }, 0),
+                dispensando_ate_ms: None,
+                coordenador: false,
+                teste: false,
+            };
+            end_if_process_gone(&mut r);
+            r.estado.estado
+        };
+        assert_eq!(error(None), Estado::Encerrado { motivo: "x".into() });
+        assert_eq!(error(Some(1)), Estado::Erro { motivo: "x".into() });
     }
 
     #[test]
