@@ -478,6 +478,7 @@ pub fn enquadrar(tipo: TipoAlvo, id: &str) -> Resultado {
 pub fn parar() -> Resultado {
     let (_, cam) = super::caminhos();
     let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(&cam) else {
+        drop_waits(&cam);
         println!("O supervisor não está rodando.");
         return Ok(());
     };
@@ -504,6 +505,7 @@ pub fn parar() -> Resultado {
     let fim = Instant::now() + Duration::from_secs(10);
     while Instant::now() < fim {
         if argos_sessao::vida(&cam) == argos_sessao::Vida::Morto {
+            drop_waits(&cam);
             println!("Supervisor parado; os agentes foram encerrados.");
             return Ok(());
         }
@@ -513,6 +515,11 @@ pub fn parar() -> Resultado {
         codigo::SUPERVISOR,
         format!("O supervisor (pid {pid}) não parou em 10 s"),
     ))
+}
+
+/// The owner stopped everything: whoever waited for a deliverable does not show up when a supervisor comes back.
+fn drop_waits(c: &argos_core::caminhos::Caminhos) {
+    let _ = std::fs::remove_file(c.waits());
 }
 
 #[cfg(test)]

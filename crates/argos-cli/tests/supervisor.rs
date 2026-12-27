@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 
 use argos_core::caminhos::Caminhos;
 use argos_core::estado::{Estado, TipoPendencia};
-use argos_core::protocolo::{CorpoPedido, CorpoServidor, ResumoSessao, TipoCliente};
+use argos_core::protocolo::{
+    CorpoPedido, CorpoServidor, ResumoConvocacao, ResumoSessao, TipoCliente,
+};
 use argos_sessao::{Cliente, Conexao, EventoCliente, OpcoesCliente, Vida};
 
 const BIN: &str = env!("CARGO_BIN_EXE_argos");
@@ -809,6 +811,116 @@ fn squad_salvar_listar_convocar_e_aposentar() {
     ]);
     assert_eq!(o.status.code(), Some(5));
     assert!(String::from_utf8_lossy(&o.stderr).contains("aposentado"));
+}
+
+impl Ambiente {
+    /// Saves the `dupla` squad and summons it; returns the summons.
+    fn summon_pair(&self) -> ResumoConvocacao {
+        let folder = self.raiz.join("squad-dupla");
+        std::fs::create_dir_all(folder.join("membros")).unwrap();
+        std::fs::write(folder.join("squad.toml"), MANIFESTO).unwrap();
+        for role in ["autor", "revisor"] {
+            std::fs::write(folder.join(format!("membros/{role}.md")), BRIEF).unwrap();
+        }
+        self.ok(&["squad", "salvar", &folder.to_string_lossy()]);
+        let dir = self.proj.to_string_lossy().into_owned();
+        self.ok(&[
+            "squad", "convocar", "dupla", "--tarefa", "issue 7", "--dir", &dir,
+        ]);
+        self.summons().remove(0)
+    }
+
+    fn summons(&self) -> Vec<ResumoConvocacao> {
+        match self.conexao().pedir(CorpoPedido::ListarConvocacoes) {
+            Ok(CorpoServidor::Convocacoes { convocacoes }) => convocacoes,
+            o => panic!("{o:?}"),
+        }
+    }
+
+    /// Kills the supervisor with no goodbye and starts another.
+    fn crash_and_restart(&self) {
+        let pid = self.pid_supervisor().to_string();
+        Command::new("kill").args(["-KILL", &pid]).status().unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        while argos_sessao::vida(&self.caminhos) != Vida::Morto {
+            assert!(Instant::now() < end, "the supervisor did not die");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.ok(&["serve"]);
+    }
+
+    fn wait_for_agent(&self, name: &str) -> ResumoSessao {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(s) = self.sessoes().into_iter().find(|s| s.nome == name) {
+                return s;
+            }
+            assert!(Instant::now() < end, "{name} was not born");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+#[test]
+fn a_wait_survives_a_supervisor_crash() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    a.crash_and_restart();
+
+    // The reviewer still waits, and says what the owner has to do; it is not blocked for good.
+    std::thread::sleep(Duration::from_millis(1_500));
+    let s = a.summons().remove(0);
+    assert_eq!(s.convocacao, before.convocacao);
+    assert_eq!(s.membros[1].sessao, None);
+    let reason = s.membros[1].bloqueio.clone().unwrap();
+    assert!(reason.contains("recrute de novo"), "{reason}");
+    assert!(a.sessoes().is_empty(), "nobody is recruited on their own");
+
+    // The app's "Recrutar de novo": same summons, same name. The new agent takes the role.
+    let CorpoServidor::Recrutado { sessao } = a
+        .conexao()
+        .pedir(CorpoPedido::Recrutar {
+            pedido: argos_core::proposta::PedidoRecrutar {
+                adaptador: "falso".into(),
+                dir: a.proj.to_string_lossy().into_owned(),
+                nome: Some("dupla · autor".into()),
+                convocacao: Some(before.convocacao.clone()),
+                ..Default::default()
+            },
+        })
+        .unwrap()
+    else {
+        panic!()
+    };
+    let s = a.summons().remove(0);
+    assert_eq!(s.membros[0].sessao.as_deref(), Some(sessao.as_str()));
+    assert_eq!(s.membros[1].bloqueio, None);
+
+    std::fs::write(&s.membros[0].entrega, "done\n").unwrap();
+    let r = a.wait_for_agent("dupla · revisor");
+    assert_eq!(r.convocacao.as_deref(), Some(before.convocacao.as_str()));
+}
+
+#[test]
+fn a_deliverable_made_while_the_supervisor_was_down_releases_the_wait() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    std::fs::write(&before.membros[0].entrega, "done\n").unwrap();
+    a.crash_and_restart();
+    a.wait_for_agent("dupla · revisor");
+}
+
+#[test]
+fn argos_parar_drops_the_waits() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    assert!(a.caminhos.waits().is_file());
+    a.ok(&["parar"]);
+    assert!(!a.caminhos.waits().exists());
+    std::fs::write(&before.membros[0].entrega, "done\n").unwrap();
+    a.ok(&["serve"]);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(a.summons().is_empty() && a.sessoes().is_empty());
 }
 
 #[test]

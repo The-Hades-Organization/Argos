@@ -79,6 +79,8 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
 - **Squads**: **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação mostra o custo
   estimado antes de convocar. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
+  A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h. `argos parar`
+  cancela as esperas.
 
 O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
 `<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
@@ -159,8 +161,6 @@ em pastas temporárias.
 
 Limites conhecidos:
 
-- A espera de `depende_de` vive na memória do supervisor: se ele cair no meio, os membros que esperavam não nascem; a
-  convocação some da faixa e é preciso convocar de novo.
 - Ao reabrir o app, cada terminal volta com a tela visível (o trecho que o supervisor guarda); a rolagem anterior
   continua no supervisor (`argos tela <agente> --linhas N`), mas não é repintada no app.
 - O coordenador precisa do adaptador `claude-code` disponível (ou de `ARGOS_COORDENADOR`); sem ele, a coluna diz por

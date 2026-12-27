@@ -39,6 +39,7 @@ use super::tela;
 
 mod convocar;
 mod teste;
+mod waits;
 
 /// Fila de mensagens por cliente; cheia, as mensagens são descartadas e o cliente é avisado para ressincronizar.
 pub const FILA_CLIENTE: usize = 1024;
@@ -270,8 +271,11 @@ pub struct Nucleo {
     /// Testes de adaptador em curso.
     testes: BTreeMap<String, teste::Teste>,
     seq_teste: u64,
-    /// Convocações com membros esperando entrega (`depende_de`).
+    /// Summons with members waiting for a deliverable (`depende_de`).
     convocacoes: BTreeMap<String, convocar::EmCurso>,
+    /// The summons as they are on disk, and whether the last save failed.
+    waits_saved: Option<String>,
+    waits_failed: bool,
 }
 
 /// O canal da thread do Hades-Core.
@@ -290,6 +294,8 @@ impl Nucleo {
         let wr = work_root(&env);
         let hades = hades::iniciar(env.clone(), wr.clone());
         let pasta = caminhos.adaptadores();
+        let summons = waits::load(&caminhos.waits(), agora(&env));
+        let waits_saved = waits::to_text(&summons);
         Nucleo {
             registro: Registro::carregar(&pasta),
             pasta: assinar_pasta(&pasta),
@@ -310,7 +316,9 @@ impl Nucleo {
                 .and_then(|p| p.parent().map(Path::to_path_buf)),
             testes: BTreeMap::new(),
             seq_teste: 0,
-            convocacoes: BTreeMap::new(),
+            convocacoes: summons,
+            waits_saved,
+            waits_failed: false,
         }
     }
 
@@ -496,7 +504,7 @@ impl Nucleo {
                 convocacoes: g
                     .convocacoes
                     .values()
-                    .map(convocar::EmCurso::resumo)
+                    .map(|s| s.summary_at(g.agora()))
                     .collect(),
             }),
             CorpoPedido::Desconhecido => Err(falha(
@@ -728,6 +736,8 @@ impl Nucleo {
         ligar(n, &mut s, pty);
         self.preparar_diarios(&mut s);
         let resumo = s.resumo(None);
+        let summons = s.pedido.convocacao.clone();
+        let nome = s.nome.clone();
         if !teste {
             self.registrar_hades(&s);
             self.diario(
@@ -738,6 +748,9 @@ impl Nucleo {
         }
         self.sessoes.insert(id.clone(), s);
         self.gerais(CorpoServidor::SessaoNova { sessao: resumo });
+        if let Some(c) = summons {
+            self.resume_role(&c, &nome, &id);
+        }
         Ok(id)
     }
 
@@ -1226,6 +1239,7 @@ impl Nucleo {
                 sessoes: BTreeMap::new(),
                 entregues: Default::default(),
                 bloqueios: BTreeMap::new(),
+                interrupted: BTreeMap::new(),
             },
         );
         let ids = self.nascer_liberados(n, &id);
@@ -1245,8 +1259,9 @@ impl Nucleo {
         }
         let esperam = total - ec.sessoes.len() - ec.bloqueios.len();
         let bloqueados = ec.bloqueios.len();
-        let resumo = ec.resumo();
+        let resumo = ec.summary_at(agora_ms);
         self.gerais(CorpoServidor::ConvocacaoMudou { convocacao: resumo });
+        self.save_waits();
         if let Some(s) = ids.first().and_then(|i| self.sessoes.get(i)) {
             let _ = self.hades.send(Tarefa::Evento {
                 sessao: s.id.clone(),

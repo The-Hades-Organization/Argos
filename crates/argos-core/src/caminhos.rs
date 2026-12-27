@@ -83,6 +83,11 @@ impl Caminhos {
         self.estado.join("historico.jsonl")
     }
 
+    /// `<state>/convocacoes.json`: the summons in course, with who waits for whom.
+    pub fn waits(&self) -> PathBuf {
+        self.estado.join("convocacoes.json")
+    }
+
     /// `<estado>/preferencias.json`: o que o Argos lembra do dono (linha da sessão recolhida, tema).
     pub fn preferencias(&self) -> PathBuf {
         self.estado.join("preferencias.json")
