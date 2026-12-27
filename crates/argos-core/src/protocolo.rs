@@ -99,11 +99,14 @@ pub enum CorpoPedido {
     Desassinar {
         sessao: String,
     },
-    /// Trecho visível da tela, no tamanho deste cliente: `rolagem` linhas acima do fim.
+    /// Visible section of the screen, in this client's size: `rolagem` lines above the end. `historico` asks for up
+    /// to that many scrollback lines above the section, in the same snapshot (a supervisor before 0.3.0 ignores it).
     Trecho {
         sessao: String,
         #[serde(default)]
         rolagem: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        historico: u32,
     },
     /// Tamanho deste cliente para a sessão (cada cliente tem o seu).
     Redimensionar {
@@ -361,6 +364,10 @@ pub struct Estilo {
     pub inverso: bool,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 fn is_padrao(c: &Cor) -> bool {
     *c == Cor::Padrao
 }
@@ -373,7 +380,7 @@ pub struct Pedaco {
     pub estilo: Estilo,
 }
 
-/// Trecho visível da tela.
+/// Visible section of the screen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrechoTela {
     pub sessao: String,
@@ -382,8 +389,11 @@ pub struct TrechoTela {
     /// Cursor (linha, coluna) dentro do trecho, quando visível.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<(u16, u16)>,
-    /// Quantas linhas de rolagem há acima do fim.
+    /// How many scrollback lines there are above the end.
     pub rolagem_max: u32,
+    /// Scrollback lines right above the section, oldest first, when asked for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub historico: Vec<Vec<Pedaco>>,
 }
 
 /// Uma proposta aberta.
@@ -766,6 +776,12 @@ mod tests {
             CorpoPedido::Trecho {
                 sessao: "s".into(),
                 rolagem: 10,
+                historico: 0,
+            },
+            CorpoPedido::Trecho {
+                sessao: "s".into(),
+                rolagem: 0,
+                historico: 5000,
             },
             CorpoPedido::Redimensionar {
                 sessao: "s".into(),
@@ -886,6 +902,10 @@ mod tests {
                         }]],
                         cursor: Some((0, 3)),
                         rolagem_max: 100,
+                        historico: vec![vec![Pedaco {
+                            texto: "antes".into(),
+                            estilo: Estilo::default(),
+                        }]],
                     },
                 },
             ),

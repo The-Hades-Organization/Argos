@@ -66,6 +66,18 @@ pub fn agora(env: &Env) -> i64 {
     })
 }
 
+/// What to do with the answer to a request.
+pub enum Reply {
+    Send(Box<MensagemServidor>),
+    /// Already in the client's queue.
+    Sent,
+    /// Close the connection.
+    Close,
+}
+
+/// How long to wait before a new snapshot for a client whose queue is full.
+const FULL_QUEUE_RETRY: Duration = Duration::from_millis(200);
+
 /// Um cliente conectado.
 pub struct ClienteReg {
     pub tipo: TipoCliente,
@@ -401,13 +413,13 @@ impl Nucleo {
 
     // ------------------------------------------------------------------ pedidos
 
-    /// Trata um pedido; `None` encerra a conexão.
-    pub fn tratar(n: &Compartilhado, cliente: u64, p: Pedido) -> Option<MensagemServidor> {
+    /// Handles a request.
+    pub fn tratar(n: &Compartilhado, cliente: u64, p: Pedido) -> Reply {
         let id = p.id;
         let mut g = travar(n);
         let coord = g.coordenador_do_cliente(cliente);
         let r = match p.corpo {
-            CorpoPedido::Tchau => return None,
+            CorpoPedido::Tchau => return Reply::Close,
             CorpoPedido::Ola { cliente: tipo, .. } => {
                 if let Some(c) = g.clientes.get_mut(&cliente) {
                     c.tipo = tipo;
@@ -439,7 +451,14 @@ impl Nucleo {
                 }
                 Ok(CorpoServidor::Ok)
             }
-            CorpoPedido::Trecho { sessao, rolagem } => g.trecho(cliente, &sessao, rolagem),
+            CorpoPedido::Trecho {
+                sessao,
+                rolagem,
+                historico,
+            } => {
+                drop(g);
+                return Self::answer_section(n, cliente, id, &sessao, rolagem, historico);
+            }
             CorpoPedido::Redimensionar {
                 sessao,
                 colunas,
@@ -521,7 +540,38 @@ impl Nucleo {
             )),
         };
         let corpo = r.unwrap_or_else(|(codigo, mensagem)| CorpoServidor::Erro { codigo, mensagem });
-        Some(MensagemServidor::resposta(id, corpo))
+        Reply::Send(Box::new(MensagemServidor::resposta(id, corpo)))
+    }
+
+    /// Queues the snapshot under the same lock that made it. Queued later, output newer than the snapshot could reach
+    /// the client first, and the client drops what comes before the snapshot.
+    fn answer_section(
+        n: &Compartilhado,
+        client: u64,
+        id: u64,
+        session: &str,
+        scroll: u32,
+        history: u32,
+    ) -> Reply {
+        loop {
+            {
+                let mut g = travar(n);
+                let body = g
+                    .trecho(client, session, scroll, history)
+                    .unwrap_or_else(|(codigo, mensagem)| CorpoServidor::Erro { codigo, mensagem });
+                let line = Self::linha(&MensagemServidor::resposta(id, body));
+                let Some(c) = g.clientes.get(&client) else {
+                    return Reply::Close;
+                };
+                match c.tx.try_send(line) {
+                    Ok(()) => return Reply::Sent,
+                    Err(TrySendError::Disconnected(_)) => return Reply::Close,
+                    Err(TrySendError::Full(_)) => {}
+                }
+            }
+            // This client is behind on reading: only its own thread waits.
+            std::thread::sleep(FULL_QUEUE_RETRY);
+        }
     }
 
     fn resumos(&self) -> Vec<ResumoSessao> {
@@ -573,7 +623,13 @@ impl Nucleo {
         Ok(CorpoServidor::Ok)
     }
 
-    fn trecho(&mut self, cliente: u64, sessao: &str, rolagem: u32) -> Result<CorpoServidor, Falha> {
+    fn trecho(
+        &mut self,
+        cliente: u64,
+        sessao: &str,
+        rolagem: u32,
+        historico: u32,
+    ) -> Result<CorpoServidor, Falha> {
         let s = self.achar_mut(sessao)?;
         let (col, lin) = s
             .tamanhos
@@ -581,7 +637,7 @@ impl Nucleo {
             .find(|(c, ..)| *c == cliente)
             .map_or(s.tamanho, |(_, c, l)| (*c, *l));
         Ok(CorpoServidor::Trecho {
-            trecho: tela::trecho(&mut s.tela, &s.id, col, lin, rolagem),
+            trecho: tela::trecho(&mut s.tela, &s.id, col, lin, rolagem, historico),
         })
     }
 

@@ -29,14 +29,14 @@ use argos_core::canvas::{
 use argos_core::estado::{Escolha, Estado, EstadoAgente};
 use argos_core::proposta::{PedidoRecrutar, Proposta};
 use argos_core::protocolo::{
-    Cor, CorpoPedido, CorpoServidor, Estilo, PropostaAberta, ResumoConvocacao, ResumoSessao,
-    TrechoTela,
+    Cor, CorpoPedido, CorpoServidor, Estilo, Pedaco, PropostaAberta, ResumoConvocacao,
+    ResumoSessao, TrechoTela,
 };
 use argos_core::squad::EntradaBiblioteca;
 use argos_sessao::{Cliente, EventoCliente, OpcoesCliente};
 
 use super::modelo::*;
-use super::tela::TelaDoTerminal;
+use super::tela::{HISTORICO, TelaDoTerminal};
 use super::{Comando, Evento, Fonte, Passo};
 
 /// Variável que escolhe o adaptador do coordenador (padrão `claude-code`).
@@ -126,16 +126,34 @@ fn sgr(e: &Estilo) -> String {
     format!("\x1b[{}m", v.join(";"))
 }
 
-/// O trecho visível em bytes de terminal: limpa, escreve cada linha no lugar e põe o cursor.
+fn paint_line(s: &mut String, line: &[Pedaco]) {
+    for p in line {
+        s.push_str(&sgr(&p.estilo));
+        s.push_str(&p.texto);
+    }
+    s.push_str("\x1b[0m");
+}
+
+/// The section as terminal bytes: writes the history and scrolls all of it out of the screen, clears, writes each line
+/// in its place and puts the cursor. With history, the grid has to be a new one ([`TelaDoTerminal::repaint`]), as tall
+/// as the section.
 pub(crate) fn pintar_trecho(t: &TrechoTela) -> Vec<u8> {
-    let mut s = String::from("\x1b[0m\x1b[H\x1b[2J");
+    let mut s = String::from("\x1b[0m\x1b[H");
+    if !t.historico.is_empty() {
+        for line in &t.historico {
+            paint_line(&mut s, line);
+            s.push_str("\r\n");
+        }
+        // The last lines are still on the screen: from the bottom row, each line feed scrolls one out.
+        let rows = t.linhas.len().max(1);
+        s.push_str(&format!("\x1b[{rows};1H"));
+        s.push_str(&"\n".repeat(t.historico.len().min(rows - 1)));
+        s.push_str("\x1b[H");
+    }
+    s.push_str("\x1b[2J");
     for (i, linha) in t.linhas.iter().enumerate() {
         s.push_str(&format!("\x1b[{};1H", i + 1));
-        for p in linha {
-            s.push_str(&sgr(&p.estilo));
-            s.push_str(&p.texto);
-        }
-        s.push_str("\x1b[0m");
+        paint_line(&mut s, linha);
     }
     if let Some((l, c)) = t.cursor {
         s.push_str(&format!("\x1b[{};{}H", l + 1, c + 1));
@@ -170,6 +188,7 @@ impl Alimentador {
         let id = self.cliente.pedir(CorpoPedido::Trecho {
             sessao: sessao.to_owned(),
             rolagem: 0,
+            historico: HISTORICO as u32,
         });
         self.trechos.insert(id, sessao.to_owned());
     }
@@ -238,8 +257,14 @@ impl Alimentador {
                     if let CorpoServidor::Trecho { trecho } = corpo {
                         let linhas = trecho.linhas.len().max(1) as u16;
                         let t = tela_de(&self.telas, &sessao, linhas, trecho.colunas);
-                        t.redimensionar(linhas, trecho.colunas.max(1));
-                        t.alimentar(&pintar_trecho(trecho));
+                        let bytes = pintar_trecho(trecho);
+                        if trecho.historico.is_empty() {
+                            // Nothing above the screen, or a supervisor before 0.3.0: keep what the grid has.
+                            t.redimensionar(linhas, trecho.colunas.max(1));
+                            t.alimentar(&bytes);
+                        } else {
+                            t.repaint(linhas, trecho.colunas.max(1), &bytes);
+                        }
                     }
                     self.pintadas.insert(sessao);
                     false
@@ -1666,7 +1691,6 @@ impl Drop for FonteSupervisor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use argos_core::protocolo::Pedaco;
 
     #[test]
     fn trecho_vira_bytes_que_repintam_a_grade() {
@@ -1689,6 +1713,7 @@ mod tests {
             ],
             cursor: Some((1, 2)),
             rolagem_max: 0,
+            historico: vec![],
         };
         let tela = TelaDoTerminal::nova(2, 20);
         tela.alimentar(b"lixo antigo");
@@ -1700,6 +1725,44 @@ mod tests {
             assert!(c.bold());
             assert_eq!(c.fgcolor(), vt100::Color::Idx(1));
         });
+    }
+
+    #[test]
+    fn the_history_goes_to_the_scrollback_in_order_and_only_once() {
+        let line = |t: &str| {
+            vec![Pedaco {
+                texto: t.into(),
+                estilo: Estilo::default(),
+            }]
+        };
+        // Fewer, as many and more history lines than the screen has.
+        for n in [1usize, 2, 3, 7] {
+            let history: Vec<String> = (0..n).map(|i| format!("h{i}")).collect();
+            let t = TrechoTela {
+                sessao: "s".into(),
+                colunas: 4,
+                linhas: vec![line("full"), line("b"), line("$ ")],
+                cursor: Some((2, 2)),
+                rolagem_max: n as u32,
+                historico: history.iter().map(|h| line(h)).collect(),
+            };
+            let grid = TelaDoTerminal::nova(24, 80);
+            grid.alimentar(b"stale\r\n\x1b[?2004h");
+            // Twice: a resync repaints, it does not repeat the history.
+            for _ in 0..2 {
+                grid.repaint(3, 4, &pintar_trecho(&t));
+            }
+            assert_eq!(grid.ultimas_linhas(5), ["full", "b", "$"], "{n}");
+            assert!(grid.modos().1, "the input modes stay");
+            assert_eq!(grid.com(|s| s.scrollback_len()), n);
+            let mut seen = Vec::new();
+            for up in (1..=n).rev() {
+                grid.ir_ao_fim();
+                grid.rolar(up as isize);
+                seen.push(grid.com(|s| s.rows(0, 4).next().unwrap().trim_end().to_owned()));
+            }
+            assert_eq!(seen, history);
+        }
     }
 
     #[test]
