@@ -160,7 +160,7 @@ pub(crate) fn pintar_trecho(t: &TrechoTela) -> Vec<u8> {
         paint_line(&mut s, linha);
     }
     if let Some((l, c)) = t.cursor {
-        s.push_str(&format!("\x1b[{};{}H", l + 1, c + 1));
+        s.push_str(&format!("\x1b[{};{}H\x1b[?25h", l + 1, c + 1));
     }
     s.into_bytes()
 }

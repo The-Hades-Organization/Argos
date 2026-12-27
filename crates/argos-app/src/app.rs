@@ -865,6 +865,10 @@ impl Argos {
                 .and_then(|a| a.resumo.convocacao.as_ref())
                 != Some(c)
         });
+        // Settings covers the canvas: the keyboard cannot go to a terminal that is not on the screen.
+        if self.estado.area == Area::Settings {
+            self.estado.area = Area::Canvas;
+        }
         self.estado.canvas.enquadrar_agente(&s, rotulo, agora);
         if self.estado.canvas.detalhe == Detalhe::Resumo {
             self.estado.canvas.detalhe = Detalhe::Terminal;
