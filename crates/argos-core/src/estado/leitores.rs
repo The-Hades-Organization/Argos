@@ -940,8 +940,8 @@ mod tests {
   Question 1/1 (1 unanswered)
   Two plans exist.
 
-  1. Drop the table
-  2. Keep the table
+    1. Drop the table
+    2. Keep the table
 
   Would you like to run the following command?
 
@@ -965,8 +965,8 @@ mod tests {
   Question 1/1 (1 unanswered)
   Would you like to run the following command?
 
-  1. Drop the table
-  2. Keep the table
+    1. Drop the table
+    2. Keep the table
   › 1. Keep the table  Nothing changes.
     2. Drop the table  The data is lost.
 
