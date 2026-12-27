@@ -33,10 +33,14 @@ Only the latest release receives security fixes. A release candidate gets them i
 Argos asks for your approval; it does not isolate. Every agent runs with your user account, and what your account can do, a program in it can do too:
 
 - write Argos's own files (settings, squads, adapters, state);
-- act through a program that Argos did not start, such as the user's systemd, a terminal multiplexer that was already open or your desktop session;
+- act through any program of yours that already runs outside Argos and can start a command: the user's systemd, cron or atd, D-Bus activation, an open tmux or screen, an MCP server started before, your desktop session. Argos sees that command as yours, not as the agent's. The list is not complete;
 - end the supervisor by force and act before or after another one starts.
 
-To hold an agent that you do not trust, use another user account, a container or a virtual machine, and the permissions of the agent itself.
+What you can do about it:
+
+- To hold an agent that you do not trust, run Argos and its agents in another user account, a container or a virtual machine, without access to your sockets and session.
+- In the settings of the agent itself, do not allow in advance the commands that hand work to those programs, such as `systemd-run`, `crontab`, `at`, `tmux` and `screen`, and read the request before you allow one. This makes it harder; it does not close the way.
+- An agent recruited this way still shows in the app and in `argos list`: dismiss the ones you do not recognize.
 
 ## What is not in scope
 
@@ -80,10 +84,14 @@ Só a última release recebe correções de segurança. Uma candidata as recebe 
 O Argos pede a sua aprovação; ele não isola. Todo agente roda com a sua conta, e o que a sua conta pode fazer, um programa nela também pode:
 
 - gravar nos arquivos do próprio Argos (configuração, squads, adaptadores, estado);
-- agir por um programa que o Argos não iniciou, como o systemd do usuário, um multiplexador de terminal que já estava aberto ou a sua sessão gráfica;
+- agir por qualquer programa seu que já rode fora do Argos e possa iniciar um comando: o systemd do usuário, cron ou atd, a ativação por D-Bus, um tmux ou screen aberto, um servidor MCP iniciado antes, a sua sessão gráfica. O Argos vê esse comando como seu, e não do agente. A lista não é completa;
 - encerrar o supervisor à força e agir antes ou depois de outro iniciar.
 
-Para conter um agente em que você não confia, use outra conta de usuário, um contêiner ou uma máquina virtual, e as permissões do próprio agente.
+O que você pode fazer:
+
+- Para conter um agente em que você não confia, rode o Argos e os agentes dele em outra conta de usuário, um contêiner ou uma máquina virtual, sem acesso aos seus sockets e à sua sessão.
+- Na configuração do próprio agente, não libere de antemão os comandos que passam trabalho para esses programas, como `systemd-run`, `crontab`, `at`, `tmux` e `screen`, e leia o pedido antes de permitir um deles. Isso dificulta; não fecha o caminho.
+- Um agente recrutado assim ainda aparece no app e no `argos list`: dispense os que você não reconhecer.
 
 ## O que fica fora do escopo
 
