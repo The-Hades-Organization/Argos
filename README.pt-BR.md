@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=1.0.0-rc.1
+V=1.0.0-rc.2
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 1.0.0-rc.1
+argos --version     # argos 1.0.0-rc.2
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -155,8 +155,11 @@ Regras do supervisor:
   pendências, escrever no terminal de outro agente, mandar prompt a um agente que está iniciando ou espera você,
   aposentar squad, `argos stop`, trocar modelo e decidir propostas são recusados. Para um comando agir na hora, rode num
   terminal fora do Argos. Isso pede a sua aprovação; não segura um programa que queira dar a volta. Há caminhos
-  conhecidos que continuam abertos, como rodar o comando pelo seu systemd (`systemd-run --user`) e matar o supervisor
-  (`kill -9`) para agir com o próximo. Mais em [os limites](SECURITY.md#limites).
+  conhecidos que continuam abertos, entre eles rodar o comando por qualquer programa que já rode fora do Argos e possa
+  iniciar um comando com a sua conta (o seu systemd, com `systemd-run --user`, cron ou atd, D-Bus, um tmux ou screen
+  aberto, um servidor MCP iniciado antes) e matar o supervisor (`kill -9`) para agir com o próximo. Para um agente em
+  que você não confia, rode o Argos em outra conta de usuário, um contêiner ou uma máquina virtual. Mais em [os
+  limites](SECURITY.md#limites).
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos
@@ -169,7 +172,7 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 1.0.0-rc.1, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
+Versão 1.0.0-rc.2, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
 [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade); antes da 1.0, só um defeito achado na candidata muda isso. A interface e a CLI são em
 inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,

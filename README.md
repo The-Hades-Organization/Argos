@@ -18,14 +18,14 @@ Argos: the Hades agent canvas, rewritten in Rust.
 The [releases](https://github.com/The-Hades-Organization/Argos/releases) carry both binaries for Linux x86_64:
 
 ```sh
-V=1.0.0-rc.1
+V=1.0.0-rc.2
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # any folder on the PATH
-argos --version     # argos 1.0.0-rc.1
+argos --version     # argos 1.0.0-rc.2
 ```
 
 If the shell does not find `argos`, `~/.local/bin` is not on your `PATH` yet: add it, or log in again on Ubuntu.
@@ -155,8 +155,11 @@ Supervisor rules:
   after **Accept**. Answering pending requests, writing to another agent's terminal, sending a prompt to an agent that
   is starting or waits for you, retiring a squad, `argos stop`, switching models and deciding proposals are refused. For
   a command to act at once, run it in a terminal outside Argos. This asks for your approval; it does not hold a program
-  that wants to go around it. Known ways stay open, for example running the command through your systemd (`systemd-run
-  --user`), and killing the supervisor (`kill -9`) to act with the next one. More in [the limits](SECURITY.md#limits).
+  that wants to go around it. Known ways stay open, among them running the command through any program that already runs
+  outside Argos and can start a command with your account (your systemd with `systemd-run --user`, cron or atd, D-Bus,
+  an open tmux or screen, an MCP server started before), and killing the supervisor (`kill -9`) to act with the next
+  one. For an agent you do not trust, run Argos in another user account, a container or a virtual machine. More in [the
+  limits](SECURITY.md#limits).
 - **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
   context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
@@ -169,7 +172,7 @@ Supervisor rules:
 
 ## Status
 
-Version 1.0.0-rc.1, the candidate for 1.0, with binaries for Linux x86_64. What 1.x keeps is in
+Version 1.0.0-rc.2, the candidate for 1.0, with binaries for Linux x86_64. What 1.x keeps is in
 [COMPATIBILITY.md](COMPATIBILITY.md); only a defect found in the candidate changes it before 1.0. The interface and the CLI are in English,
 with Brazilian Portuguese to choose. The core (`argos-core`) has the adapter contract (eight parts, with the built-in ones
 for Claude Code, Codex, Gemini CLI, OpenCode, agy and shell), the agent state machine and the readers of the three

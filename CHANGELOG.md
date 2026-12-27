@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-27
+
+The second candidate for 1.0. To update from 1.0.0-rc.1, replace both binaries and run `argos stop` when your agents can end. The formats on disk and the commands are the same.
+
+### Changed
+
+- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits) and the READMEs say it in full: the approval does not hold an agent that acts through any program that already runs outside Argos and can start a command with your account, and not only the user's systemd. They also say what you can do about it. This limit is not new: 0.3.1 and 1.0.0-rc.1 have it too.
+
 ### Fixed
 
 - The canvas is framed below the banner: the group selector no longer covers the title of the first group.
@@ -112,7 +120,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...v1.0.0-rc.1
 [0.3.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...v0.3.0
