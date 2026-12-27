@@ -7,8 +7,8 @@ tempo. Cada agente tem o terminal dele ao vivo num canvas só, e os pedidos que 
 onde você responde sem procurar o terminal certo. Um supervisor em segundo plano é dono dos terminais: fechar o app não
 encerra os agentes, e o comando `argos` recruta, lista e responde por um shell ou script.
 
-Funciona com Claude Code, Codex, Gemini CLI, OpenCode, agy e qualquer shell, e com outros agentes de linha de comando por
-um arquivo TOML. O que ele reconhece em cada um está em [Agentes e adaptadores](#agentes-e-adaptadores). Faz parte das
+Traz adaptadores para Claude Code, Codex, Gemini CLI, OpenCode, agy e qualquer shell, e aceita outros agentes de linha
+de comando por um arquivo TOML. O que ele reconhece em cada um está em [Agentes e adaptadores](#agentes-e-adaptadores). Faz parte das
 ferramentas do Hades e também funciona sem elas.
 
 Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
@@ -71,6 +71,7 @@ vivo.
 4. Aperte **R**, digite duas letras do agente (`cl` para o Claude Code) e aperte **Enter**. O programa do agente precisa
    estar instalado e com a conta conectada; os tipos cujo programa não está no `PATH` aparecem desativados, com o motivo.
 5. Quando um pedido aparecer na coluna da esquerda, **Enter** aceita a opção recomendada e **1** a **9** escolhem outra.
+   Num erro, **Enter** recruta o agente de novo.
 
 ## O app
 
@@ -126,7 +127,7 @@ Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado del
 
 | Adaptador | Pedidos que reconhece | Custo e contexto |
 | --- | --- | --- |
-| `claude-code` | permissão, plano e se você confia na pasta | os dois, para os modelos da tabela de preços dele |
+| `claude-code` | permissão, plano e se você confia na pasta | o contexto e, para os modelos da tabela de preços dele, o custo |
 | `codex` | permissão | só o contexto |
 | `gemini`, `opencode` | permissão | nenhum dos dois |
 | `agy` | permissão, só com o hook do Hades gravando no diário do Hades-Core | nenhum dos dois |
@@ -137,6 +138,7 @@ Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado del
   conferir antes. Uma versão nova de um agente pode mudar esse texto.
 - Os adaptadores `codex`, `gemini` e `opencode` foram escritos pela documentação e pelo código desses programas, sem
   rodá-los. `argos adapters test <id>` confere um adaptador com um agente de verdade, o que pode custar dinheiro.
+  Os testes automáticos usam o shell e um agente falso, não os programas de verdade.
 - Para mudar um adaptador ou criar outro, ponha `<id>.toml` em `<config>/adapters`. Um arquivo com o id de um adaptador de
   fábrica vale no lugar dele. Os [arquivos de fábrica](crates/argos-core/src/adaptador/fabrica) servem de exemplo.
 
@@ -156,7 +158,8 @@ argos serve --foreground         # roda neste terminal
 argos stop                       # encerra o supervisor e os agentes
 ```
 
-A CLI sobe o supervisor sozinha quando um comando precisa dele (`recruit`, `coordinator`, `summon`).
+A CLI sobe o supervisor sozinha quando um comando precisa dele (`recruit`, `coordinator`, `squad summon`,
+`adapters test` e os que propõem).
 
 ```sh
 argos recruit claude-code --dir ~/proj --model sonnet --prompt "revise a PR 12"
@@ -219,7 +222,7 @@ Regras do supervisor:
 - Só Linux x86_64: não há binários para outros sistemas ou arquiteturas, e o Argos não é testado neles.
 - O orçamento de um squad (`orcamento`) é só referência: o Argos não para nem avisa acima dele.
 - O custo, e o limite por dia que avisa sobre ele, só contam os agentes cujo adaptador tem preços. Entre os de
-  fábrica, é o Claude Code.
+  fábrica, é o Claude Code. O custo do coordenador aparece à parte e não entra no limite por dia enquanto ele roda.
 - O app usa versões do zbus com o [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): outro
   programa no barramento da sua sessão pode desligar o app do barramento. A CLI e o supervisor não usam o zbus
   ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
@@ -235,8 +238,8 @@ Versão 1.0.0, estável, com binários para Linux x86_64. Toda 1.x mantém funci
 jeito. A volta a uma versão mais antiga não é prometida. Os detalhes estão no
 [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).
 
-O supervisor, a CLI e o app têm testes de integração em terminais reais, e a CI atualiza a partir de cada versão publicada
-desde a 0.2.0. A release é experimentada num Ubuntu 22.04 limpo; outras distribuições não fazem parte dos testes.
+O supervisor, a CLI e o app têm testes de integração em terminais reais, e a CI atualiza a CLI e o supervisor da 0.2.0 e
+de cada versão depois dela para esta. A release é experimentada num Ubuntu 22.04 limpo; outras distribuições não fazem parte dos testes.
 
 ## Mais
 

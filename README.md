@@ -7,8 +7,8 @@ terminal on one canvas, and the requests that Argos recognizes go to a single qu
 for the right terminal. A supervisor in the background owns the terminals, so closing the app does not end the agents,
 and the `argos` command recruits, lists and answers them from a shell or a script.
 
-It works with Claude Code, Codex, Gemini CLI, OpenCode, agy and any shell, and with other command-line agents through a
-TOML file. What it recognizes in each one is in [Agents and adapters](#agents-and-adapters). It is part of the Hades tools
+It comes with adapters for Claude Code, Codex, Gemini CLI, OpenCode, agy and any shell, and takes other command-line
+agents through a TOML file. What it recognizes in each one is in [Agents and adapters](#agents-and-adapters). It is part of the Hades tools
 and also works without them.
 
 See it at [argos-hades.vercel.app](https://argos-hades.vercel.app).
@@ -68,7 +68,7 @@ does not find one alive.
 3. Press **R**, type two letters of the agent you want (`cl` for Claude Code) and press **Enter**. The agent's own program
    has to be installed and signed in; the types whose program is not on the `PATH` appear disabled, with the reason.
 4. When a request appears in the left column, **Enter** accepts the recommended option and **1** to **9** choose
-   another one.
+   another one. On an error, **Enter** recruits the agent again.
 5. For Brazilian Portuguese, open **Settings**, at the foot of the rail.
 
 ## The app
@@ -123,7 +123,7 @@ An adapter is a TOML file that says how to start an agent, read its state and an
 
 | Adapter | Requests it recognizes | Cost and context |
 | --- | --- | --- |
-| `claude-code` | permission, plan, and whether to trust the folder | both, for the models in its price table |
+| `claude-code` | permission, plan, and whether to trust the folder | context, and the cost for the models in its price table |
 | `codex` | permission | context only |
 | `gemini`, `opencode` | permission | neither |
 | `agy` | permission, only with the Hades hook writing to the Hades-Core journal | neither |
@@ -134,6 +134,7 @@ An adapter is a TOML file that says how to start an agent, read its state and an
   and check first. A new version of an agent can change that text.
 - The `codex`, `gemini` and `opencode` adapters were written from the documentation and the code of those programs,
   without running them. `argos adapters test <id>` checks an adapter with a real agent, which can cost money.
+  The automated tests use the shell and a fake agent, not the real programs.
 - To change an adapter or add one, put `<id>.toml` in `<config>/adapters`. A file with the id of a built-in adapter is
   used instead of it. The [built-in files](crates/argos-core/src/adaptador/fabrica) are the examples to start from.
 
@@ -153,7 +154,8 @@ argos serve --foreground         # runs in this terminal
 argos stop                       # ends the supervisor and the agents
 ```
 
-The CLI starts the supervisor by itself when a command needs it (`recruit`, `coordinator`, `summon`).
+The CLI starts the supervisor by itself when a command needs it (`recruit`, `coordinator`, `squad summon`,
+`adapters test` and the ones that propose).
 
 ```sh
 argos recruit claude-code --dir ~/proj --model sonnet --prompt "review PR 12"
@@ -217,7 +219,7 @@ Supervisor rules:
 - Linux x86_64 only: there are no binaries for other systems or architectures, and Argos is not tested on them.
 - The budget of a squad (`orcamento`) is only a reference: Argos does not stop or warn above it.
 - The cost, and the daily limit that warns about it, only count the agents whose adapter has prices. Of the built-in ones,
-  that is Claude Code.
+  that is Claude Code. The coordinator's cost is shown apart and does not count towards the daily limit while it runs.
 - The app uses versions of zbus with [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): another
   program on your session bus can cut the app off from the bus. The CLI and the supervisor do not use zbus
   ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
@@ -232,8 +234,8 @@ Version 1.0.0, stable, with binaries for Linux x86_64. Every 1.x keeps your comm
 saved state working, except for a security fix that cannot be done otherwise. Going back to an older version is not
 promised. The details are in [COMPATIBILITY.md](COMPATIBILITY.md).
 
-The supervisor, the CLI and the app have integration tests on real terminals, and CI updates from each released version
-since 0.2.0. The release is tried on a clean Ubuntu 22.04; other distributions are not part of the tests.
+The supervisor, the CLI and the app have integration tests on real terminals, and CI updates the CLI and the supervisor
+from 0.2.0 and each version after it to this one. The release is tried on a clean Ubuntu 22.04; other distributions are not part of the tests.
 
 ## More
 
