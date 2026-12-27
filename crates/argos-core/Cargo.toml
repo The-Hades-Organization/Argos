@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# For the tests of the other crates, whose texts are in Portuguese.
+portuguese-by-default = []
+
 [dependencies]
 hades-core.workspace = true
 serde.workspace = true

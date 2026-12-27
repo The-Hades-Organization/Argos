@@ -4,6 +4,8 @@
 //! nascer em "Iniciando" e ficar pronto, gravar o canvas confere a revisão), e os terminais recebem bytes ANSI. Com
 //! `ARGOS_DEMO_PARADO=1`, nada se move sozinho (capturas).
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -226,7 +228,13 @@ fn revisor(nome: &str, adaptador: &str, modelo: &str, esforco: Option<&str>) -> 
     PedidoRecrutar {
         adaptador: adaptador.into(),
         dir: "~/worktrees/argos/proposta".into(),
-        prompt_inicial: Some("Revise a PR #1 e aponte o que quebra.".into()),
+        prompt_inicial: Some(
+            tr(
+                "Review PR #1 and point out what breaks.",
+                "Revise a PR #1 e aponte o que quebra.",
+            )
+            .into(),
+        ),
         modelo: Some(modelo.into()),
         esforco: esforco.map(str::to_owned),
         nome: Some(nome.into()),
@@ -424,7 +432,7 @@ impl FonteDemo {
                 self.m.disponibilidade.insert(
                     "agy".into(),
                     Disponibilidade::Indisponivel {
-                        motivo: "`agy` não está no PATH".into(),
+                        motivo: tr("`agy` is not on the PATH", "`agy` não está no PATH").into(),
                     },
                 );
             }
@@ -443,7 +451,7 @@ impl FonteDemo {
                 for s in &ids {
                     if let Some(a) = self.m.agente_mut(s) {
                         a.resumo.estado.estado = Estado::Encerrado {
-                            motivo: "o supervisor parou".into(),
+                            motivo: tr("the supervisor stopped", "o supervisor parou").into(),
                         };
                         a.resumo.estado.desde_ms = agora - 2 * MIN;
                     }
@@ -451,14 +459,14 @@ impl FonteDemo {
                 }
                 self.m.supervisor = EstadoSupervisor::Morreu {
                     em_ms: agora - 2 * MIN,
-                    motivo: "sem memória (OOM)".into(),
+                    motivo: tr("out of memory (OOM)", "sem memória (OOM)").into(),
                 };
             }
             Cenario::CanvasIlegivel => {
                 self.quatro();
                 let boa = self.m.canvas.clone();
                 self.m.situacao_canvas = SituacaoCanvas::Ilegivel {
-                    erro: "não é JSON válido na linha 3".into(),
+                    erro: tr("not valid JSON at line 3", "não é JSON válido na linha 3").into(),
                     ultima_boa: Some(Box::new(boa)),
                 };
                 // Lado a lado: as posições salvas não abriram.
@@ -528,10 +536,19 @@ impl FonteDemo {
 
         let p_diario = pergunta(
             "pend-diario",
-            "Manter o campo `ts` do diário em segundos ou passar para milissegundos?",
+            tr(
+                "Keep the journal's `ts` field in seconds or move to milliseconds?",
+                "Manter o campo `ts` do diário em segundos ou passar para milissegundos?",
+            ),
             &[
-                "Milissegundos, com migração\nO diário v1 continua lido; a escrita nova usa ms.",
-                "Manter segundos\nSem migração; eventos no mesmo segundo perdem a ordem.",
+                tr(
+                    "Milliseconds, with a migration\nThe v1 journal is still read; new writes use ms.",
+                    "Milissegundos, com migração\nO diário v1 continua lido; a escrita nova usa ms.",
+                ),
+                tr(
+                    "Keep seconds\nNo migration; events in the same second lose their order.",
+                    "Manter segundos\nSem migração; eventos no mesmo segundo perdem a ordem.",
+                ),
             ],
             Some(0),
             agora - 9 * MIN,
@@ -546,25 +563,51 @@ impl FonteDemo {
                 },
             )
             .ha(9 * MIN)
-            .modelo("qwen3-coder", Some("alto"))
+            .modelo("qwen3-coder", Some(tr("high", "alto")))
             .custo(0.09, Some(17)),
             Some((0.0, 0.0, 400.0, 330.0)),
             &[
-                lendo("Lendo crates/core/src/diario.rs"),
-                lendo("Lendo testes/diario_v1.jsonl (2 140 linhas)"),
-                "O campo \"ts\" é gravado em segundos.\r\n".into(),
-                "Eventos no mesmo segundo perdem a ordem.\r\n\r\n".into(),
-                "Pergunta: manter o campo \"ts\" em segundos\r\n".into(),
-                "ou passar para milissegundos?\r\n".into(),
-                "  1. Milissegundos, com migração\r\n".into(),
-                "  2. Manter segundos\r\n".into(),
+                lendo(tr(
+                    "Reading crates/core/src/diario.rs",
+                    "Lendo crates/core/src/diario.rs",
+                )),
+                lendo(tr(
+                    "Reading testes/diario_v1.jsonl (2,140 lines)",
+                    "Lendo testes/diario_v1.jsonl (2 140 linhas)",
+                )),
+                tr(
+                    "The \"ts\" field is written in seconds.\r\n",
+                    "O campo \"ts\" é gravado em segundos.\r\n",
+                )
+                .into(),
+                tr(
+                    "Events in the same second lose their order.\r\n\r\n",
+                    "Eventos no mesmo segundo perdem a ordem.\r\n\r\n",
+                )
+                .into(),
+                tr(
+                    "Question: keep the \"ts\" field in seconds\r\n",
+                    "Pergunta: manter o campo \"ts\" em segundos\r\n",
+                )
+                .into(),
+                tr(
+                    "or move to milliseconds?\r\n",
+                    "ou passar para milissegundos?\r\n",
+                )
+                .into(),
+                tr(
+                    "  1. Milliseconds, with a migration\r\n",
+                    "  1. Milissegundos, com migração\r\n",
+                )
+                .into(),
+                tr("  2. Keep seconds\r\n", "  2. Manter segundos\r\n").into(),
             ]
             .concat(),
         );
         let lock = self.agente(
             a("lock-ttl", "agy", Some("Hades-Core"), Estado::Trabalhando)
                 .ha(3 * MIN)
-                .modelo("agy", Some("padrão"))
+                .modelo("agy", Some(tr("default", "padrão")))
                 .custo(0.31, Some(44)),
             Some((424.0, 0.0, 400.0, 180.0)),
             &[
@@ -592,11 +635,11 @@ impl FonteDemo {
                 "codex",
                 Some("Hades-Core"),
                 Estado::Erro {
-                    motivo: "saiu com código 101".into(),
+                    motivo: tr("exited with code 101", "saiu com código 101").into(),
                 },
             )
             .ha(4 * MIN)
-            .modelo("gpt-5", Some("médio"))
+            .modelo("gpt-5", Some(tr("medium", "médio")))
             .custo(0.22, Some(9)),
             Some((424.0, 204.0, 400.0, 126.0)),
             &[
@@ -614,14 +657,17 @@ impl FonteDemo {
                 "claude-code",
                 Some("Hades-Core"),
                 Estado::Encerrado {
-                    motivo: "entregou".into(),
+                    motivo: tr("delivered", "entregou").into(),
                 },
             )
             .ha(3 * MIN)
-            .modelo("sonnet", Some("alto"))
+            .modelo("sonnet", Some(tr("high", "alto")))
             .custo(0.41, Some(30)),
             Some((0.0, 420.0, 400.0, 240.0)),
-            "> causa.md entregue ao squad\r\n",
+            tr(
+                "> causa.md delivered to the squad\r\n",
+                "> causa.md entregue ao squad\r\n",
+            ),
         );
         let mut p_autor = Pendencia::padrao(
             "pend-autor",
@@ -639,12 +685,19 @@ impl FonteDemo {
                 Estado::EsperandoVoce { pendencia: p_autor },
             )
             .ha(6 * MIN)
-            .modelo("sonnet", Some("alto"))
+            .modelo("sonnet", Some(tr("high", "alto")))
             .custo(0.30, Some(41)),
             Some((424.0, 420.0, 400.0, 240.0)),
             &[
-                lendo("Lendo causa.md do investigador"),
-                "Pergunta: posso rodar os testes de concorrência?\r\n".into(),
+                lendo(tr(
+                    "Reading the investigator's causa.md",
+                    "Lendo causa.md do investigador",
+                )),
+                tr(
+                    "Question: may I run the concurrency tests?\r\n",
+                    "Pergunta: posso rodar os testes de concorrência?\r\n",
+                )
+                .into(),
             ]
             .concat(),
         );
@@ -669,11 +722,11 @@ impl FonteDemo {
         self.m.convocacoes.push(ConvocacaoViva {
             id: "conv-concorrencia".into(),
             squad: "concorrencia".into(),
-            titulo: "Concorrência no hades-core".into(),
+            titulo: tr("Concurrency in hades-core", "Concorrência no hades-core").into(),
             inicio_ms: agora - 5 * MIN,
             custo_usd: 1.02,
             estimado_usd: Some(2.40),
-            nota: Some("repro 0 de 1000".into()),
+            nota: Some(tr("repro 0 of 1000", "repro 0 de 1000").into()),
             membros: vec![
                 MembroConvocado {
                     papel: "investigador".into(),
@@ -690,13 +743,13 @@ impl FonteDemo {
                 MembroConvocado {
                     papel: "revisor".into(),
                     sessao: None,
-                    aguarda: Some("Aguarda o patch".into()),
+                    aguarda: Some(tr("Waiting for the patch", "Aguarda o patch").into()),
                     entregue: false,
                 },
                 MembroConvocado {
                     papel: "testador".into(),
                     sessao: None,
-                    aguarda: Some("Aguarda o patch".into()),
+                    aguarda: Some(tr("Waiting for the patch", "Aguarda o patch").into()),
                     entregue: false,
                 },
             ],
@@ -711,22 +764,40 @@ impl FonteDemo {
                 Estado::Trabalhando,
             )
             .ha(12 * SEG)
-            .modelo("sonnet", Some("alto"))
+            .modelo("sonnet", Some(tr("high", "alto")))
             .custo(0.48, Some(61)),
             Some((0.0, 750.0, 400.0, 300.0)),
             &[
-                lendo("Editando docs/proposta/uso.md"),
-                format!("  {VERDE}+ ## Responder sem abrir o terminal{FIM}\r\n"),
-                format!("  {VERDE}+ A caixa de decisões mostra a pergunta inteira.{FIM}\r\n"),
+                lendo(tr(
+                    "Editing docs/proposta/uso.md",
+                    "Editando docs/proposta/uso.md",
+                )),
+                trf!(
+                    "  {VERDE}+ ## Answer without opening the terminal{FIM}\r\n",
+                    "  {VERDE}+ ## Responder sem abrir o terminal{FIM}\r\n"
+                ),
+                trf!(
+                    "  {VERDE}+ The decision box shows the whole question.{FIM}\r\n",
+                    "  {VERDE}+ A caixa de decisões mostra a pergunta inteira.{FIM}\r\n"
+                ),
             ]
             .concat(),
         );
         self.roteiro(
             &proposta,
             &[
-                "  \x1b[32m+ Quando o agente não entrega opções, a decisão\x1b[0m\r\n",
-                "  \x1b[32m+ mostra as últimas linhas do terminal.\x1b[0m\r\n",
-                "\x1b[2m●\x1b[0m \x1b[2mEditando docs/proposta/conceitos.md\x1b[0m\r\n",
+                tr(
+                    "  \x1b[32m+ When the agent gives no options, the decision\x1b[0m\r\n",
+                    "  \x1b[32m+ Quando o agente não entrega opções, a decisão\x1b[0m\r\n",
+                ),
+                tr(
+                    "  \x1b[32m+ shows the last lines of the terminal.\x1b[0m\r\n",
+                    "  \x1b[32m+ mostra as últimas linhas do terminal.\x1b[0m\r\n",
+                ),
+                tr(
+                    "\x1b[2m●\x1b[0m \x1b[2mEditing docs/proposta/conceitos.md\x1b[0m\r\n",
+                    "\x1b[2m●\x1b[0m \x1b[2mEditando docs/proposta/conceitos.md\x1b[0m\r\n",
+                ),
             ],
             2_000,
         );
@@ -737,7 +808,10 @@ impl FonteDemo {
                 .custo(0.09, Some(12))
                 .inferido(),
             Some((424.0, 750.0, 400.0, 300.0)),
-            "> Resumo pronto em docs/canvas.md\r\n",
+            tr(
+                "> Summary ready in docs/canvas.md\r\n",
+                "> Resumo pronto em docs/canvas.md\r\n",
+            ),
         );
         self.agente(
             a(
@@ -747,12 +821,19 @@ impl FonteDemo {
                 Estado::Trabalhando,
             )
             .ha(MIN)
-            .modelo("opus", Some("alto"))
+            .modelo("opus", Some(tr("high", "alto")))
             .custo(0.52, Some(63)),
             Some((848.0, 750.0, 400.0, 300.0)),
             &[
-                lendo("Lendo crates/argos-core/src/protocolo.rs"),
-                "Escrevendo o laço do socket em argos-sessao.\r\n".into(),
+                lendo(tr(
+                    "Reading crates/argos-core/src/protocolo.rs",
+                    "Lendo crates/argos-core/src/protocolo.rs",
+                )),
+                tr(
+                    "Writing the socket loop in argos-sessao.\r\n",
+                    "Escrevendo o laço do socket em argos-sessao.\r\n",
+                )
+                .into(),
             ]
             .concat(),
         );
@@ -761,7 +842,10 @@ impl FonteDemo {
         let plano = Pendencia::padrao(
             "pend-icones",
             TipoPendencia::Plano,
-            "Copiar os ícones novos para o Hades-UI\nLer `icons/manifest.json` e listar os 25 ícones\nCopiar os SVG com traço 2 em 24 | se falhar: para e mostra quais\nConferir a licença de cada um\nGerar `IconName` e rodar a galeria",
+            tr(
+                "Copy the new icons to Hades-UI\nRead `icons/manifest.json` and list the 25 icons\nCopy the SVGs with stroke 2 at 24 | if it fails: stop and show which ones\nCheck the license of each one\nGenerate `IconName` and run the gallery",
+                "Copiar os ícones novos para o Hades-UI\nLer `icons/manifest.json` e listar os 25 ícones\nCopiar os SVG com traço 2 em 24 | se falhar: para e mostra quais\nConferir a licença de cada um\nGerar `IconName` e rodar a galeria",
+            ),
             agora - 2 * MIN,
             false,
         );
@@ -773,13 +857,23 @@ impl FonteDemo {
                 Estado::EsperandoVoce { pendencia: plano },
             )
             .ha(2 * MIN)
-            .modelo("gpt-5", Some("médio"))
+            .modelo("gpt-5", Some(tr("medium", "médio")))
             .custo(0.30, Some(38)),
             Some((900.0, 0.0, 400.0, 300.0)),
             &[
-                lendo("Passo 3 de 4: copiar com traço 2 em 24"),
-                "  25 de 25 ícones com licença\r\n".into(),
-                format!("\r\n{NEGRITO}Plano pronto: 4 passos. Aprovar?{FIM}\r\n"),
+                lendo(tr(
+                    "Step 3 of 4: copy with stroke 2 at 24",
+                    "Passo 3 de 4: copiar com traço 2 em 24",
+                )),
+                tr(
+                    "  25 of 25 icons with a license\r\n",
+                    "  25 de 25 ícones com licença\r\n",
+                )
+                .into(),
+                trf!(
+                    "\r\n{NEGRITO}Plan ready: 4 steps. Approve?{FIM}\r\n",
+                    "\r\n{NEGRITO}Plano pronto: 4 passos. Aprovar?{FIM}\r\n"
+                ),
             ]
             .concat(),
         );
@@ -791,19 +885,23 @@ impl FonteDemo {
                 Estado::Trabalhando,
             )
             .ha(20 * SEG)
-            .modelo("haiku", Some("padrão"))
+            .modelo("haiku", Some(tr("default", "padrão")))
             .custo(0.14, Some(20)),
             Some((900.0, 324.0, 400.0, 300.0)),
             &[
-                lendo("Lendo tokens.json"),
-                "  color.tokens: 41 de 41 com par claro\r\n".into(),
+                lendo(tr("Reading tokens.json", "Lendo tokens.json")),
+                tr(
+                    "  color.tokens: 41 of 41 with a light pair\r\n",
+                    "  color.tokens: 41 de 41 com par claro\r\n",
+                )
+                .into(),
             ]
             .concat(),
         );
         self.agente(
             a("tema-claro", "codex", Some("Hades-UI"), Estado::Trabalhando)
                 .ha(2 * MIN)
-                .modelo("gpt-5", Some("médio"))
+                .modelo("gpt-5", Some(tr("medium", "médio")))
                 .custo(0.21, Some(27)),
             Some((1324.0, 0.0, 400.0, 300.0)),
             "$ cargo run -p hades-ui --example galeria\r\n",
@@ -814,7 +912,10 @@ impl FonteDemo {
                 .modelo("sonnet", None)
                 .custo(0.18, Some(22)),
             Some((1324.0, 324.0, 400.0, 300.0)),
-            &lendo("Conferindo contraste de 41 pares"),
+            &lendo(tr(
+                "Checking the contrast of 41 pairs",
+                "Conferindo contraste de 41 pares",
+            )),
         );
 
         // Coordenador propõe um squad novo.
@@ -825,7 +926,7 @@ impl FonteDemo {
             Proposta::SalvarSquad {
                 escopo: Escopo::Projeto,
                 id: "migracao".into(),
-                manifesto: "nome = \"Migração\"".into(),
+                manifesto: tr("nome = \"Migration\"", "nome = \"Migração\"").into(),
                 briefs,
                 revisao_base: None,
             },
@@ -845,7 +946,7 @@ impl FonteDemo {
         self.agente(
             a("lock-ttl", "agy", Some("Hades-Core"), Estado::Trabalhando)
                 .ha(5 * MIN)
-                .modelo("agy", Some("padrão"))
+                .modelo("agy", Some(tr("default", "padrão")))
                 .custo(0.38, Some(52)),
             Some((0.0, 0.0, w, h)),
             &t("$ cargo test -p hades-core lock\r\nrunning 18 tests"),
@@ -858,10 +959,13 @@ impl FonteDemo {
                 Estado::Trabalhando,
             )
             .ha(40 * SEG)
-            .modelo("qwen3-coder", Some("alto"))
+            .modelo("qwen3-coder", Some(tr("high", "alto")))
             .custo(0.33, Some(24)),
             Some((w + 24.0, 0.0, w, h)),
-            &lendo("Gravando ts em milissegundos"),
+            &lendo(tr(
+                "Writing ts in milliseconds",
+                "Gravando ts em milissegundos",
+            )),
         );
         for (i, (nome, ad, est, ha, md, c, ctx)) in [
             (
@@ -896,7 +1000,10 @@ impl FonteDemo {
             self.agente(
                 d,
                 Some((i as f32 * (w + 24.0), 670.0, w, h)),
-                &lendo("Editando docs/proposta/uso.md"),
+                &lendo(tr(
+                    "Editing docs/proposta/uso.md",
+                    "Editando docs/proposta/uso.md",
+                )),
             );
         }
         for (i, (nome, ha, md)) in [
@@ -909,10 +1016,10 @@ impl FonteDemo {
             self.agente(
                 a(nome, "codex", Some("Hades-UI"), Estado::Trabalhando)
                     .ha(ha)
-                    .modelo(md, Some("médio"))
+                    .modelo(md, Some(tr("medium", "médio")))
                     .custo(0.30, Some(38)),
                 Some((2.0 * (w + 24.0) + 96.0, i as f32 * (h + 24.0), w, h)),
-                &lendo("Passo 2 de 4"),
+                &lendo(tr("Step 2 of 4", "Passo 2 de 4")),
             );
         }
         // Squad com três trabalhando.
@@ -923,7 +1030,7 @@ impl FonteDemo {
         {
             let est = if i == 0 {
                 Estado::Encerrado {
-                    motivo: "entregou".into(),
+                    motivo: tr("delivered", "entregou").into(),
                 }
             } else {
                 Estado::Trabalhando
@@ -947,11 +1054,11 @@ impl FonteDemo {
         self.m.convocacoes.push(ConvocacaoViva {
             id: "conv-concorrencia".into(),
             squad: "concorrencia".into(),
-            titulo: "Concorrência no hades-core".into(),
+            titulo: tr("Concurrency in hades-core", "Concorrência no hades-core").into(),
             inicio_ms: agora - 19 * MIN,
             custo_usd: 1.30,
             estimado_usd: Some(2.40),
-            nota: Some("repro 12 de 1000".into()),
+            nota: Some(tr("repro 12 of 1000", "repro 12 de 1000").into()),
             membros,
         });
         self.enquadrar_tudo();
@@ -1017,7 +1124,7 @@ impl FonteDemo {
                         ),
                     },
                     4 => Estado::Erro {
-                        motivo: "código 101".into(),
+                        motivo: tr("code 101", "código 101").into(),
                     },
                     _ => Estado::Trabalhando,
                 };
@@ -1047,7 +1154,7 @@ impl FonteDemo {
                             "claude-code",
                             Some("Hades-Core"),
                             Estado::Encerrado {
-                                motivo: "entregou".into(),
+                                motivo: tr("delivered", "entregou").into(),
                             },
                         )
                         .ha(4 * MIN),
@@ -1078,7 +1185,11 @@ impl FonteDemo {
                     );
                     (Some(s), None, false)
                 }
-                _ => (None, Some("Aguarda o patch".to_owned()), false),
+                _ => (
+                    None,
+                    Some(tr("Waiting for the patch", "Aguarda o patch").to_owned()),
+                    false,
+                ),
             };
             if let Some(s) = &sessao {
                 self.na_convocacao(s, "conv-concorrencia");
@@ -1093,11 +1204,11 @@ impl FonteDemo {
         self.m.convocacoes.push(ConvocacaoViva {
             id: "conv-concorrencia".into(),
             squad: "concorrencia".into(),
-            titulo: "Concorrência no hades-core".into(),
+            titulo: tr("Concurrency in hades-core", "Concorrência no hades-core").into(),
             inicio_ms: agora - 61 * MIN,
             custo_usd: 1.02,
             estimado_usd: Some(2.40),
-            nota: Some("repro 0 de 1000".into()),
+            nota: Some(tr("repro 0 of 1000", "repro 0 de 1000").into()),
             membros,
         });
         self.m.canvas.camera = Camera {
@@ -1117,12 +1228,12 @@ impl FonteDemo {
             Fala {
                 quem: Quem::Voce,
                 em_ms: agora - MIN,
-                texto: "Recrute três revisores para a PR #1, um de cada tipo, e me avise quando terminarem.".into(),
+                texto: tr("Recruit three reviewers for PR #1, one of each type, and tell me when they finish.", "Recrute três revisores para a PR #1, um de cada tipo, e me avise quando terminarem.").into(),
             },
             Fala {
                 quem: Quem::Coordenador,
                 em_ms: agora - 4 * SEG,
-                texto: "Vou recrutar três agentes na worktree `proposta`, cada um com o prompt de revisão da PR #1. Nada nasce antes do seu ok.".into(),
+                texto: tr("I will recruit three agents in the `proposta` worktree, each with the review prompt of PR #1. Nothing starts before your ok.", "Vou recrutar três agentes na worktree `proposta`, cada um com o prompt de revisão da PR #1. Nada nasce antes do seu ok.").into(),
             },
         ];
         self.agente(
@@ -1133,13 +1244,22 @@ impl FonteDemo {
                 Estado::Trabalhando,
             )
             .ha(12 * SEG)
-            .modelo("sonnet", Some("alto"))
+            .modelo("sonnet", Some(tr("high", "alto")))
             .custo(0.48, Some(61)),
             Some((0.0, 0.0, 400.0, 300.0)),
             &[
-                lendo("Editando docs/proposta/uso.md"),
-                format!("  {VERDE}+ ## Responder sem abrir o terminal{FIM}\r\n"),
-                format!("  {VERDE}+ A caixa de decisões mostra a pergunta inteira.{FIM}\r\n"),
+                lendo(tr(
+                    "Editing docs/proposta/uso.md",
+                    "Editando docs/proposta/uso.md",
+                )),
+                trf!(
+                    "  {VERDE}+ ## Answer without opening the terminal{FIM}\r\n",
+                    "  {VERDE}+ ## Responder sem abrir o terminal{FIM}\r\n"
+                ),
+                trf!(
+                    "  {VERDE}+ The decision box shows the whole question.{FIM}\r\n",
+                    "  {VERDE}+ A caixa de decisões mostra a pergunta inteira.{FIM}\r\n"
+                ),
             ]
             .concat(),
         );
@@ -1151,28 +1271,28 @@ impl FonteDemo {
                 Estado::EsperandoVoce {
                     pendencia: pergunta(
                         "pend-diario",
-                        "Manter o campo `ts` do diário em segundos ou passar para milissegundos?",
-                        &["Milissegundos, com migração", "Manter segundos"],
+                        tr("Keep the journal's `ts` field in seconds or move to milliseconds?", "Manter o campo `ts` do diário em segundos ou passar para milissegundos?"),
+                        &[tr("Milliseconds, with a migration", "Milissegundos, com migração"), tr("Keep seconds", "Manter segundos")],
                         Some(0),
                         agora - 5 * MIN,
                     ),
                 },
             )
             .ha(5 * MIN)
-            .modelo("qwen3-coder", Some("alto"))
+            .modelo("qwen3-coder", Some(tr("high", "alto")))
             .custo(0.09, Some(17)),
             Some((0.0, 520.0, 400.0, 300.0)),
             &[
-                lendo("Lendo crates/core/src/diario.rs"),
-                "Pergunta: manter o campo \"ts\" em segundos\r\n".into(),
-                "ou passar para milissegundos?\r\n".into(),
+                lendo(tr("Reading crates/core/src/diario.rs", "Lendo crates/core/src/diario.rs")),
+                tr("Question: keep the \"ts\" field in seconds\r\n", "Pergunta: manter o campo \"ts\" em segundos\r\n").into(),
+                tr("or move to milliseconds?\r\n", "ou passar para milissegundos?\r\n").into(),
             ]
             .concat(),
         );
         self.agente(
             a("lock-ttl", "agy", Some("Hades-Core"), Estado::Trabalhando)
                 .ha(3 * MIN)
-                .modelo("agy", Some("padrão"))
+                .modelo("agy", Some(tr("default", "padrão")))
                 .custo(0.31, Some(44)),
             Some((424.0, 520.0, 400.0, 300.0)),
             "$ cargo test -p hades-core lock\r\nrunning 18 tests\r\n",
@@ -1186,14 +1306,14 @@ impl FonteDemo {
                     pendencia: Pendencia::padrao(
                         "pend-icones",
                         TipoPendencia::Plano,
-                        "Copiar os ícones novos\nLer o manifesto\nCopiar os SVG\nConferir a licença\nGerar IconName",
+                        tr("Copy the new icons\nRead the manifest\nCopy the SVGs\nCheck the license\nGenerate IconName", "Copiar os ícones novos\nLer o manifesto\nCopiar os SVG\nConferir a licença\nGerar IconName"),
                         agora - 9 * MIN,
                         false,
                     ),
                 },
             )
             .ha(9 * MIN)
-            .modelo("gpt-5", Some("médio")),
+            .modelo("gpt-5", Some(tr("medium", "médio"))),
             Some((900.0, 520.0, 400.0, 300.0)),
             "",
         );
@@ -1201,8 +1321,18 @@ impl FonteDemo {
             "prop-revisores",
             Proposta::Recrutar {
                 agentes: vec![
-                    revisor("revisor-claude", "claude-code", "sonnet", Some("alto")),
-                    revisor("revisor-codex", "codex", "gpt-5", Some("médio")),
+                    revisor(
+                        "revisor-claude",
+                        "claude-code",
+                        "sonnet",
+                        Some(tr("high", "alto")),
+                    ),
+                    revisor(
+                        "revisor-codex",
+                        "codex",
+                        "gpt-5",
+                        Some(tr("medium", "médio")),
+                    ),
                     revisor("revisor-gemini", "gemini-cli", "2.5 pro", None),
                 ],
                 custo_estimado_usd: Some(1.30),
@@ -1239,10 +1369,13 @@ impl FonteDemo {
                     est,
                 )
                 .ha(3 * MIN)
-                .modelo("sonnet", Some("alto"))
+                .modelo("sonnet", Some(tr("high", "alto")))
                 .custo(0.3, Some(40)),
                 Some((x, y, 400.0, 300.0)),
-                &lendo("Editando docs/proposta/uso.md"),
+                &lendo(tr(
+                    "Editing docs/proposta/uso.md",
+                    "Editando docs/proposta/uso.md",
+                )),
             );
         }
         self.enquadrar_tudo();
@@ -1323,7 +1456,13 @@ impl FonteDemo {
         });
         let tela = TelaDoTerminal::nova(LINHAS, COLS);
         tela.alimentar(
-            format!("{APAGADO}Iniciando {} em {}…{FIM}\r\n", p.adaptador, p.dir).as_bytes(),
+            trf!(
+                "{APAGADO}Starting {} in {}…{FIM}\r\n",
+                "{APAGADO}Iniciando {} em {}…{FIM}\r\n",
+                p.adaptador,
+                p.dir
+            )
+            .as_bytes(),
         );
         self.telas.insert(sessao.clone(), tela);
         let id_no = format!("no-{sessao}");
@@ -1354,10 +1493,19 @@ impl FonteDemo {
             }
             Comando::MandarPrompt { sessao, texto } => {
                 if !self.m.supervisor.ligado() {
-                    return self.erro(CodigoErro::Interno, "o supervisor não responde");
+                    return self.erro(
+                        CodigoErro::Interno,
+                        tr(
+                            "the supervisor does not respond",
+                            "o supervisor não responde",
+                        ),
+                    );
                 }
                 if self.m.agente(&sessao).is_none() {
-                    return self.erro(CodigoErro::SessaoDesconhecida, "agente não existe");
+                    return self.erro(
+                        CodigoErro::SessaoDesconhecida,
+                        tr("the agent does not exist", "agente não existe"),
+                    );
                 }
                 self.escrever_na_tela(
                     &sessao,
@@ -1409,16 +1557,25 @@ impl FonteDemo {
                 escolha,
             } => {
                 let Some(a) = self.m.agente(&sessao) else {
-                    return self.erro(CodigoErro::SessaoDesconhecida, "agente não existe");
+                    return self.erro(
+                        CodigoErro::SessaoDesconhecida,
+                        tr("the agent does not exist", "agente não existe"),
+                    );
                 };
                 let Estado::EsperandoVoce { pendencia: p } = &a.estado().estado else {
                     return self.erro(
                         CodigoErro::PendenciaDesconhecida,
-                        "a pendência já foi respondida",
+                        tr(
+                            "the request was already answered",
+                            "a pendência já foi respondida",
+                        ),
                     );
                 };
                 if p.id != pendencia {
-                    return self.erro(CodigoErro::PendenciaDesconhecida, "a pendência mudou");
+                    return self.erro(
+                        CodigoErro::PendenciaDesconhecida,
+                        tr("the request changed", "a pendência mudou"),
+                    );
                 }
                 let resumo = p
                     .opcoes
@@ -1438,7 +1595,10 @@ impl FonteDemo {
             }
             Comando::Dispensar { sessao } => {
                 if self.m.agente(&sessao).is_none() {
-                    return self.erro(CodigoErro::SessaoDesconhecida, "agente não existe");
+                    return self.erro(
+                        CodigoErro::SessaoDesconhecida,
+                        tr("the agent does not exist", "agente não existe"),
+                    );
                 }
                 let token = self.novo_id("desfazer");
                 let ate = agora + JANELA_DESFAZER_MS;
@@ -1461,7 +1621,10 @@ impl FonteDemo {
             }
             Comando::Desfazer { token } => {
                 let Some(i) = self.m.dispensas.iter().position(|d| d.token == token) else {
-                    return self.erro(CodigoErro::JanelaVencida, "passou o tempo de desfazer");
+                    return self.erro(
+                        CodigoErro::JanelaVencida,
+                        tr("the time to undo has passed", "passou o tempo de desfazer"),
+                    );
                 };
                 let d = self.m.dispensas.remove(i);
                 if let Some(a) = self.m.agente_mut(&d.sessao) {
@@ -1474,12 +1637,18 @@ impl FonteDemo {
             }
             Comando::TrocarModelo { sessao, modelo } => {
                 let Some(a) = self.m.agente(&sessao) else {
-                    return self.erro(CodigoErro::SessaoDesconhecida, "agente não existe");
+                    return self.erro(
+                        CodigoErro::SessaoDesconhecida,
+                        tr("the agent does not exist", "agente não existe"),
+                    );
                 };
                 if !a.troca_modelo {
                     return self.erro(
                         CodigoErro::NaoDeclarado,
-                        "O adaptador não declara como trocar o modelo",
+                        tr(
+                            "The adapter does not declare how to switch the model",
+                            "O adaptador não declara como trocar o modelo",
+                        ),
                     );
                 }
                 if let Some(a) = self.m.agente_mut(&sessao) {
@@ -1497,7 +1666,10 @@ impl FonteDemo {
                 let Some(i) = self.m.propostas.iter().position(|p| p.id == proposta) else {
                     return self.erro(
                         CodigoErro::PropostaDesconhecida,
-                        "a proposta já foi decidida",
+                        tr(
+                            "the proposal was already decided",
+                            "a proposta já foi decidida",
+                        ),
                     );
                 };
                 let p = self.m.propostas.remove(i);
@@ -1510,15 +1682,15 @@ impl FonteDemo {
                             let s = self.recrutar(ag);
                             self.eventos.push(Evento::Recrutado { sessao: s });
                         }
-                        format!("Recrutando {}", agentes.len())
+                        trf!("Recruiting {}", "Recrutando {}", agentes.len())
                     }
                     (Escolha::Aceitar, Proposta::Dispensar { sessoes }) => {
                         for s in sessoes.clone() {
                             self.executar(Comando::Dispensar { sessao: s });
                         }
-                        "Dispensando".into()
+                        tr("Dismissing", "Dispensando").into()
                     }
-                    (Escolha::Aceitar, _) => "Aceito".into(),
+                    (Escolha::Aceitar, _) => tr("Accepted", "Aceito").into(),
                     (Escolha::Mudar(t), _) => {
                         self.m.coordenador.conversa.push(Fala {
                             quem: Quem::Voce,
@@ -1527,9 +1699,9 @@ impl FonteDemo {
                         });
                         self.agenda
                             .push((agora + 2_000, Agenda::CoordenadorPropoe(t.clone())));
-                        "Mudança pedida".into()
+                        tr("Change requested", "Mudança pedida").into()
                     }
-                    _ => "Cancelado".into(),
+                    _ => tr("Cancelled", "Cancelado").into(),
                 };
                 self.m.ultima_resposta_ms = Some(agora);
                 self.m.coordenador.estado = estado_agente(Estado::Ocioso, agora);
@@ -1604,7 +1776,7 @@ impl FonteDemo {
                     ok: true,
                     duracao_ms: 1_500,
                     custo_usd: None,
-                    mensagem: "Passou".into(),
+                    mensagem: tr("Passed", "Passou").into(),
                 });
             }
             Comando::PararTeste { .. } | Comando::UseCoordinator { .. } => {}
@@ -1613,7 +1785,7 @@ impl FonteDemo {
                 self.eventos.push(Evento::Convocado {
                     squad,
                     convocacao: Some(convocacao),
-                    mensagem: "Convocado (demo)".into(),
+                    mensagem: tr("Summoned (demo)", "Convocado (demo)").into(),
                 });
             }
         }
@@ -1664,7 +1836,7 @@ impl FonteDemo {
         let agora = self.agora();
         match g {
             Agenda::Pronto(s) => {
-                self.escrever_na_tela(&s, "Pronto.\r\n$ ");
+                self.escrever_na_tela(&s, tr("Done.\r\n$", "Pronto.\r\n$ "));
                 self.mudar_estado(&s, Estado::Trabalhando);
                 self.agenda.push((agora + 5_000, Agenda::Terminou(s)));
             }
@@ -1683,8 +1855,18 @@ impl FonteDemo {
                     &id,
                     Proposta::Recrutar {
                         agentes: vec![
-                            revisor("revisor-claude", "claude-code", "sonnet", Some("alto")),
-                            revisor("revisor-codex", "codex", "gpt-5", Some("médio")),
+                            revisor(
+                                "revisor-claude",
+                                "claude-code",
+                                "sonnet",
+                                Some(tr("high", "alto")),
+                            ),
+                            revisor(
+                                "revisor-codex",
+                                "codex",
+                                "gpt-5",
+                                Some(tr("medium", "médio")),
+                            ),
                         ],
                         custo_estimado_usd: Some(1.0),
                     },
@@ -1693,8 +1875,8 @@ impl FonteDemo {
                 self.m.coordenador.conversa.push(Fala {
                     quem: Quem::Coordenador,
                     em_ms: agora,
-                    texto: format!(
-                        "Para \"{}\", proponho recrutar dois revisores. Nada nasce antes do seu ok.",
+                    texto: trf!(
+                        "For \"{}\", I propose to recruit two reviewers. Nothing starts before your ok.", "Para \"{}\", proponho recrutar dois revisores. Nada nasce antes do seu ok.",
                         pedido.lines().next().unwrap_or_default()
                     ),
                 });
@@ -1715,12 +1897,18 @@ impl FonteDemo {
                 self.mudar_estado(
                     &s,
                     Estado::Encerrado {
-                        motivo: "dispensado".into(),
+                        motivo: tr("dismissed", "dispensado").into(),
                     },
                 );
                 self.m.canvas.marcar_encerrado(&s, agora, false);
                 self.m.dispensados_hoje += 1;
-                self.escrever_na_tela(&s, &format!("\r\n{APAGADO}[sessão encerrada]{FIM}\r\n"));
+                self.escrever_na_tela(
+                    &s,
+                    &trf!(
+                        "\r\n{APAGADO}[session ended]{FIM}\r\n",
+                        "\r\n{APAGADO}[sessão encerrada]{FIM}\r\n"
+                    ),
+                );
                 self.eventos.push(Evento::Encerrado { sessao: s });
             }
             Agenda::TentarSupervisor => {
@@ -1820,7 +2008,7 @@ impl Fonte for FonteDemo {
                             sessao_agente: ag.resumo.sessao_agente.clone(),
                             inicio_ms: Some(ag.resumo.inicio_ms),
                             encerrado_em_ms: a.encerrado_em_ms.unwrap_or(agora),
-                            motivo: "dispensado".into(),
+                            motivo: tr("dismissed", "dispensado").into(),
                             custo_usd: ag.estado().custo_usd,
                             resumo: None,
                         });

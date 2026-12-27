@@ -1,6 +1,8 @@
 //! Lista de comandos: abre sobre o campo de prompt quando o texto começa com `/`. Oito itens à vista, os do
 //! projeto num grupo, a assinatura quando o comando já foi escolhido.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -84,7 +86,7 @@ fn dica(itens: &[(&[&str], &'static str)], t: &Tema) -> gpui::Div {
         }
         for k in teclas.iter() {
             d = d.child(if *k == "ou" {
-                div().child("ou").into_any_element()
+                div().child(tr("or", "ou")).into_any_element()
             } else {
                 Tecla::new(SharedString::from((*k).to_owned())).into_any_element()
             });
@@ -107,7 +109,7 @@ impl RenderOnce for ListaDeComandos {
             .border_color(t.border)
             .shadow(t.elev_float())
             .role(Role::ListBox)
-            .aria_label(format!("Comandos do {}", vm.tipo));
+            .aria_label(trf!("Commands of {}", "Comandos do {}", vm.tipo));
         let pe = |d: gpui::Div| {
             div()
                 .mt(px(4.0))
@@ -125,7 +127,11 @@ impl RenderOnce for ListaDeComandos {
             .estilo(tipo::CAPTION)
             .peso(600.0)
             .text_color(t.text_muted)
-            .child(SharedString::from(format!("Comandos do {}", vm.tipo)))
+            .child(SharedString::from(trf!(
+                "Commands of {}",
+                "Comandos do {}",
+                vm.tipo
+            )))
             .child(div().flex_1())
             .child(
                 div()
@@ -177,27 +183,35 @@ impl RenderOnce for ListaDeComandos {
                         div()
                             .estilo(tipo::LABEL)
                             .text_color(t.text)
-                            .child(SharedString::from(format!("O {} não declara comandos", vm.tipo))),
+                            .child(SharedString::from(trf!("{} does not declare commands", "O {} não declara comandos", vm.tipo))),
                     )
                     .child(
                         div()
                             .estilo(tipo::SMALL)
                             .line_height(px(17.0))
                             .text_color(t.text_muted)
-                            .child("O / vai como texto. Os comandos de cada tipo ficam na configuração do adaptador."),
+                            .child(tr("The / goes as text. The commands of each type are in the adapter's configuration.", "O / vai como texto. Os comandos de cada tipo ficam na configuração do adaptador.")),
                     );
             }
             ConteudoDaLista::SemResultado { consulta } => {
-                caixa =
-                    caixa.child(cabeca).child(
-                        coluna(4.0)
-                            .px(px(8.0))
-                            .py(px(6.0))
-                            .child(div().estilo(tipo::LABEL).text_color(t.text).child(
-                                SharedString::from(format!("Nenhum comando com {consulta}")),
-                            ))
-                            .child(dica(&[(&["Ctrl", "Enter"], "manda o texto como está")], &t)),
-                    );
+                caixa = caixa.child(cabeca).child(
+                    coluna(4.0)
+                        .px(px(8.0))
+                        .py(px(6.0))
+                        .child(div().estilo(tipo::LABEL).text_color(t.text).child(
+                            SharedString::from(trf!(
+                                "No command with {consulta}",
+                                "Nenhum comando com {consulta}"
+                            )),
+                        ))
+                        .child(dica(
+                            &[(
+                                &["Ctrl", "Enter"],
+                                tr("sends the text as it is", "manda o texto como está"),
+                            )],
+                            &t,
+                        )),
+                );
             }
             ConteudoDaLista::Assinatura { comando, escolhido } => {
                 let c = &vm.comandos[*comando];
@@ -233,7 +247,7 @@ impl RenderOnce for ListaDeComandos {
                             .role(Role::ListBoxOption)
                             .aria_selected(i == *escolhido)
                             .aria_label(if atual {
-                                format!("{v}, atual")
+                                trf!("{v}, current", "{v}, atual")
                             } else {
                                 v.clone()
                             })
@@ -251,7 +265,7 @@ impl RenderOnce for ListaDeComandos {
                                 div()
                                     .estilo(tipo::SMALL)
                                     .text_color(t.text_muted)
-                                    .child("atual"),
+                                    .child(tr("current", "atual")),
                             );
                         }
                         if i == *escolhido {
@@ -264,17 +278,17 @@ impl RenderOnce for ListaDeComandos {
                     }
                     caixa = caixa.child(l).child(pe(dica(
                         &[
-                            (&["↑", "↓"], "escolhem"),
-                            (&["Tab"], "completa"),
-                            (&["Ctrl", "Enter"], "envia"),
+                            (&["↑", "↓"], tr("choose", "escolhem")),
+                            (&["Tab"], tr("completes", "completa")),
+                            (&["Ctrl", "Enter"], tr("sends", "envia")),
                         ],
                         &t,
                     )));
                 } else {
                     let rotulo = if arg.is_some_and(|a| a.obrigatorio) {
-                        "Argumento obrigatório"
+                        tr("Required argument", "Argumento obrigatório")
                     } else {
-                        "Argumento opcional"
+                        tr("Optional argument", "Argumento opcional")
                     };
                     caixa = caixa.child(pe(linha(12.0)
                         .child(
@@ -285,7 +299,10 @@ impl RenderOnce for ListaDeComandos {
                                 .child(rotulo),
                         )
                         .child(dica(
-                            &[(&["Ctrl", "Enter"], "envia"), (&["Esc"], "fecha a lista")],
+                            &[
+                                (&["Ctrl", "Enter"], tr("sends", "envia")),
+                                (&["Esc"], tr("closes the list", "fecha a lista")),
+                            ],
                             &t,
                         ))));
                 }
@@ -335,7 +352,10 @@ impl RenderOnce for ListaDeComandos {
                             .estilo(tipo::CAPTION)
                             .peso(600.0)
                             .text_color(t.text_muted)
-                            .child(SharedString::from(format!("Deste projeto · {pasta}"))),
+                            .child(SharedString::from(trf!(
+                                "From this project · {pasta}",
+                                "Deste projeto · {pasta}"
+                            ))),
                     );
                     for &i in &do_projeto {
                         rolagem = rolagem.child(item(
@@ -364,9 +384,9 @@ impl RenderOnce for ListaDeComandos {
                 }
                 caixa = caixa.child(rolagem).child(pe(dica(
                     &[
-                        (&["↑", "↓"], "escolhem"),
-                        (&["Tab", "ou", "Enter"], "completam"),
-                        (&["Esc"], "fecha a lista"),
+                        (&["↑", "↓"], tr("choose", "escolhem")),
+                        (&["Tab", "ou", "Enter"], tr("complete", "completam")),
+                        (&["Esc"], tr("closes the list", "fecha a lista")),
                     ],
                     &t,
                 )));

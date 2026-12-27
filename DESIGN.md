@@ -15,9 +15,10 @@ menos passos que no Argos atual. Detalhe em `docs/proposta/produto.md`, `conceit
 
 ## Público e voz
 
-Um dev só, o dono, técnico, na mesa; acompanha muito pelo celular quando sai dela. Pt-BR, direto, texto curto,
+Um dev só, o dono, técnico, na mesa; acompanha muito pelo celular quando sai dela. Inglês, com pt-BR à escolha; direto, texto curto,
 "ferramenta de operação, não vitrine": estado primeiro, sem explicar o que a tela já mostra. Formatos: data `28/11`,
-hora `14h05` em 24 h, decimal com vírgula, custo em `US$` (assumido: os agentes cobram em dólar).
+hora `14h05` em 24 h, decimal com vírgula, custo em `US$` (assumido: os agentes cobram em dólar); em
+inglês, `Nov 28`, `14:05` e decimal com ponto.
 
 ## Clima
 
@@ -213,6 +214,8 @@ página pública em 2026-11-28.
   trocam. O limite de custo só avisa na barra de estado; nenhum agente para. O que o ambiente fixa fica desabilitado
   com o motivo. No pé, as pastas de config e de estado, com "Abrir a pasta". Por quê: são poucas escolhas, todas já
   existiam por variável ou opção, e nada nela é irreversível.
+- 2026-12-27: o app abre em inglês, com pt-BR na última linha da Configuração. Cada idioma aparece no próprio idioma,
+  para quem escolheu o errado achar a volta. A troca vale na hora, sem reabrir.
 
 ## Perguntas abertas
 

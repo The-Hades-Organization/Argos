@@ -8,6 +8,8 @@
 mod convocacao;
 mod gravar;
 
+use crate::lang::tr;
+use crate::trf;
 pub use convocacao::{
     Convocacao, KIND_CONVOCACAO, MembroConvocado, PedidoConvocacao, estourou_orcamento,
     evento_convocacao, novo_id_convocacao, ordem_topologica, pasta_convocacoes,
@@ -31,7 +33,7 @@ pub const SECOES_BRIEF: [&str; 5] = [
     "Objetivo",
     "O que lê",
     "O que entrega",
-    "Pronto quando",
+    tr("Done when", "Pronto quando"),
     "Limites",
 ];
 
@@ -189,7 +191,11 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
         return Err(erro_em(
             texto,
             &raiz("id"),
-            format!("id `{}` inválido: letras minúsculas, dígitos e `-`", m.id),
+            trf!(
+                "invalid id `{}`: lowercase letters, digits and `-`",
+                "id `{}` inválido: letras minúsculas, dígitos e `-`",
+                m.id
+            ),
         ));
     }
     for (k, v) in [
@@ -198,31 +204,48 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
         ("pronto_quando", &m.pronto_quando),
     ] {
         if v.trim().is_empty() {
-            return Err(erro_em(texto, &raiz(k), format!("`{k}` vazio")));
+            return Err(erro_em(
+                texto,
+                &raiz(k),
+                trf!("`{k}` is empty", "`{k}` vazio"),
+            ));
         }
     }
     if m.revisao == 0 {
-        return Err(erro_em(texto, &raiz("revisao"), "`revisao` começa em 1"));
+        return Err(erro_em(
+            texto,
+            &raiz("revisao"),
+            tr("`revisao` starts at 1", "`revisao` começa em 1"),
+        ));
     }
     if m.entrada.tarefa.trim().is_empty() || m.entrada.dir.trim().is_empty() {
         return Err(erro_em(
             texto,
             &raiz("entrada"),
-            "`entrada` precisa de `tarefa` e `dir`",
+            tr(
+                "`entrada` needs `tarefa` and `dir`",
+                "`entrada` precisa de `tarefa` e `dir`",
+            ),
         ));
     }
     if m.orcamento.is_some_and(|o| o.is_nan() || o < 0.0) {
         return Err(erro_em(
             texto,
             &raiz("orcamento"),
-            "`orcamento` precisa ser US$ a partir de 0",
+            tr(
+                "`orcamento` has to be US$ from 0 on",
+                "`orcamento` precisa ser US$ a partir de 0",
+            ),
         ));
     }
     if m.membros.is_empty() {
         return Err(erro_em(
             texto,
             &raiz("membros"),
-            "o squad precisa de ao menos um membro",
+            tr(
+                "the squad needs at least one member",
+                "o squad precisa de ao menos um membro",
+            ),
         ));
     }
     let papeis: BTreeSet<&str> = m.membros.iter().map(|x| x.papel.as_str()).collect();
@@ -232,7 +255,8 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
             return Err(erro_em(
                 texto,
                 &membro(i, "papel"),
-                format!(
+                trf!(
+                    "invalid role `{}`: lowercase letters, digits and `-`",
                     "papel `{}` inválido: letras minúsculas, dígitos e `-`",
                     mb.papel
                 ),
@@ -242,7 +266,7 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
             return Err(erro_em(
                 texto,
                 &membro(i, "papel"),
-                format!("papel `{}` repetido", mb.papel),
+                trf!("the role `{}` is repeated", "papel `{}` repetido", mb.papel),
             ));
         }
         let esperado = format!("membros/{}.md", mb.papel);
@@ -250,14 +274,21 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
             return Err(erro_em(
                 texto,
                 &membro(i, "brief"),
-                format!("o brief de `{}` é `{esperado}`", mb.papel),
+                trf!(
+                    "the brief of `{}` is `{esperado}`",
+                    "o brief de `{}` é `{esperado}`",
+                    mb.papel
+                ),
             ));
         }
         if mb.adaptador.trim().is_empty() || mb.modelo.trim().is_empty() {
             return Err(erro_em(
                 texto,
                 &membro(i, "adaptador"),
-                "membro precisa de `adaptador` e `modelo`",
+                tr(
+                    "a member needs `adaptador` and `modelo`",
+                    "membro precisa de `adaptador` e `modelo`",
+                ),
             ));
         }
         let arq = Path::new(&mb.entrega.arquivo);
@@ -270,7 +301,10 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
             return Err(erro_em(
                 texto,
                 &membro(i, "entrega"),
-                "`entrega.arquivo` é relativo à pasta da convocação, sem `..`",
+                tr(
+                    "`entrega.arquivo` is relative to the folder of the summons, without `..`",
+                    "`entrega.arquivo` é relativo à pasta da convocação, sem `..`",
+                ),
             ));
         }
         for d in &mb.depende_de {
@@ -278,14 +312,20 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
                 return Err(erro_em(
                     texto,
                     &membro(i, "depende_de"),
-                    "membro não depende de si mesmo",
+                    tr(
+                        "a member does not depend on itself",
+                        "membro não depende de si mesmo",
+                    ),
                 ));
             }
             if !papeis.contains(d.as_str()) {
                 return Err(erro_em(
                     texto,
                     &membro(i, "depende_de"),
-                    format!("`depende_de` cita `{d}`, que não é papel do squad"),
+                    trf!(
+                        "`depende_de` names `{d}`, which is not a role of the squad",
+                        "`depende_de` cita `{d}`, que não é papel do squad"
+                    ),
                 ));
             }
         }
@@ -294,7 +334,10 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
                 return Err(erro_em(
                     texto,
                     &membro(i, "env"),
-                    format!("`{k}` parece segredo: use `{{ de = \"{k}\" }}`"),
+                    trf!(
+                        "`{k}` looks like a secret: use `{{ de = \"{k}\" }}`",
+                        "`{k}` parece segredo: use `{{ de = \"{k}\" }}`"
+                    ),
                 ));
             }
         }
@@ -303,7 +346,11 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
         return Err(erro_em(
             texto,
             &raiz("membros"),
-            format!("`depende_de` tem ciclo: {}", ciclo.join(" → ")),
+            trf!(
+                "`depende_de` has a cycle: {}",
+                "`depende_de` tem ciclo: {}",
+                ciclo.join(" → ")
+            ),
         ));
     }
     Ok(m)
@@ -312,10 +359,10 @@ pub fn ler_manifesto(texto: &str) -> Result<Manifesto, ErroCarga> {
 fn marcadores(texto: &str) -> impl Iterator<Item = (usize, &str, Option<&str>)> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| {
-        regex::Regex::new(r"\{([A-Za-z_][A-Za-z0-9_-]*)(?::([^{}\s]*))?\}").expect("regex fixa")
+        regex::Regex::new(r"\{([A-Za-z_][A-Za-z0-9_-]*)(?::([^{}\s]*))?\}").expect("fixed regex")
     });
     re.captures_iter(texto).map(|c| {
-        let m = c.get(0).expect("grupo 0");
+        let m = c.get(0).expect("group 0");
         (
             m.start(),
             c.get(1).map_or("", |x| x.as_str()),
@@ -336,7 +383,10 @@ pub fn validar_brief(texto: &str, papeis: &BTreeSet<&str>) -> Result<(), ErroSqu
         .collect();
     for s in SECOES_BRIEF {
         if !titulos.iter().any(|t| t == &s.to_lowercase()) {
-            return Err(ErroSquad::novo(format!("falta a seção `## {s}`")));
+            return Err(ErroSquad::novo(trf!(
+                "the section `## {s}` is missing",
+                "falta a seção `## {s}`"
+            )));
         }
     }
     for (pos, nome, arg) in marcadores(texto) {
@@ -352,9 +402,13 @@ pub fn validar_brief(texto: &str, papeis: &BTreeSet<&str>) -> Result<(), ErroSqu
                 None => format!("{{{nome}}}"),
             };
             let msg = if nome == "entrega" {
-                format!("`{bruto}` cita um papel que não é do squad")
+                trf!(
+                    "`{bruto}` names a role that is not of the squad",
+                    "`{bruto}` cita um papel que não é do squad"
+                )
             } else {
-                format!(
+                trf!(
+                    "unknown placeholder `{bruto}`; accepted: {{tarefa}}, {{dir}}, {{entrega:<role>}}",
                     "marcador desconhecido `{bruto}`; aceitos: {{tarefa}}, {{dir}}, {{entrega:<papel>}}"
                 )
             };
@@ -377,16 +431,21 @@ pub fn validar_squad(
     let m = ler_manifesto(manifesto_texto)?;
     let papeis: BTreeSet<&str> = m.membros.iter().map(|x| x.papel.as_str()).collect();
     for mb in &m.membros {
-        let texto = briefs
-            .get(&mb.papel)
-            .ok_or_else(|| ErroSquad::novo(format!("falta o brief `{}`", mb.brief)))?;
+        let texto = briefs.get(&mb.papel).ok_or_else(|| {
+            ErroSquad::novo(trf!(
+                "the brief `{}` is missing",
+                "falta o brief `{}`",
+                mb.brief
+            ))
+        })?;
         validar_brief(texto, &papeis).map_err(|e| ErroSquad {
             arquivo: Some(PathBuf::from(&mb.brief)),
             ..e
         })?;
     }
     if let Some(extra) = briefs.keys().find(|k| !papeis.contains(k.as_str())) {
-        return Err(ErroSquad::novo(format!(
+        return Err(ErroSquad::novo(trf!(
+            "the brief `membros/{extra}.md` has no member in the manifest",
             "brief `membros/{extra}.md` sem membro no manifesto"
         )));
     }
@@ -396,12 +455,14 @@ pub fn validar_squad(
 /// Carrega o squad da pasta. Só `squad.toml` e `membros/<papel>.md` são lidos.
 pub fn carregar_squad(pasta: &Path, escopo: Escopo) -> Result<Squad, ErroSquad> {
     let arq = pasta.join("squad.toml");
-    let texto = std::fs::read_to_string(&arq)
-        .map_err(|e| ErroSquad::novo(format!("não deu para ler: {e}")).em(&arq))?;
+    let texto = std::fs::read_to_string(&arq).map_err(|e| {
+        ErroSquad::novo(trf!("could not read it: {e}", "não deu para ler: {e}")).em(&arq)
+    })?;
     let m = ler_manifesto(&texto).map_err(|e| ErroSquad::from(e).em(&arq))?;
     let nome_pasta = pasta.file_name().map(|n| n.to_string_lossy().into_owned());
     if nome_pasta.as_deref() != Some(m.id.as_str()) {
-        return Err(ErroSquad::novo(format!(
+        return Err(ErroSquad::novo(trf!(
+            "the id `{}` differs from the name of the folder `{}`",
             "o id `{}` difere do nome da pasta `{}`",
             m.id,
             nome_pasta.unwrap_or_default()
@@ -411,8 +472,13 @@ pub fn carregar_squad(pasta: &Path, escopo: Escopo) -> Result<Squad, ErroSquad> 
     let mut briefs = BTreeMap::new();
     for mb in &m.membros {
         let p = pasta.join(&mb.brief);
-        let t = std::fs::read_to_string(&p)
-            .map_err(|e| ErroSquad::novo(format!("não deu para ler o brief: {e}")).em(&p))?;
+        let t = std::fs::read_to_string(&p).map_err(|e| {
+            ErroSquad::novo(trf!(
+                "could not read the brief: {e}",
+                "não deu para ler o brief: {e}"
+            ))
+            .em(&p)
+        })?;
         briefs.insert(mb.papel.clone(), t);
     }
     validar_squad(&texto, &briefs).map_err(|e| match &e.arquivo {

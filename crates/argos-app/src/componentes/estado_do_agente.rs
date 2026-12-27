@@ -1,5 +1,6 @@
 //! Estado do agente: forma + palavra + número, nunca só cor.
 
+use argos_core::tr;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, BoxShadow, ElementId, Hsla, IntoElement,
     ParentElement, PathBuilder, RenderOnce, Styled, Window, canvas, div, point, px,
@@ -132,7 +133,7 @@ impl RenderOnce for IndicadorDeEstado {
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
                     .text_color(t.text_muted)
-                    .child("(inferido)"),
+                    .child(tr("(inferred)", "(inferido)")),
             );
         }
         l

@@ -1,4 +1,4 @@
-//! `argos proposta`: o que o coordenador usa para propor (e o dono, para listar e decidir).
+//! `argos proposal`: what the coordinator uses to propose (and the owner, to list and decide).
 //!
 //! Do coordenador, os comandos diretos (`recrutar`, `dispensar`, `enquadrar`, `squad salvar`, `squad convocar`) já
 //! viram proposta no supervisor; `proposta …` propõe explicitamente, de quem quer que venha.
@@ -6,6 +6,8 @@
 use argos_core::estado::Escolha;
 use argos_core::proposta::{PedidoRecrutar, Proposta};
 use argos_core::protocolo::{CorpoPedido, CorpoServidor};
+use argos_core::tr;
+use argos_core::trf;
 use clap::{Subcommand, ValueEnum};
 
 use super::agentes::{OpcoesRecrutar, TipoAlvo, alvo};
@@ -16,44 +18,62 @@ use super::{
 
 #[derive(Subcommand)]
 pub enum ComandoProposta {
-    /// Propostas abertas.
+    /// Open proposals.
+    #[command(name = "list", alias = "listar")]
     Listar {
         #[arg(long)]
         json: bool,
     },
-    /// O dono decide: aceitar, mudar (com --texto) ou cancelar.
+    /// The owner decides: accept, change (with --text) or cancel.
+    #[command(name = "decide", alias = "decidir")]
     Decidir {
+        #[arg(value_name = "PROPOSAL")]
         proposta: String,
+        #[arg(value_name = "DECISION")]
         decisao: Decisao,
-        /// O que mudar (com `mudar`); `-` lê da entrada padrão.
-        #[arg(long)]
+        /// What to change (with `change`); `-` reads it from the standard input.
+        #[arg(long = "text", alias = "texto", value_name = "TEXT")]
         texto: Option<String>,
     },
-    /// Propõe recrutar um ou mais agentes do mesmo tipo.
+    /// Proposes to recruit one or more agents of the same type.
+    #[command(name = "recruit", alias = "recrutar")]
     Recrutar {
         #[command(flatten)]
         recrutar: OpcoesRecrutar,
-        /// Quantos agentes.
-        #[arg(long, default_value_t = 1)]
+        /// How many agents.
+        #[arg(
+            long = "count",
+            alias = "quantos",
+            value_name = "N",
+            default_value_t = 1
+        )]
         quantos: usize,
-        /// Custo estimado, em US$.
-        #[arg(long)]
+        /// Estimated cost, in US$.
+        #[arg(long = "cost", alias = "custo", value_name = "USD")]
         custo: Option<f64>,
     },
-    /// Propõe dispensar agentes.
+    /// Proposes to dismiss agents.
+    #[command(name = "dismiss", alias = "dispensar")]
     Dispensar {
-        #[arg(required = true)]
+        #[arg(required = true, value_name = "AGENT")]
         agentes: Vec<String>,
     },
-    /// Propõe enquadrar o canvas.
-    Enquadrar { tipo: TipoAlvo, id: String },
-    /// Propõe convocar um squad.
+    /// Proposes to frame the canvas.
+    #[command(name = "frame", alias = "enquadrar")]
+    Enquadrar {
+        #[arg(value_name = "KIND")]
+        tipo: TipoAlvo,
+        id: String,
+    },
+    /// Proposes to summon a squad.
+    #[command(name = "summon", alias = "convocar")]
     Convocar {
         squad: String,
         #[command(flatten)]
         convocar: super::squads::OpcoesConvocar,
     },
-    /// Propõe salvar um squad (pasta com `squad.toml` e `membros/<papel>.md`).
+    /// Proposes to save a squad (folder with `squad.toml` and `membros/<role>.md`).
+    #[command(name = "save-squad", alias = "salvar-squad")]
     SalvarSquad {
         #[command(flatten)]
         salvar: super::squads::OpcoesSalvar,
@@ -62,8 +82,11 @@ pub enum ComandoProposta {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Decisao {
+    #[value(name = "accept", alias = "aceitar")]
     Aceitar,
+    #[value(name = "change", alias = "mudar")]
     Mudar,
+    #[value(name = "cancel", alias = "cancelar")]
     Cancelar,
 }
 
@@ -74,7 +97,13 @@ fn propor(proposta: Proposta) -> Resultado {
         autor: std::env::var(argos_sessao::ENV_SESSAO).ok(),
     })? {
         CorpoServidor::PropostaRegistrada { proposta } => {
-            println!("Proposta {proposta} enviada ao dono; nada acontece até ele aceitar.");
+            println!(
+                "{}",
+                trf!(
+                    "Proposal {proposta} sent to the owner; nothing happens until they accept it.",
+                    "Proposta {proposta} enviada ao dono; nada acontece até ele aceitar."
+                )
+            );
             Ok(())
         }
         outro => Err(inesperada(&outro)),
@@ -98,7 +127,9 @@ pub fn rodar(c: ComandoProposta) -> Resultado {
                         .map(texto_ou_stdin)
                         .transpose()?
                         .filter(|t| !t.trim().is_empty())
-                        .ok_or_else(|| Falha::uso("`mudar` precisa de `--texto`"))?,
+                        .ok_or_else(|| {
+                            Falha::uso(tr("`change` needs `--text`", "`mudar` precisa de `--text`"))
+                        })?,
                 ),
             };
             let mut c = conectar(false)?;
@@ -119,7 +150,10 @@ pub fn rodar(c: ComandoProposta) -> Resultado {
             custo,
         } => {
             if quantos == 0 {
-                return Err(Falha::uso("`--quantos` precisa ser 1 ou mais"));
+                return Err(Falha::uso(tr(
+                    "`--count` has to be 1 or more",
+                    "`--count` precisa ser 1 ou mais",
+                )));
             }
             let p: PedidoRecrutar = recrutar.pedido()?;
             propor(Proposta::Recrutar {
@@ -150,7 +184,13 @@ fn listar(json: bool) -> Resultado {
     let mut c = match conectar(false) {
         Ok(c) => c,
         Err(f) if f.codigo == codigo::SUPERVISOR && !json => {
-            println!("Nenhuma proposta: o supervisor não está rodando.");
+            println!(
+                "{}",
+                tr(
+                    "No proposals: the supervisor is not running.",
+                    "Nenhuma proposta: o supervisor não está rodando."
+                )
+            );
             return Ok(());
         }
         Err(f) => return Err(f),
@@ -163,7 +203,7 @@ fn listar(json: bool) -> Resultado {
         return imprimir_json(&ps);
     }
     if ps.is_empty() {
-        println!("Nenhuma proposta aberta.");
+        println!("{}", tr("No open proposals.", "Nenhuma proposta aberta."));
         return Ok(());
     }
     let linhas: Vec<Vec<String>> = ps
@@ -183,6 +223,16 @@ fn listar(json: bool) -> Resultado {
             ]
         })
         .collect();
-    println!("{}", tabela(&["PROPOSTA", "AUTOR", "O QUÊ"], &linhas));
+    println!(
+        "{}",
+        tabela(
+            &[
+                tr("PROPOSAL", "PROPOSTA"),
+                tr("AUTHOR", "AUTOR"),
+                tr("WHAT", "O QUÊ")
+            ],
+            &linhas
+        )
+    );
     Ok(())
 }

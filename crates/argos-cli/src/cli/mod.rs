@@ -3,9 +3,12 @@
 
 pub mod adaptadores;
 pub mod agentes;
+pub mod help;
 pub mod propostas;
 pub mod squads;
 
+use argos_core::tr;
+use argos_core::trf;
 use std::io::Read;
 use std::time::Duration;
 
@@ -70,7 +73,10 @@ impl From<ErroCliente> for Falha {
         };
         let mut m = e.to_string();
         if matches!(e, ErroCliente::SemSupervisor) {
-            m.push_str("; suba com `argos serve`");
+            m.push_str(tr(
+                "; start it with `argos serve`",
+                "; suba com `argos serve`",
+            ));
         }
         Falha::nova(c, m)
     }
@@ -99,7 +105,13 @@ pub fn conectar(subir: bool) -> Result<Conexao, Falha> {
     match tentar() {
         Err(ErroCliente::SemSupervisor) if subir => {
             let prog = std::env::current_exe().map_err(|e| {
-                Falha::nova(codigo::FALHA, format!("não achei o próprio binário: {e}"))
+                Falha::nova(
+                    codigo::FALHA,
+                    trf!(
+                        "could not find the binary itself: {e}",
+                        "não achei o próprio binário: {e}"
+                    ),
+                )
             })?;
             argos_sessao::subir(&c, &prog).map_err(|m| Falha::nova(codigo::SUPERVISOR, m))?;
             Ok(tentar()?)
@@ -120,9 +132,15 @@ pub fn texto_ou_stdin(t: &str) -> Result<String, Falha> {
         return Ok(t.to_owned());
     }
     let mut s = String::new();
-    std::io::stdin()
-        .read_to_string(&mut s)
-        .map_err(|e| Falha::nova(codigo::FALHA, format!("não deu para ler a entrada: {e}")))?;
+    std::io::stdin().read_to_string(&mut s).map_err(|e| {
+        Falha::nova(
+            codigo::FALHA,
+            trf!(
+                "could not read the input: {e}",
+                "não deu para ler a entrada: {e}"
+            ),
+        )
+    })?;
     Ok(s.trim_end_matches('\n').to_owned())
 }
 
@@ -137,7 +155,10 @@ pub fn sessoes(c: &mut Conexao) -> Result<Vec<ResumoSessao>, Falha> {
 pub fn inesperada(c: &CorpoServidor) -> Falha {
     Falha::nova(
         codigo::FALHA,
-        format!("resposta inesperada do supervisor: {c:?}"),
+        trf!(
+            "unexpected answer from the supervisor: {c:?}",
+            "resposta inesperada do supervisor: {c:?}"
+        ),
     )
 }
 
@@ -168,14 +189,21 @@ pub fn achar<'a>(lista: &'a [ResumoSessao], q: &str) -> Result<&'a ResumoSessao,
                     .collect();
                 return Err(Falha::nova(
                     codigo::USO,
-                    format!("`{q}` serve a mais de um agente: {}", nomes.join(", ")),
+                    trf!(
+                        "`{q}` matches more than one agent: {}",
+                        "`{q}` serve a mais de um agente: {}",
+                        nomes.join(", ")
+                    ),
                 ));
             }
         }
     }
     Err(Falha::nova(
         codigo::NAO_ACHOU,
-        format!("Não há agente `{q}`; veja `argos listar`"),
+        trf!(
+            "There is no agent `{q}`; see `argos list`",
+            "Não há agente `{q}`; veja `argos list`"
+        ),
     ))
 }
 
@@ -198,9 +226,9 @@ pub fn ha(ms: i64) -> String {
     }
 }
 
-/// "US$ 0,25".
+/// "US$ 0.25", or "US$ 0,25" in Portuguese.
 pub fn dolares(v: f64) -> String {
-    format!("US$ {}", format!("{v:.2}").replace('.', ","))
+    format!("US$ {}", argos_core::decimal(v, 2))
 }
 
 /// A palavra do estado, com a pendência e "(inferido)".
@@ -210,10 +238,10 @@ pub fn palavra_do_estado(e: &argos_core::estado::EstadoAgente) -> String {
         p.push_str(&format!(" ({})", pendencia.tipo.nome()));
     }
     if e.trocando.is_some() {
-        p.push_str(" · trocando modelo");
+        p.push_str(tr(" · switching model", " · trocando modelo"));
     }
     if e.inferido {
-        p.push_str(" (inferido)");
+        p.push_str(tr(" (inferred)", " (inferido)"));
     }
     p
 }

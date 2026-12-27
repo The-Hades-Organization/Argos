@@ -1,5 +1,7 @@
 //! Coluna do coordenador: 392 px fixos à esquerda. Pedido ao time no topo, decisões embaixo, a de cima aberta.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -228,7 +230,7 @@ impl RenderOnce for ColunaDoCoordenador {
             .border_color(t.border)
             .child(
                 linha(8.0)
-                    .child(titulo_de_secao("Coordenador", &t))
+                    .child(titulo_de_secao(tr("Coordinator", "Coordenador"), &t))
                     .child(div().flex_1())
                     .child(IndicadorDeEstado::new(
                         "coordenador-estado",
@@ -239,9 +241,12 @@ impl RenderOnce for ColunaDoCoordenador {
                 Some(c) => c,
                 None => campo_parado(
                     if com_erro {
-                        "Peça ao time"
+                        tr("Ask the team", "Peça ao time")
                     } else {
-                        "Peça ao time: recrutar, enquadrar, dispensar"
+                        tr(
+                            "Ask the team: recruit, frame, dismiss",
+                            "Peça ao time: recrutar, enquadrar, dispensar",
+                        )
                     },
                     false,
                     com_erro,
@@ -255,8 +260,11 @@ impl RenderOnce for ColunaDoCoordenador {
                 .underline()
                 .cursor_pointer()
                 .role(Role::Link)
-                .aria_label("Recrutar outro coordenador")
-                .child("Recrutar outro");
+                .aria_label(tr(
+                    "Recruit another coordinator",
+                    "Recrutar outro coordenador",
+                ))
+                .child(tr("Recruit another", "Recrutar outro"));
             if let Some(f) = self.ao_recrutar_outro.clone() {
                 link = link.on_click(move |ev, w, cx| f(ev, w, cx));
             }
@@ -285,7 +293,7 @@ impl RenderOnce for ColunaDoCoordenador {
         }
 
         // Decisões.
-        let mut titulo = linha(8.0).child(titulo_de_secao("Decisões", &t));
+        let mut titulo = linha(8.0).child(titulo_de_secao(tr("Decisions", "Decisões"), &t));
         if !vm.decisoes.is_empty() {
             titulo = titulo.child(Contador::new(vm.decisoes.len() as u32));
         }
@@ -298,7 +306,7 @@ impl RenderOnce for ColunaDoCoordenador {
             .pt(px(12.0))
             .pb(px(12.0))
             .role(Role::List)
-            .aria_label("Decisões")
+            .aria_label(tr("Decisions", "Decisões"))
             .child(titulo);
         if vm.vazia() {
             // Caixa tracejada: check, "Ninguém espera você", quantos trabalham e o caminho para as respondidas.
@@ -310,8 +318,14 @@ impl RenderOnce for ColunaDoCoordenador {
                 .text_color(t.text)
                 .cursor_pointer()
                 .role(Role::Link)
-                .aria_label("Ver as respondidas no Histórico")
-                .child("Ver as respondidas no Histórico")
+                .aria_label(tr(
+                    "See the answered ones in History",
+                    "Ver as respondidas no Histórico",
+                ))
+                .child(tr(
+                    "See the answered ones in History",
+                    "Ver as respondidas no Histórico",
+                ))
                 .child(Icon::new(IconName::ChevronRight).size(px(12.0)));
             if let Some(f) = self.ao_ver_historico.clone() {
                 link = link.on_click(move |ev, w, cx| f(ev, w, cx));
@@ -329,7 +343,7 @@ impl RenderOnce for ColunaDoCoordenador {
                         div()
                             .estilo(tipo::BODY_STRONG)
                             .text_color(t.text)
-                            .child("Ninguém espera você"),
+                            .child(tr("Nobody is waiting for you", "Ninguém espera você")),
                     )
                     .child(
                         div()
@@ -381,34 +395,35 @@ impl RenderOnce for ColunaDoCoordenador {
                 .map(|(_, n)| *n)
                 .collect::<Vec<_>>()
                 .join(", ");
-            let mut mais = linha(8.0)
-                .id("decisoes-abaixo")
-                .flex_none()
-                .h(px(32.0))
-                .px(px(10.0))
-                .border_1()
-                .border_dashed()
-                .border_color(t.border_hover)
-                .estilo(tipo::CAPTION)
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .cursor_pointer()
-                .role(Role::Button)
-                .aria_label(format!("Mais {} decisões abaixo: {nomes}", abaixo.len()))
-                .child(
-                    div()
-                        .flex_none()
-                        .peso(600.0)
-                        .text_color(t.text)
-                        .child(SharedString::from(format!("+{} abaixo", abaixo.len()))),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(t.text_muted)
-                        .child(SharedString::from(nomes)),
-                );
+            let mut mais =
+                linha(8.0)
+                    .id("decisoes-abaixo")
+                    .flex_none()
+                    .h(px(32.0))
+                    .px(px(10.0))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(t.border_hover)
+                    .estilo(tipo::CAPTION)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .role(Role::Button)
+                    .aria_label(trf!(
+                        "{} more decisions below: {nomes}",
+                        "Mais {} decisões abaixo: {nomes}",
+                        abaixo.len()
+                    ))
+                    .child(div().flex_none().peso(600.0).text_color(t.text).child(
+                        SharedString::from(trf!("+{} below", "+{} abaixo", abaixo.len())),
+                    ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(t.text_muted)
+                            .child(SharedString::from(nomes)),
+                    );
             if let Some(f) = self.ao_abrir.clone() {
                 mais = mais.on_click(move |e, w, cx| f(primeira, e, w, cx));
             }
@@ -427,37 +442,44 @@ impl RenderOnce for ColunaDoCoordenador {
             .text_color(t.text_muted)
             .whitespace_nowrap();
         let pe = if com_erro {
-            pe.child("As decisões dos agentes continuam aqui.")
+            pe.child(tr(
+                "The agents' decisions are still here.",
+                "As decisões dos agentes continuam aqui.",
+            ))
         } else if self.recrutando > 0 {
             let recruta = match self.recrutando {
-                1 => "recruta".to_owned(),
-                n => format!("recruta os {n}"),
+                1 => tr("recruits", "recruta").to_owned(),
+                n => trf!("recruits all {n}", "recruta os {n}"),
             };
             pe.child(Tecla::new("Enter"))
                 .child(SharedString::from(recruta))
                 .child(div().w(px(8.0)))
                 .child(Tecla::new("Esc"))
-                .child("cancela e volta às decisões")
+                .child(tr(
+                    "cancels and goes back to the decisions",
+                    "cancela e volta às decisões",
+                ))
         } else {
             if vm.vazia() {
-                pe.child(Tecla::new("/")).child("pedir ao time")
+                pe.child(Tecla::new("/"))
+                    .child(tr("ask the team", "pedir ao time"))
             } else {
                 // Na coluna estreita (320 px) a dica encurta para caber numa linha.
                 let aceita = if self.largura < medida::COLUNA {
-                    "aceita"
+                    tr("accepts", "aceita")
                 } else {
-                    "aceita a recomendada"
+                    "accept the recommended option"
                 };
                 pe.child(Tecla::new("Enter"))
                     .child(aceita)
                     .child(div().w(px(8.0)))
                     .child(Tecla::new("1"))
                     .child(Tecla::new("2"))
-                    .child("escolhem")
+                    .child(tr("choose", "escolhem"))
                     .child(div().w(px(8.0)))
                     .child(Tecla::new("J"))
                     .child(Tecla::new("K"))
-                    .child("passam")
+                    .child(tr("move", "passam"))
             }
         };
 
@@ -470,7 +492,7 @@ impl RenderOnce for ColunaDoCoordenador {
             .border_r_1()
             .border_color(t.border)
             .role(Role::Complementary)
-            .aria_label("Coordenador e decisões")
+            .aria_label(tr("Coordinator and decisions", "Coordenador e decisões"))
             .child(topo)
             .child(lista)
             .child(pe)

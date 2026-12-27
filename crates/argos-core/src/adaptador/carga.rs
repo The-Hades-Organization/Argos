@@ -1,5 +1,7 @@
 //! Carga estrita do arquivo de adaptador: todo erro sai com linha e coluna, e nada cai num padrão em silêncio.
 
+use crate::lang::tr;
+use crate::trf;
 use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -150,24 +152,24 @@ pub fn posicao(texto: &str, caminho: &[Trecho]) -> Option<Range<usize>> {
 fn traduzir(msg: &str) -> String {
     let msg = msg.trim();
     if let Some(r) = msg.strip_prefix("missing field ") {
-        return format!("falta o campo {r}");
+        return trf!("the field {r} is missing", "falta o campo {r}");
     }
     if let Some(r) = msg.strip_prefix("unknown variant ") {
-        let r = r.replacen(", expected one of ", "; aceitos: ", 1);
-        let r = r.replacen(", expected ", "; aceito: ", 1);
-        return format!("valor não aceito: {r}");
+        let r = r.replacen(", expected one of ", tr("; accepted:", "; aceitos: "), 1);
+        let r = r.replacen(", expected ", tr("; accepted:", "; aceito: "), 1);
+        return trf!("value not accepted: {r}", "valor não aceito: {r}");
     }
     if let Some(r) = msg.strip_prefix("unknown field ") {
         let r = r.split(", expected").next().unwrap_or(r);
-        return format!("campo desconhecido {r}");
+        return trf!("unknown field {r}", "campo desconhecido {r}");
     }
     if let Some(r) = msg.strip_prefix("invalid type: ") {
-        let r = r.replacen(", expected ", "; esperava ", 1);
-        return format!("tipo inválido: {r}");
+        let r = r.replacen(", expected ", tr("; expected", "; esperava "), 1);
+        return trf!("invalid type: {r}", "tipo inválido: {r}");
     }
     if let Some(r) = msg.strip_prefix("invalid value: ") {
-        let r = r.replacen(", expected ", "; esperava ", 1);
-        return format!("valor inválido: {r}");
+        let r = r.replacen(", expected ", tr("; expected", "; esperava "), 1);
+        return trf!("invalid value: {r}", "valor inválido: {r}");
     }
     msg.to_owned()
 }
@@ -201,11 +203,23 @@ pub fn toml_estrito<T: serde::de::DeserializeOwned>(
 ) -> Result<T, ErroCarga> {
     let cabeca: SoContrato = toml::from_str(texto).map_err(|e| erro_toml(&e, texto))?;
     let versao = match cabeca.contrato {
-        None => return Err(ErroCarga::novo("falta o campo `contrato`", texto, None)),
+        None => {
+            return Err(ErroCarga::novo(
+                tr(
+                    "the field `contrato` is missing",
+                    "falta o campo `contrato`",
+                ),
+                texto,
+                None,
+            ));
+        }
         Some(toml::Value::Integer(n)) if n >= 1 => n as u64,
         Some(_) => {
             return Err(ErroCarga::novo(
-                "`contrato` precisa ser um inteiro a partir de 1",
+                tr(
+                    "`contrato` has to be an integer from 1 on",
+                    "`contrato` precisa ser um inteiro a partir de 1",
+                ),
                 texto,
                 posicao(texto, &[Trecho::Chave("contrato".into())]),
             ));
@@ -223,7 +237,11 @@ pub fn toml_estrito<T: serde::de::DeserializeOwned>(
         && let Some(c) = ignorados.first()
     {
         return Err(ErroCarga::novo(
-            format!("campo desconhecido `{}`", caminho_texto(c)),
+            trf!(
+                "unknown field `{}`",
+                "campo desconhecido `{}`",
+                caminho_texto(c)
+            ),
             texto,
             posicao(texto, c),
         ));
@@ -242,7 +260,10 @@ pub fn carregar_arquivo(caminho: &Path) -> Result<Adaptador, ErroCarga> {
         arquivo: Some(caminho.to_path_buf()),
         linha: None,
         coluna: None,
-        mensagem: format!("não deu para ler o arquivo: {e}"),
+        mensagem: trf!(
+            "could not read the file: {e}",
+            "não deu para ler o arquivo: {e}"
+        ),
     })?;
     carregar(&texto).map_err(|e| e.no_arquivo(caminho))
 }
@@ -255,19 +276,23 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
     let erro = |msg: String, c: Vec<Trecho>| ErroCarga::novo(msg, texto, posicao(texto, &c));
     if a.identidade.nome.trim().is_empty() {
         return Err(erro(
-            "`identidade.nome` vazio".into(),
+            tr("`identidade.nome` is empty", "`identidade.nome` vazio").into(),
             chave(&["identidade", "nome"]),
         ));
     }
     if a.iniciar.programa.trim().is_empty() {
         return Err(erro(
-            "`iniciar.programa` vazio".into(),
+            tr("`iniciar.programa` is empty", "`iniciar.programa` vazio").into(),
             chave(&["iniciar", "programa"]),
         ));
     }
     if a.iniciar.prazo_pronto_s == 0 {
         return Err(erro(
-            "`iniciar.prazo_pronto_s` precisa ser maior que zero".into(),
+            tr(
+                "`iniciar.prazo_pronto_s` has to be greater than zero",
+                "`iniciar.prazo_pronto_s` precisa ser maior que zero",
+            )
+            .into(),
             chave(&["iniciar", "prazo_pronto_s"]),
         ));
     }
@@ -276,7 +301,8 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
             && parece_segredo(nome)
         {
             return Err(erro(
-                format!(
+                trf!(
+                    "`{nome}` looks like a secret: use `{{ de = \"{nome}\" }}`, never the value in the file",
                     "`{nome}` parece segredo: use `{{ de = \"{nome}\" }}`, nunca o valor no arquivo"
                 ),
                 chave(&["iniciar", "env", nome]),
@@ -288,7 +314,11 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
         for (i, cmd) in c.nativos.iter().enumerate() {
             if !vistos.insert(cmd.nome.0.as_str()) {
                 return Err(ErroCarga::novo(
-                    format!("comando `/{}` repetido", cmd.nome.0),
+                    trf!(
+                        "the command `/{}` is repeated",
+                        "comando `/{}` repetido",
+                        cmd.nome.0
+                    ),
                     texto,
                     posicao(
                         texto,
@@ -315,7 +345,11 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
         let esperando = p.estado == super::contrato::EstadoTela::Esperando;
         if esperando != p.pendencia.is_some() {
             return Err(erro(
-                "`pendencia` vai junto com `estado = \"esperando\"`, e só com ele".into(),
+                tr(
+                    "`pendencia` goes with `estado = \"esperando\"`, and only with it",
+                    "`pendencia` vai junto com `estado = \"esperando\"`, e só com ele",
+                )
+                .into(),
                 lugar("estado"),
             ));
         }
@@ -323,14 +357,22 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
             let nomes: Vec<_> = o.0.capture_names().flatten().collect();
             if !nomes.contains(&"n") || !nomes.contains(&"rotulo") {
                 return Err(erro(
-                    "`opcoes` precisa dos grupos `(?P<n>…)` e `(?P<rotulo>…)`".into(),
+                    tr(
+                        "`opcoes` needs the groups `(?P<n>…)` and `(?P<rotulo>…)`",
+                        "`opcoes` precisa dos grupos `(?P<n>…)` e `(?P<rotulo>…)`",
+                    )
+                    .into(),
                     lugar("opcoes"),
                 ));
             }
         }
         if p.linhas == 0 {
             return Err(erro(
-                "`linhas` precisa ser maior que zero".into(),
+                tr(
+                    "`linhas` has to be greater than zero",
+                    "`linhas` precisa ser maior que zero",
+                )
+                .into(),
                 lugar("linhas"),
             ));
         }
@@ -338,14 +380,18 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
     if let Some(t) = &a.trocar_modelo {
         if t.prazo_s == 0 {
             return Err(erro(
-                "`trocar_modelo.prazo_s` precisa ser maior que zero".into(),
+                tr(
+                    "`trocar_modelo.prazo_s` has to be greater than zero",
+                    "`trocar_modelo.prazo_s` precisa ser maior que zero",
+                )
+                .into(),
                 chave(&["trocar_modelo", "prazo_s"]),
             ));
         }
         let tem_leitor = a.ler_estado.sessao.is_some() || a.custo_contexto.is_some();
         if t.confirmar == ConfirmarTroca::Sessao && !tem_leitor {
             return Err(erro(
-                "`confirmar.por = \"sessao\"` pede um arquivo de sessão (`ler_estado.sessao` ou `custo_contexto`)"
+                tr("`confirmar.por = \"sessao\"` needs a session file (`ler_estado.sessao` or `custo_contexto`)", "`confirmar.por = \"sessao\"` pede um arquivo de sessão (`ler_estado.sessao` ou `custo_contexto`)")
                     .into(),
                 chave(&["trocar_modelo", "confirmar"]),
             ));
@@ -358,13 +404,17 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
                     .is_none_or(|s| s.retomar.is_empty()))
         {
             return Err(erro(
-                "`pedir.modo = \"retomar\"` pede `iniciar.argumentos_modelo` e `iniciar.sessao.retomar`".into(),
+                tr("`pedir.modo = \"retomar\"` needs `iniciar.argumentos_modelo` and `iniciar.sessao.retomar`", "`pedir.modo = \"retomar\"` pede `iniciar.argumentos_modelo` e `iniciar.sessao.retomar`").into(),
                 chave(&["trocar_modelo", "pedir"]),
             ));
         }
         if a.modelos_troca().is_empty() {
             return Err(erro(
-                "`trocar_modelo` sem modelos: declare `modelos` aqui ou em `iniciar`".into(),
+                tr(
+                    "`trocar_modelo` has no models: declare `modelos` here or in `iniciar`",
+                    "`trocar_modelo` sem modelos: declare `modelos` aqui ou em `iniciar`",
+                )
+                .into(),
                 chave(&["trocar_modelo"]),
             ));
         }
@@ -374,7 +424,11 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
         && a.ler_estado.sessao.is_none()
     {
         return Err(erro(
-            "`custo_contexto` sem arquivo: declare `arquivo` ou `ler_estado.sessao`".into(),
+            tr(
+                "`custo_contexto` has no file: declare `arquivo` or `ler_estado.sessao`",
+                "`custo_contexto` sem arquivo: declare `arquivo` ou `ler_estado.sessao`",
+            )
+            .into(),
             chave(&["custo_contexto"]),
         ));
     }
@@ -383,7 +437,7 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
         && c.leitor != s.leitor
     {
         return Err(erro(
-            "`custo_contexto.leitor` difere de `ler_estado.sessao.leitor`: declare `arquivo`"
+            tr("`custo_contexto.leitor` differs from `ler_estado.sessao.leitor`: declare `arquivo`", "`custo_contexto.leitor` difere de `ler_estado.sessao.leitor`: declare `arquivo`")
                 .into(),
             chave(&["custo_contexto", "leitor"]),
         ));

@@ -9,6 +9,8 @@
 //!   assinaturas e os tamanhos pedidos antes; o app relista as sessões e as propostas.
 //! - Pedido feito sem conexão volta na hora como resposta `erro` (código `interno`).
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::{BTreeMap, HashSet};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -124,7 +126,7 @@ impl Cliente {
         thread::Builder::new()
             .name("argos-cliente".into())
             .spawn(move || dono.rodar())
-            .expect("thread do cliente");
+            .expect("client thread");
         (c, erx)
     }
 
@@ -199,7 +201,7 @@ impl Dono {
                 Ok(Interno::TentarJa) => self.proxima_tentativa = Instant::now(),
                 Ok(Interno::Mensagem(g, m)) if g == self.geracao => self.receber(*m),
                 Ok(Interno::Caiu(g)) if g == self.geracao && self.ligacao.is_some() => {
-                    self.cair("a conexão caiu".into())
+                    self.cair(tr("the connection dropped", "a conexão caiu").into())
                 }
                 Ok(Interno::Mensagem(..) | Interno::Caiu(_)) => {}
                 Ok(Interno::Encerrar) | Err(RecvTimeoutError::Disconnected) => {
@@ -225,7 +227,8 @@ impl Dono {
         }
         match self.ping_desde {
             Some(t) if t.elapsed() >= self.o.prazo => {
-                self.cair(format!(
+                self.cair(trf!(
+                    "no answer in {} s",
                     "não respondeu em {} s",
                     self.o.prazo.as_secs_f32().round()
                 ));
@@ -247,7 +250,13 @@ impl Dono {
         if protocolo::escrever(&mut l.escritor, &Pedido::novo(id, corpo)).is_ok() {
             return true;
         }
-        self.cair("não deu para escrever no socket".into());
+        self.cair(
+            tr(
+                "could not write to the socket",
+                "não deu para escrever no socket",
+            )
+            .into(),
+        );
         false
     }
 
@@ -277,7 +286,11 @@ impl Dono {
                 id,
                 corpo: CorpoServidor::Erro {
                     codigo: CodigoErro::Interno,
-                    mensagem: "Sem conexão com o supervisor; tentando de novo".into(),
+                    mensagem: tr(
+                        "No connection with the supervisor; trying again",
+                        "Sem conexão com o supervisor; tentando de novo",
+                    )
+                    .into(),
                 },
             });
         }

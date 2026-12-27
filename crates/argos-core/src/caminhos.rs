@@ -94,7 +94,7 @@ impl Caminhos {
         self.estado.join("convocacoes.cancelled")
     }
 
-    /// `<estado>/preferencias.json`: o que o Argos lembra do dono (linha da sessão recolhida, tema).
+    /// `<state>/preferencias.json`: what Argos remembers for the owner ([`crate::preferences`]).
     pub fn preferencias(&self) -> PathBuf {
         self.estado.join("preferencias.json")
     }

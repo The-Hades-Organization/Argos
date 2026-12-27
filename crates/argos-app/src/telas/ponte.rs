@@ -10,6 +10,7 @@
 
 mod mapa;
 
+use argos_core::tr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{AppContext, Context};
@@ -292,7 +293,7 @@ fn tirar_pendencia(a: &mut Argos, decisao: &str) {
     for ag in &mut a.estado.foco.agentes {
         if ag.pendencia.as_ref().is_some_and(|p| p.id == decisao) {
             ag.pendencia = None;
-            ag.estado = EstadoDoAgente::new(Estado::Trabalhando).com("agora");
+            ag.estado = EstadoDoAgente::new(Estado::Trabalhando).com(tr("now", "agora"));
         }
     }
     a.estado.foco.fila.retain(|x| x != decisao);
@@ -304,7 +305,7 @@ fn tirar_pendencia(a: &mut Argos, decisao: &str) {
         .position(|d| d.id == decisao)
     {
         a.estado.coluna.aberta = i;
-        a.estado.decisao_respondida("agora");
+        a.estado.decisao_respondida(tr("now", "agora"));
     }
 }
 
@@ -356,7 +357,10 @@ pub fn dispensar(a: &mut Argos, agente: &str, cx: &mut Context<Argos>) {
     }
     let hora = hora_agora();
     if let Some(ag) = a.estado.foco.agentes.iter_mut().find(|x| x.id == agente) {
-        ag.encerrado = Some(("dispensado por você".to_owned(), hora));
+        ag.encerrado = Some((
+            tr("dismissed by you", "dispensado por você").to_owned(),
+            hora,
+        ));
         ag.pendencia = None;
     }
     cx.notify();
@@ -372,7 +376,7 @@ pub fn trocar_modelo(a: &mut Argos, agente: &str, modelo: &str, cx: &mut Context
         });
         return;
     }
-    if modelo.contains("lento") {
+    if modelo.contains("lento") || modelo.contains("slow") {
         return;
     }
     let (agente, modelo) = (agente.to_owned(), modelo.to_owned());
@@ -417,11 +421,23 @@ pub fn testar_adaptador(
     }
     cx.spawn(async move |this, cx| {
         let passos: [(&str, u64, &str); 5] = [
-            ("Iniciou o processo", 400, "0,4 s"),
-            ("Sinal de pronto", 1200, "1,2 s"),
-            ("Mandou o prompt de prova", 500, "0,5 s"),
-            ("Leu o estado", 900, "0,9 s"),
-            ("Leu custo e contexto", 400, "0,4 s"),
+            (
+                tr("Started the process", "Iniciou o processo"),
+                400,
+                "0,4 s",
+            ),
+            (tr("Ready signal", "Sinal de pronto"), 1200, "1,2 s"),
+            (
+                tr("Sent the trial prompt", "Mandou o prompt de prova"),
+                500,
+                "0,5 s",
+            ),
+            (tr("Read the state", "Leu o estado"), 900, "0,9 s"),
+            (
+                tr("Read cost and context", "Leu custo e contexto"),
+                400,
+                "0,4 s",
+            ),
         ];
         for (i, (_, ms, tempo)) in passos.iter().enumerate() {
             cx.background_executor()
@@ -448,16 +464,16 @@ pub fn testar_adaptador(
                     }
                     te.linhas.push(LinhaDeTerminal::new(match i {
                         0 => format!("$ {id}"),
-                        1 => "pronto".to_owned(),
-                        2 => "> responda só: ok".to_owned(),
+                        1 => tr("ready", "pronto").to_owned(),
+                        2 => tr("> reply only: ok", "> responda só: ok").to_owned(),
                         3 => "ok".to_owned(),
-                        _ => "custo lido: US$ 0,002".to_owned(),
+                        _ => tr("cost read: US$ 0.002", "custo lido: US$ 0,002").to_owned(),
                     }));
                     if i == 4 {
                         te.rodando = false;
                         te.passos.resultado = Some(ResultadoDoTeste::Passou {
-                            titulo: "Passou".into(),
-                            medida: "3,4 s · US$ 0,002".into(),
+                            titulo: tr("Passed", "Passou").into(),
+                            medida: tr("3.4 s · US$ 0.002", "3,4 s · US$ 0,002").into(),
                         });
                         a.estado.adaptadores.atualizar();
                     }
@@ -570,7 +586,7 @@ pub fn convocar_squad(a: &mut Argos, id: &str, tarefa: &str, cx: &mut Context<Ar
         cx.notify();
         return;
     }
-    let falha = tarefa.contains("falha");
+    let falha = tarefa.contains("falha") || tarefa.contains("fail");
     let conv = argos_core::squad::novo_id_convocacao(id, chrono::Utc::now().timestamp_millis());
     cx.spawn(async move |this, cx| {
         cx.background_executor()
@@ -580,7 +596,10 @@ pub fn convocar_squad(a: &mut Argos, id: &str, tarefa: &str, cx: &mut Context<Ar
             if falha {
                 crate::telas::squads::falhou(
                     a,
-                    "um dos agentes não subiu: gemini-cli não respondeu",
+                    tr(
+                        "one of the agents did not start: gemini-cli did not respond",
+                        "um dos agentes não subiu: gemini-cli não respondeu",
+                    ),
                     cx,
                 );
             } else {
@@ -652,7 +671,7 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
     use crate::fonte::Evento;
     use crate::modelo::{EstadoDoPasso, ResultadoDoTeste};
     use argos_core::protocolo::SituacaoPasso;
-    let segundos = |ms: u64| format!("{:.1} s", ms as f64 / 1000.0).replace('.', ",");
+    let segundos = |ms: u64| format!("{} s", argos_core::decimal(ms as f64 / 1000.0, 1));
     // O terminal de prova, à parte: as últimas linhas dele vão com cada passo.
     if matches!(ev, Evento::PassoDoTeste { .. } | Evento::FimDoTeste { .. })
         && let Some(te) = a.estado.adaptadores.teste.as_mut()
@@ -727,7 +746,9 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
                 SituacaoPasso::Falhou => {
                     p.estado = EstadoDoPasso::Falhou {
                         tempo,
-                        motivo: passo.detalhe.unwrap_or_else(|| "falhou".into()),
+                        motivo: passo
+                            .detalhe
+                            .unwrap_or_else(|| tr("failed", "falhou").into()),
                         ultimas_linhas: passo.ultimas,
                     }
                 }
@@ -752,7 +773,7 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
             };
             te.rodando = false;
             let custo = custo_usd.map_or_else(
-                || "custo não informado".to_owned(),
+                || tr("cost not reported", "custo não informado").to_owned(),
                 crate::telas::squads::modelo::dinheiro,
             );
             let medida = format!("{} · {custo}", segundos(duracao_ms));
@@ -783,8 +804,8 @@ pub fn evento(a: &mut Argos, ev: crate::fonte::Evento, cx: &mut Context<Argos>) 
                 te.rodando = false;
                 te.passos.marcar_falha(0, &mensagem, vec![]);
                 te.passos.resultado = Some(ResultadoDoTeste::Falhou {
-                    titulo: "Não testou".into(),
-                    medida: "nada rodou".into(),
+                    titulo: tr("Did not test", "Não testou").into(),
+                    medida: tr("nothing ran", "nada rodou").into(),
                 });
             }
             a.estado.adaptadores.atualizar();

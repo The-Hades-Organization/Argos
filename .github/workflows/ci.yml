@@ -64,6 +64,8 @@ jobs:
       - run: cargo clippy -p argos-app --all-targets --locked -- -D warnings
       # The app's integration tests start the `argos` binary from target/.
       - run: cargo build -p argos-cli --locked
+      # The tests run in Portuguese; what is shipped starts in English.
+      - run: env -u ARGOS_LANG ./target/debug/argos --help | grep "Recruits an agent"
       - run: cargo test -p argos-app --locked
 
   app-build:

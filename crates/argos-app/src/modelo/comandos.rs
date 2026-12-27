@@ -1,5 +1,7 @@
 //! View-model da lista de comandos (slash commands do agente) e o filtro dela.
 
+use argos_core::trf;
+
 /// Argumento de um comando.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Argumento {
@@ -125,7 +127,7 @@ impl ListaDeComandosVm {
             ConteudoDaLista::SemResultado { .. } => 0,
             _ => self.comandos.len(),
         };
-        format!("{n} de {}", self.comandos.len())
+        trf!("{n} of {}", "{n} de {}", self.comandos.len())
     }
 
     /// Monta a lista para o texto do campo.

@@ -1,5 +1,6 @@
 //! O processo de um agente: PTY aberto com `portable-pty`, ambiente do agente e sinais ao grupo do processo.
 
+use argos_core::trf;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -28,7 +29,11 @@ pub fn abrir(
     (colunas, linhas): (u16, u16),
 ) -> Result<Pty, String> {
     if !p.diretorio.is_dir() {
-        return Err(format!("o diretório {} não existe", p.diretorio.display()));
+        return Err(trf!(
+            "the directory {} does not exist",
+            "o diretório {} não existe",
+            p.diretorio.display()
+        ));
     }
     let par = native_pty_system()
         .openpty(PtySize {
@@ -37,7 +42,7 @@ pub fn abrir(
             pixel_width: 0,
             pixel_height: 0,
         })
-        .map_err(|e| format!("o PTY não abriu: {e}"))?;
+        .map_err(|e| trf!("the PTY did not open: {e}", "o PTY não abriu: {e}"))?;
     let mut cmd = CommandBuilder::new(&p.programa);
     cmd.args(&p.argumentos);
     cmd.cwd(&p.diretorio);
@@ -52,16 +57,16 @@ pub fn abrir(
     let filho = par
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("`{}` não subiu: {e}", p.programa))?;
+        .map_err(|e| trf!("`{}` did not start: {e}", "`{}` não subiu: {e}", p.programa))?;
     drop(par.slave);
     let leitor = par
         .master
         .try_clone_reader()
-        .map_err(|e| format!("o PTY não abriu: {e}"))?;
+        .map_err(|e| trf!("the PTY did not open: {e}", "o PTY não abriu: {e}"))?;
     let escritor = par
         .master
         .take_writer()
-        .map_err(|e| format!("o PTY não abriu: {e}"))?;
+        .map_err(|e| trf!("the PTY did not open: {e}", "o PTY não abriu: {e}"))?;
     let pid = filho.process_id();
     Ok(Pty {
         mestre: par.master,

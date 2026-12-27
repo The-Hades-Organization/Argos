@@ -3,6 +3,8 @@
 //! sessão), reconectado (verde por 5 s), canvas salvo ilegível (os vivos lado a lado, sem gravar por cima, com a
 //! última cópia boa) e sem work root ("Criar em <caminho>", que cria a pasta pela regra do Hades-Core).
 
+use argos_core::tr;
+use argos_core::trf;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -29,8 +31,8 @@ pub fn supervisor_nao_subiu(motivo: &str, log: &str) -> AnyElement {
     centralizado(Vazio::new(
         "falha-supervisor",
         &VazioVm::Falha {
-            titulo: "O supervisor não subiu".into(),
-            texto: "Sem ele, o Argos não inicia terminais nem lê o estado dos agentes. Nada foi perdido: o canvas salvo abre quando ele subir.".into(),
+            titulo: tr("The supervisor did not start", "O supervisor não subiu").into(),
+            texto: tr("Without it, Argos does not start terminals or read the state of the agents. Nothing was lost: the saved canvas opens when it starts.", "Sem ele, o Argos não inicia terminais nem lê o estado dos agentes. Nada foi perdido: o canvas salvo abre quando ele subir.").into(),
             motivo: motivo.into(),
             log: log.into(),
         },
@@ -77,10 +79,10 @@ pub enum Problema {
 
 fn numero(n: u32) -> String {
     match n {
-        1 => "um".into(),
-        2 => "dois".into(),
-        3 => "três".into(),
-        4 => "quatro".into(),
+        1 => tr("one", "um").into(),
+        2 => tr("two", "dois").into(),
+        3 => tr("three", "três").into(),
+        4 => tr("four", "quatro").into(),
         n => n.to_string(),
     }
 }
@@ -99,15 +101,15 @@ impl Problema {
         match self {
             Problema::SupervisorNaoResponde { desde, proxima_s } => FaixaVm::new(
                 TomDaFaixa::Erro,
-                format!("O supervisor não responde desde {desde}."),
+                trf!("The supervisor has not responded since {desde}.", "O supervisor não responde desde {desde}."),
             )
-            .texto(" Os agentes seguem rodando nele; o que você vê é o último estado.")
+            .texto(tr(" The agents keep running in it; what you see is the last state.", " Os agentes seguem rodando nele; o que você vê é o último estado."))
             .complemento(if *proxima_s == 0 {
-                "tentando agora".to_owned()
+                tr("trying now", "tentando agora").to_owned()
             } else {
-                format!("próxima tentativa em {proxima_s} s")
+                trf!("next try in {proxima_s} s", "próxima tentativa em {proxima_s} s")
             })
-            .acao("Tentar de novo"),
+            .acao(tr("Try again", "Tentar de novo")),
             Problema::SupervisorMorreu {
                 hora,
                 encerrados,
@@ -116,51 +118,61 @@ impl Problema {
                 causa,
             } => {
                 let os = if *encerrados == 1 {
-                    "o agente".to_owned()
+                    tr("the agent", "o agente").to_owned()
                 } else {
-                    format!("os {encerrados} agentes")
+                    trf!("the {encerrados} agents", "os {encerrados} agentes")
                 };
-                let mut texto = " Ele já voltou.".to_owned();
+                let mut texto = tr(" It is already back.", " Ele já voltou.").to_owned();
                 match (*retomam, do_zero.as_slice()) {
                     (0, _) => texto.push_str(
-                        " Nenhum deles retoma a sessão: recrutar de novo começa do zero.",
+                        tr(" None of them resumes its session: recruiting again starts from scratch.", " Nenhum deles retoma a sessão: recrutar de novo começa do zero."),
                     ),
                     (r, []) if r == *encerrados => {
-                        texto.push_str(" Todos retomam a sessão onde pararam.")
+                        texto.push_str(tr(" All of them resume their sessions where they stopped.", " Todos retomam a sessão onde pararam."))
                     }
                     (r, z) => {
-                        texto.push_str(&format!(
-                            " {} retoma{} a sessão onde pararam;",
+                        texto.push_str(&trf!(
+                            " {} {} where it stopped;",
+                            " {} {} a sessão onde pararam;",
                             maiuscula(&numero(r)),
-                            if r == 1 { "" } else { "m" }
+                            if r == 1 {
+                                tr("resumes", "retoma")
+                            } else {
+                                tr("resume", "retomam")
+                            }
                         ));
                         let quem = z.join(", ");
-                        texto.push_str(&format!(
-                            " {quem} começa{} do zero.",
-                            if z.len() == 1 { "" } else { "m" }
+                        texto.push_str(&trf!(
+                            " {quem} {} from scratch.",
+                            " {quem} {} do zero.",
+                            if z.len() == 1 {
+                                tr("starts", "começa")
+                            } else {
+                                tr("start", "começam")
+                            }
                         ));
                     }
                 }
                 let mut f = FaixaVm::new(
                     TomDaFaixa::Aviso,
-                    format!("O supervisor parou às {hora} e encerrou {os}."),
+                    trf!("The supervisor stopped at {hora} and ended {os}.", "O supervisor parou às {hora} e encerrou {os}."),
                 )
                 .texto(texto);
                 if let Some(c) = causa {
-                    f = f.texto(format!(" Causa no log: {c}."));
+                    f = f.texto(trf!(" Cause in the log: {c}.", " Causa no log: {c}."));
                 }
                 f.acao(if *encerrados == 1 {
-                    "Recrutar de novo".to_owned()
+                    tr("Recruit again", "Recrutar de novo").to_owned()
                 } else {
-                    format!("Recrutar os {encerrados} de novo")
+                    trf!("Recruit the {encerrados} again", "Recrutar os {encerrados} de novo")
                 })
             }
             Problema::Reconectado { hora, agentes } => {
-                FaixaVm::new(TomDaFaixa::Sucesso, format!("Reconectado às {hora}.")).texto(
+                FaixaVm::new(TomDaFaixa::Sucesso, trf!("Reconnected at {hora}.", "Reconectado às {hora}.")).texto(
                     match agentes {
-                        0 => " Nada se perdeu.".to_owned(),
-                        1 => " Nada se perdeu: o agente seguiu rodando.".to_owned(),
-                        n => format!(" Nada se perdeu: os {n} agentes seguiram rodando."),
+                        0 => tr(" Nothing was lost.", " Nada se perdeu.").to_owned(),
+                        1 => tr(" Nothing was lost: the agent kept running.", " Nada se perdeu: o agente seguiu rodando.").to_owned(),
+                        n => trf!(" Nothing was lost: the {n} agents kept running.", " Nada se perdeu: os {n} agentes seguiram rodando."),
                     },
                 )
             }
@@ -171,42 +183,42 @@ impl Problema {
                 copia,
             } => {
                 let vivos_ = match vivos {
-                    0 => " Nenhum agente vivo agora;".to_owned(),
-                    1 => " O agente vivo aparece no canvas;".to_owned(),
-                    n => format!(" Os {n} agentes estão vivos e aparecem lado a lado;"),
+                    0 => tr(" No live agent now;", " Nenhum agente vivo agora;").to_owned(),
+                    1 => tr(" The live agent appears on the canvas;", " O agente vivo aparece no canvas;").to_owned(),
+                    n => trf!(" The {n} agents are alive and appear side by side;", " Os {n} agentes estão vivos e aparecem lado a lado;"),
                 };
-                let mut f = FaixaVm::new(TomDaFaixa::Erro, "O canvas salvo não abriu:")
+                let mut f = FaixaVm::new(TomDaFaixa::Erro, tr("The saved canvas did not open:", "O canvas salvo não abriu:"))
                     .texto(" ")
                     .caminho(caminho.clone())
-                    .texto(format!(
-                        " {motivo}.{vivos_} salas, notas e posições voltam com o arquivo. Até lá, o Argos não grava por cima dele."
+                    .texto(trf!(
+                        " {motivo}.{vivos_} rooms, notes and positions come back with the file. Until then, Argos does not write over it.", " {motivo}.{vivos_} salas, notas e posições voltam com o arquivo. Até lá, o Argos não grava por cima dele."
                     ));
                 f = match copia {
-                    Some(h) => f.acao(format!("Usar a cópia de {h}")),
-                    None => f.acao("Abrir a pasta"),
+                    Some(h) => f.acao(trf!("Use the copy from {h}", "Usar a cópia de {h}")),
+                    None => f.acao(tr("Open the folder", "Abrir a pasta")),
                 };
                 f
             }
             Problema::SemWorkRoot { sugerido } => FaixaVm::new(
                 TomDaFaixa::Aviso,
-                "Sem o Hades-Core:",
+                tr("No Hades-Core:", "Sem o Hades-Core:"),
             )
-            .texto(" o loop e o painel não enxergam estes agentes, e o estado vem sem o diário.")
-            .acao(format!("Criar em {sugerido}")),
+            .texto(tr(" the loop and the panel do not see these agents, and the state comes without the journal.", " o loop e o painel não enxergam estes agentes, e o estado vem sem o diário."))
+            .acao(trf!("Create in {sugerido}", "Criar em {sugerido}")),
             Problema::WorkRootFalhou { caminho, erro } => FaixaVm::new(
                 TomDaFaixa::Erro,
-                "Não deu para criar a pasta do Hades-Core:",
+                tr("Could not create the Hades-Core folder:", "Não deu para criar a pasta do Hades-Core:"),
             )
             .texto(" ")
             .caminho(caminho.clone())
             .texto(format!(" {erro}."))
-            .acao("Tentar de novo"),
+            .acao(tr("Try again", "Tentar de novo")),
             Problema::WorkRootCriado { caminho } => {
-                FaixaVm::new(TomDaFaixa::Sucesso, "Hades-Core pronto em")
+                FaixaVm::new(TomDaFaixa::Sucesso, tr("Hades-Core ready in", "Hades-Core pronto em"))
                     .texto(" ")
                     .caminho(caminho.clone())
                     .texto(
-                        ". O diário e o registro passam a valer agora, sem reiniciar os agentes.",
+                        tr(". The journal and the registry work from now on, without restarting the agents.", ". O diário e o registro passam a valer agora, sem reiniciar os agentes."),
                     )
             }
         }

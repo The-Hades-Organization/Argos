@@ -1,6 +1,8 @@
 //! Linha da sessão: os dados do agente no topo do foco, numa linha de 30 px. Abaixo de 900 px vira a forma
 //! curta, e branch, diretório e squad vão para os Detalhes (`I`).
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -19,17 +21,17 @@ type AoClicar = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// Botão "Copiar" que vira "Copiado" por 2 s sem mudar de largura.
 pub fn botao_copiar(id: impl Into<ElementId>, copiado: bool, o_que: &str) -> Botao {
     let b = if copiado {
-        Botao::new(id, "Copiado").com_icone(IconName::Check)
+        Botao::new(id, tr("Copied", "Copiado")).com_icone(IconName::Check)
     } else {
-        Botao::new(id, "Copiar")
+        Botao::new(id, tr("Copy", "Copiar"))
     };
     b.fantasma()
         .tamanho(Tamanho::Xs)
         .largura_minima(64.0)
         .nome_acessivel(if copiado {
-            format!("{o_que} copiado")
+            trf!("Copied {o_que}", "{o_que} copiado")
         } else {
-            format!("Copiar {o_que}")
+            trf!("Copy {o_que}", "Copiar {o_que}")
         })
 }
 
@@ -41,9 +43,17 @@ pub fn medidor_de_contexto(c: Contexto, t: &Tema) -> gpui::Div {
     match c.porcentagem() {
         Some(p) => {
             d = d
-                .child(div().font_family(fonte::SANS).child("contexto"))
+                .child(
+                    div()
+                        .font_family(fonte::SANS)
+                        .child(tr("context", "contexto")),
+                )
                 .child(div().when_peso(cheio).child(SharedString::from(if cheio {
-                    format!("{} · quase cheio", formato::porcentagem(p))
+                    trf!(
+                        "{} · almost full",
+                        "{} · quase cheio",
+                        formato::porcentagem(p)
+                    )
                 } else {
                     formato::porcentagem(p)
                 })))
@@ -59,7 +69,7 @@ pub fn medidor_de_contexto(c: Contexto, t: &Tema) -> gpui::Div {
                     ),
                 );
         }
-        None => d = d.child("contexto não informado"),
+        None => d = d.child(tr("context not reported", "contexto não informado")),
     }
     d
 }
@@ -178,9 +188,13 @@ impl RenderOnce for LinhaDaSessao {
                     l = l.child(div().flex_none().child(SharedString::from(b.clone())));
                 }
                 if let Some(d) = &vm.diretorio {
-                    let mut copiar = botao_copiar("sessao-copiar", self.copiado, "o diretório")
-                        .forcado(forcado("copiar"))
-                        .vao_do_foco(t.surface);
+                    let mut copiar = botao_copiar(
+                        "sessao-copiar",
+                        self.copiado,
+                        tr("the directory", "o diretório"),
+                    )
+                    .forcado(forcado("copiar"))
+                    .vao_do_foco(t.surface);
                     if let Some(f) = self.ao_copiar.clone() {
                         copiar = copiar.ao_clicar(move |e, w, cx| f(e, w, cx));
                     }
@@ -206,7 +220,10 @@ impl RenderOnce for LinhaDaSessao {
                         Botao::new("sessao-squad", SharedString::from(format!("Squad {s}")))
                             .fantasma()
                             .tamanho(Tamanho::Xs)
-                            .nome_acessivel(format!("Abrir o brief do squad {s}"))
+                            .nome_acessivel(trf!(
+                                "Open the brief of the squad {s}",
+                                "Abrir o brief do squad {s}"
+                            ))
                             .forcado(forcado("squad"))
                             .largura_maxima(190.0)
                             .vao_do_foco(t.surface);
@@ -226,7 +243,7 @@ impl RenderOnce for LinhaDaSessao {
                 }
             }
             FormaDaLinha::Curta => {
-                let mut b = Botao::new("sessao-detalhes", "Detalhes")
+                let mut b = Botao::new("sessao-detalhes", tr("Details", "Detalhes"))
                     .fantasma()
                     .tamanho(Tamanho::Xs)
                     .tecla("I")
@@ -246,8 +263,12 @@ impl RenderOnce for LinhaDaSessao {
 /// Botão "Sessão" do cabeçalho do foco, que recolhe a linha (`L`). Recolhida com contexto ≥ 90%, avisa.
 pub fn botao_da_sessao(recolhida: bool, contexto_cheio: Option<u8>, forcado: Forcado) -> Botao {
     let rotulo = match (recolhida, contexto_cheio) {
-        (true, Some(p)) => format!("Sessão · contexto {}", formato::porcentagem(p)),
-        _ => "Sessão".to_owned(),
+        (true, Some(p)) => trf!(
+            "Session · context {}",
+            "Sessão · contexto {}",
+            formato::porcentagem(p)
+        ),
+        _ => tr("Session", "Sessão").to_owned(),
     };
     Botao::new("recolher-sessao", rotulo)
         .fantasma()
@@ -258,9 +279,9 @@ pub fn botao_da_sessao(recolhida: bool, contexto_cheio: Option<u8>, forcado: For
         })
         .tecla("L")
         .nome_acessivel(if recolhida {
-            "Expandir a linha da sessão"
+            tr("Expand the session line", "Expandir a linha da sessão")
         } else {
-            "Recolher a linha da sessão"
+            tr("Collapse the session line", "Recolher a linha da sessão")
         })
         .forcado(forcado)
 }

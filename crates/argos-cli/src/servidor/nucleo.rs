@@ -4,6 +4,8 @@
 //! socket vai pela fila limitada do cliente (cheia: a mensagem é descartada e o cliente recebe `ressincronizar`), e
 //! o Hades-Core (git, diário, registro) tem thread própria.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{SyncSender, TrySendError};
@@ -185,17 +187,21 @@ impl Sessao {
         let Some(tx) = &self.escrita else {
             return Err(falha(
                 CodigoErro::SessaoDesconhecida,
-                format!("{} já encerrou", self.nome),
+                trf!("{} has already ended", "{} já encerrou", self.nome),
             ));
         };
         tx.try_send(bytes).map_err(|e| match e {
             TrySendError::Full(_) => falha(
                 CodigoErro::Interno,
-                format!("{} não está lendo a entrada; tente de novo", self.nome),
+                trf!(
+                    "{} is not reading its input; try again",
+                    "{} não está lendo a entrada; tente de novo",
+                    self.nome
+                ),
             ),
             TrySendError::Disconnected(_) => falha(
                 CodigoErro::SessaoDesconhecida,
-                format!("{} já encerrou", self.nome),
+                trf!("{} has already ended", "{} já encerrou", self.nome),
             ),
         })
     }
@@ -211,14 +217,21 @@ impl Sessao {
                     std::fs::write(&caminho, conteudo).map_err(|e| {
                         falha(
                             CodigoErro::Interno,
-                            format!("não deu para gravar {}: {e}", caminho.display()),
+                            trf!(
+                                "could not write {}: {e}",
+                                "não deu para gravar {}: {e}",
+                                caminho.display()
+                            ),
                         )
                     })?;
                 }
                 Envio::Recriar { .. } => {
                     return Err(falha(
                         CodigoErro::NaoDeclarado,
-                        "Mandar prompt por argumento (recriando o processo) ainda não é suportado pelo supervisor",
+                        tr(
+                            "Sending a prompt by argument (recreating the process) is not supported by the supervisor yet",
+                            "Mandar prompt por argumento (recriando o processo) ainda não é suportado pelo supervisor",
+                        ),
                     ));
                 }
             }
@@ -485,13 +498,19 @@ impl Nucleo {
             CorpoPedido::Coordenador { pedido } => match coord {
                 Some(_) => Err(falha(
                     CodigoErro::PedidoInvalido,
-                    "O coordenador não recruta outro coordenador",
+                    tr(
+                        "The coordinator does not recruit another coordinator",
+                        "O coordenador não recruta outro coordenador",
+                    ),
                 )),
                 None => g.coordenador(n, pedido),
             },
             CorpoPedido::MandarPrompt { sessao, texto } => g.mandar_prompt(&sessao, &texto),
             CorpoPedido::Escrever { sessao, bytes } => match coord {
-                Some(_) => Err(so_o_dono("escrever no terminal de um agente")),
+                Some(_) => Err(so_o_dono(tr(
+                    "write in the terminal of an agent",
+                    "escrever no terminal de um agente",
+                ))),
                 None => g.escrever(&sessao, bytes),
             },
             CorpoPedido::Responder {
@@ -500,7 +519,7 @@ impl Nucleo {
                 escolha,
                 quem,
             } => match coord {
-                Some(_) => Err(so_o_dono("responder pendências")),
+                Some(_) => Err(so_o_dono(tr("answer requests", "responder pendências"))),
                 None => g.responder(&sessao, &pendencia, &escolha, quem),
             },
             CorpoPedido::Dispensar { sessao } => match coord {
@@ -512,12 +531,15 @@ impl Nucleo {
             },
             CorpoPedido::Desfazer { token } => g.desfazer(&token),
             CorpoPedido::TrocarModelo { sessao, modelo } => match coord {
-                Some(_) => Err(so_o_dono("trocar o modelo de um agente")),
+                Some(_) => Err(so_o_dono(tr(
+                    "switch the model of an agent",
+                    "trocar o modelo de um agente",
+                ))),
                 None => g.trocar_modelo(n, &sessao, &modelo),
             },
             CorpoPedido::Propor { proposta, autor } => Ok(g.propor(proposta, coord.or(autor))),
             CorpoPedido::DecidirProposta { proposta, escolha } => match coord {
-                Some(_) => Err(so_o_dono("decidir propostas")),
+                Some(_) => Err(so_o_dono(tr("decide proposals", "decidir propostas"))),
                 None => g.decidir(n, &proposta, &escolha),
             },
             CorpoPedido::Executar { proposta } => match coord {
@@ -527,7 +549,7 @@ impl Nucleo {
                     .map(|(sessoes, mensagem)| CorpoServidor::Executado { sessoes, mensagem }),
             },
             CorpoPedido::TestarAdaptador { adaptador, dir } => match coord {
-                Some(_) => Err(so_o_dono("testar adaptadores")),
+                Some(_) => Err(so_o_dono(tr("test adapters", "testar adaptadores"))),
                 None => g.testar_adaptador(n, &adaptador, dir),
             },
             CorpoPedido::PararTeste { teste } => g.parar_teste(&teste),
@@ -540,7 +562,8 @@ impl Nucleo {
             }),
             CorpoPedido::Desconhecido => Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!(
+                trf!(
+                    "Unknown request: this supervisor speaks version {VERSAO_PROTOCOLO} of the protocol",
                     "Pedido desconhecido: este supervisor fala a versão {VERSAO_PROTOCOLO} do protocolo"
                 ),
             )),
@@ -597,7 +620,10 @@ impl Nucleo {
         self.sessoes.get(id).ok_or_else(|| {
             falha(
                 CodigoErro::SessaoDesconhecida,
-                format!("Não há agente com a sessão `{id}`"),
+                trf!(
+                    "There is no agent with the session `{id}`",
+                    "Não há agente com a sessão `{id}`"
+                ),
             )
         })
     }
@@ -606,7 +632,10 @@ impl Nucleo {
         self.sessoes.get_mut(id).ok_or_else(|| {
             falha(
                 CodigoErro::SessaoDesconhecida,
-                format!("Não há agente com a sessão `{id}`"),
+                trf!(
+                    "There is no agent with the session `{id}`",
+                    "Não há agente com a sessão `{id}`"
+                ),
             )
         })
     }
@@ -659,7 +688,10 @@ impl Nucleo {
         if !(2..=1000).contains(&colunas) || !(2..=500).contains(&linhas) {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!("Tamanho fora do aceito: {colunas} × {linhas}"),
+                trf!(
+                    "Size not accepted: {colunas} × {linhas}",
+                    "Tamanho fora do aceito: {colunas} × {linhas}"
+                ),
             ));
         }
         let s = self.achar_mut(sessao)?;
@@ -675,13 +707,17 @@ impl Nucleo {
         let e = self.registro.entrada(id).ok_or_else(|| {
             falha(
                 CodigoErro::AdaptadorIndisponivel,
-                format!("Não há adaptador `{id}`; veja `argos adaptadores listar`"),
+                trf!(
+                    "There is no adapter `{id}`; see `argos adapters list`",
+                    "Não há adaptador `{id}`; veja `argos adapters list`"
+                ),
             )
         })?;
         e.adaptador.clone().ok_or_else(|| {
             falha(
                 CodigoErro::AdaptadorIndisponivel,
-                format!(
+                trf!(
+                    "The adapter `{id}` does not load: {}",
                     "O adaptador `{id}` não carrega: {}",
                     e.erro.as_ref().map_or_else(String::new, |e| e.to_string())
                 ),
@@ -713,7 +749,7 @@ impl Nucleo {
             });
         }
         if pedido.nome.is_none() {
-            pedido.nome = Some("Coordenador".into());
+            pedido.nome = Some(tr("Coordinator", "Coordenador").into());
         }
         self.recrutar(n, pedido, true)
             .map(|sessao| CorpoServidor::Recrutado { sessao })
@@ -749,7 +785,10 @@ impl Nucleo {
         if pedido.dir.trim().is_empty() {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                "Falta o diretório do agente",
+                tr(
+                    "The agent's directory is missing",
+                    "Falta o diretório do agente",
+                ),
             ));
         }
         let dir = expandir_casa(&pedido.dir, &self.env);
@@ -816,7 +855,13 @@ impl Nucleo {
             self.diario(
                 &s,
                 diario::KIND_RECRUTADO,
-                &format!("recrutou {} ({}) em {}", s.nome, a.id(), s.dir.display()),
+                &trf!(
+                    "recruited {} ({}) in {}",
+                    "recrutou {} ({}) em {}",
+                    s.nome,
+                    a.id(),
+                    s.dir.display()
+                ),
             );
         }
         self.sessoes.insert(id.clone(), s);
@@ -955,17 +1000,24 @@ impl Nucleo {
         let Estado::EsperandoVoce { pendencia: p } = &s.maquina.estado().estado else {
             return Err(falha(
                 CodigoErro::PendenciaDesconhecida,
-                format!("{} não está esperando resposta", s.nome),
+                trf!(
+                    "{} is not waiting for an answer",
+                    "{} não está esperando resposta",
+                    s.nome
+                ),
             ));
         };
         if p.id != pendencia {
             return Err(falha(
                 CodigoErro::PendenciaDesconhecida,
-                "Essa pendência já foi respondida ou mudou; veja o estado de novo",
+                tr(
+                    "That request was already answered or changed; look at the state again",
+                    "Essa pendência já foi respondida ou mudou; veja o estado de novo",
+                ),
             ));
         }
         let q = QuemResponde {
-            quem: quem.unwrap_or_else(|| "dono".into()),
+            quem: quem.unwrap_or_else(|| tr("owner", "dono").into()),
             agente: s.nome.clone(),
             sessao: s.sessao_agente.clone().unwrap_or_else(|| s.id.clone()),
             cwd: s.dir.to_string_lossy().into_owned(),
@@ -991,7 +1043,7 @@ impl Nucleo {
         if !s.viva() {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!("{} já encerrou", s.nome),
+                trf!("{} has already ended", "{} já encerrou", s.nome),
             ));
         }
         let id = s.id.clone();
@@ -1016,13 +1068,25 @@ impl Nucleo {
             }
             Err(CodigoErro::JanelaVencida) => Err(falha(
                 CodigoErro::JanelaVencida,
-                "Passou a janela de 5 s; o agente já foi dispensado",
+                tr(
+                    "The 5 s window has passed; the agent was already dismissed",
+                    "Passou a janela de 5 s; o agente já foi dispensado",
+                ),
             )),
             Err(_) if self.vencidos.contains(token) => Err(falha(
                 CodigoErro::JanelaVencida,
-                "Passou a janela de 5 s; o agente já foi dispensado",
+                tr(
+                    "The 5 s window has passed; the agent was already dismissed",
+                    "Passou a janela de 5 s; o agente já foi dispensado",
+                ),
             )),
-            Err(c) => Err(falha(c, "Não há dispensa em curso com esse token")),
+            Err(c) => Err(falha(
+                c,
+                tr(
+                    "There is no dismissal in course with that token",
+                    "Não há dispensa em curso com esse token",
+                ),
+            )),
         }
     }
 
@@ -1038,7 +1102,7 @@ impl Nucleo {
         if !s.viva() {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!("{} já encerrou", s.nome),
+                trf!("{} has already ended", "{} já encerrou", s.nome),
             ));
         }
         let pedido = responder::pedir_troca(&s.adaptador, modelo, &s.valores(&env))
@@ -1049,7 +1113,10 @@ impl Nucleo {
                 let Some(sa) = s.sessao_agente.clone() else {
                     return Err(falha(
                         CodigoErro::NaoDeclarado,
-                        "Sem a sessão do agente não dá para retomar com outro modelo",
+                        tr(
+                            "Without the agent's session it is not possible to resume with another model",
+                            "Sem a sessão do agente não dá para retomar com outro modelo",
+                        ),
                     ));
                 };
                 let mut p = s.pedido.clone();
@@ -1079,7 +1146,11 @@ impl Nucleo {
             agora_ms,
         );
         let id = s.id.clone();
-        let resumo = format!("{}: trocar o modelo para {modelo}", s.nome);
+        let resumo = trf!(
+            "{}: switch the model to {modelo}",
+            "{}: trocar o modelo para {modelo}",
+            s.nome
+        );
         let s = self.achar(&id)?;
         self.diario(s, diario::KIND_TROCAR_MODELO, &resumo);
         self.publicar(&id);
@@ -1110,18 +1181,28 @@ impl Nucleo {
         let d = self.propostas.decidir(id, escolha).map_err(|c| match c {
             CodigoErro::PropostaDesconhecida => falha(
                 c,
-                format!("Não há proposta aberta `{id}`; ela pode já ter sido decidida"),
+                trf!(
+                    "There is no open proposal `{id}`; it may have been decided already",
+                    "Não há proposta aberta `{id}`; ela pode já ter sido decidida"
+                ),
             ),
             _ => falha(
                 c,
-                "Escolha inválida para uma proposta: aceitar, mudar (com texto) ou cancelar",
+                tr(
+                    "Invalid choice for a proposal: accept, change (with text) or cancel",
+                    "Escolha inválida para uma proposta: aceitar, mudar (com texto) ou cancelar",
+                ),
             ),
         })?;
         self.gerais(CorpoServidor::PropostaDecidida {
             proposta: id.to_owned(),
             escolha: escolha.clone(),
         });
-        let resumo = format!("dono decidiu a proposta {id}: {}", escolha.descricao());
+        let resumo = trf!(
+            "owner decided the proposal {id}: {}",
+            "dono decidiu a proposta {id}: {}",
+            escolha.descricao()
+        );
         if let Some(s) = autor.as_deref().and_then(|a| self.sessoes.get(a)) {
             self.diario(s, diario::KIND_PROPOSTA, &resumo);
         }
@@ -1133,24 +1214,33 @@ impl Nucleo {
                 let alvo = autor.filter(|a| self.sessoes.get(a).is_some_and(Sessao::viva));
                 match alvo {
                     Some(a) => {
-                        let t = format!("O dono pediu mudança na proposta {id}: {texto}");
+                        let t = trf!(
+                            "The owner asked for a change in the proposal {id}: {texto}",
+                            "O dono pediu mudança na proposta {id}: {texto}"
+                        );
                         self.mandar_prompt(&a, &t)?;
                         Ok(CorpoServidor::Executado {
                             sessoes: vec![],
-                            mensagem: "Pedido de mudança enviado ao coordenador".into(),
+                            mensagem: tr(
+                                "Change request sent to the coordinator",
+                                "Pedido de mudança enviado ao coordenador",
+                            )
+                            .into(),
                         })
                     }
                     None => Ok(CorpoServidor::Executado {
                         sessoes: vec![],
-                        mensagem:
-                            "Proposta fechada; o autor não está mais vivo para receber a mudança"
-                                .into(),
+                        mensagem: tr(
+                            "Proposal closed; its author is no longer alive to receive the change",
+                            "Proposta fechada; o autor não está mais vivo para receber a mudança",
+                        )
+                        .into(),
                     }),
                 }
             }
             DecisaoProposta::Cancelada => Ok(CorpoServidor::Executado {
                 sessoes: vec![],
-                mensagem: "Proposta cancelada".into(),
+                mensagem: tr("Proposal cancelled", "Proposta cancelada").into(),
             }),
         }
     }
@@ -1170,13 +1260,20 @@ impl Nucleo {
                         Ok(id) => ids.push(id),
                         Err((c, m)) if ids.is_empty() => return Err((c, m)),
                         Err((c, m)) => {
-                            return Err((c, format!("Recrutou {} e parou: {m}", ids.len())));
+                            return Err((
+                                c,
+                                trf!(
+                                    "Recruited {} and stopped: {m}",
+                                    "Recrutou {} e parou: {m}",
+                                    ids.len()
+                                ),
+                            ));
                         }
                     }
                 }
                 let m = match ids.len() {
-                    1 => "Recrutou 1 agente".to_owned(),
-                    k => format!("Recrutou {k} agentes"),
+                    1 => tr("Recruited 1 agent", "Recrutou 1 agente").to_owned(),
+                    k => trf!("Recruited {k} agents", "Recrutou {k} agentes"),
                 };
                 Ok((ids, m))
             }
@@ -1186,20 +1283,24 @@ impl Nucleo {
                 }
                 Ok((
                     sessoes.clone(),
-                    format!(
+                    trf!(
+                        "Dismissing {} {}; 5 s to undo",
                         "Dispensando {} {}; 5 s para desfazer",
                         sessoes.len(),
                         if sessoes.len() == 1 {
-                            "agente"
+                            tr("agent", "agente")
                         } else {
-                            "agentes"
+                            tr("agents", "agentes")
                         }
                     ),
                 ))
             }
             Proposta::Enquadrar { alvo } => {
                 self.gerais(CorpoServidor::Enquadrar { alvo: alvo.clone() });
-                Ok((vec![], format!("Enquadrado: {}", descrever_alvo(&alvo))))
+                Ok((
+                    vec![],
+                    trf!("Framed: {}", "Enquadrado: {}", descrever_alvo(&alvo)),
+                ))
             }
             Proposta::SalvarSquad {
                 escopo,
@@ -1218,7 +1319,7 @@ impl Nucleo {
                             .ok_or_else(|| {
                                 falha(
                                     CodigoErro::PedidoInvalido,
-                                    "Squad do projeto precisa de um projeto: o autor da proposta não está vivo",
+                                    tr("A project squad needs a project: the author of the proposal is not alive", "Squad do projeto precisa de um projeto: o autor da proposta não está vivo"),
                                 )
                             })?;
                         pasta_squads_projeto(&processo::raiz_projeto(&dir))
@@ -1233,7 +1334,12 @@ impl Nucleo {
                 .map_err(|e| falha(CodigoErro::PedidoInvalido, e.to_string()))?;
                 Ok((
                     vec![],
-                    format!("Squad {} salvo (revisão {})", id, s.manifesto.revisao),
+                    trf!(
+                        "Squad {} saved (revision {})",
+                        "Squad {} salvo (revisão {})",
+                        id,
+                        s.manifesto.revisao
+                    ),
                 ))
             }
             Proposta::Convocar {
@@ -1259,7 +1365,11 @@ impl Nucleo {
         if !dir.is_dir() {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!("O diretório {} não existe", dir.display()),
+                trf!(
+                    "The directory {} does not exist",
+                    "O diretório {} não existe",
+                    dir.display()
+                ),
             ));
         }
         let raiz = processo::raiz_projeto(&dir);
@@ -1269,13 +1379,19 @@ impl Nucleo {
             .ok_or_else(|| {
                 falha(
                     CodigoErro::PedidoInvalido,
-                    format!("Não há squad `{squad}`; veja `argos squad listar`"),
+                    trf!(
+                        "There is no squad `{squad}`; see `argos squad list`",
+                        "Não há squad `{squad}`; veja `argos squad list`"
+                    ),
                 )
             })?;
         let sq = entrada.squad.map_err(|e| {
             falha(
                 CodigoErro::PedidoInvalido,
-                format!("O squad `{squad}` não carrega: {e}"),
+                trf!(
+                    "The squad `{squad}` does not load: {e}",
+                    "O squad `{squad}` não carrega: {e}"
+                ),
             )
         })?;
         let agora_ms = self.agora();
@@ -1298,7 +1414,11 @@ impl Nucleo {
         c.preparar_pasta().map_err(|e| {
             falha(
                 CodigoErro::Interno,
-                format!("Não deu para criar {}: {e}", c.pasta.display()),
+                trf!(
+                    "Could not create {}: {e}",
+                    "Não deu para criar {}: {e}",
+                    c.pasta.display()
+                ),
             )
         })?;
         let total = c.membros.len();
@@ -1316,18 +1436,19 @@ impl Nucleo {
             },
         );
         let ids = self.nascer_liberados(n, &id);
-        let ec = self.convocacoes.get(&id).expect("convocação");
+        let ec = self.convocacoes.get(&id).expect("summons");
         if ids.is_empty() {
-            let motivo = ec
-                .bloqueios
-                .values()
-                .next()
-                .cloned()
-                .unwrap_or_else(|| "nenhum membro pôde nascer".into());
+            let motivo =
+                ec.bloqueios.values().next().cloned().unwrap_or_else(|| {
+                    tr("no member could start", "nenhum membro pôde nascer").into()
+                });
             self.convocacoes.remove(&id);
             return Err(falha(
                 CodigoErro::AdaptadorIndisponivel,
-                format!("A convocação {id} não recrutou ninguém: {motivo}"),
+                trf!(
+                    "The summons {id} recruited nobody: {motivo}",
+                    "A convocação {id} não recrutou ninguém: {motivo}"
+                ),
             ));
         }
         let esperam = total - ec.sessoes.len() - ec.bloqueios.len();
@@ -1347,15 +1468,22 @@ impl Nucleo {
             alvo: AlvoEnquadrar::Convocacao(id.clone()),
         });
         let revisao = sq.manifesto.revisao;
-        let mut m = format!(
+        let mut m = trf!(
+            "Summoned the squad {squad} (revision {revisao}): {} of {total} members now, summons {id}",
             "Convocou o squad {squad} (revisão {revisao}): {} de {total} membros agora, convocação {id}",
             ids.len()
         );
         if esperam > 0 {
-            m.push_str(&format!("; {esperam} esperam entregas (depende_de)"));
+            m.push_str(&trf!(
+                "; {esperam} wait for deliverables (depende_de)",
+                "; {esperam} esperam entregas (depende_de)"
+            ));
         }
         if bloqueados > 0 {
-            m.push_str(&format!("; {bloqueados} não nasceram"));
+            m.push_str(&trf!(
+                "; {bloqueados} did not start",
+                "; {bloqueados} não nasceram"
+            ));
         }
         Ok((ids, m))
     }
@@ -1449,6 +1577,8 @@ impl Nucleo {
             self.ultima_varredura = Instant::now();
             self.recarregar_adaptadores();
             self.andar_convocacoes(n);
+            // The owner may have changed the language in Settings.
+            argos_core::lang::load(&self.env, &self.caminhos.preferencias());
             let wr = work_root(&self.env);
             if wr != self.work_root {
                 self.work_root = wr.clone();
@@ -1463,7 +1593,7 @@ impl Nucleo {
                 .get(id)
                 .is_some_and(|s| s.diarios.is_none() && s.viva())
             {
-                let mut s = self.sessoes.remove(id).expect("sessão");
+                let mut s = self.sessoes.remove(id).expect("session");
                 self.preparar_diarios(&mut s);
                 self.sessoes.insert(id.clone(), s);
             }
@@ -1487,7 +1617,11 @@ impl Nucleo {
                 .is_none_or(|(_, t)| t.elapsed() < MANTER_ENCERRADA)
         });
         let l = Self::linha(&MensagemServidor::evento(CorpoServidor::Ressincronizar {
-            motivo: "Mensagens descartadas: a fila deste cliente encheu".into(),
+            motivo: tr(
+                "Messages dropped: the queue of this client is full",
+                "Mensagens descartadas: a fila deste cliente encheu",
+            )
+            .into(),
         }));
         for c in self.clientes.values_mut().filter(|c| c.atrasado) {
             if c.tx.try_send(l.clone()).is_ok() {
@@ -1532,11 +1666,11 @@ impl Nucleo {
         if let Some(pid) = s.pid {
             processo::encerrar(pid, PRAZO_ENCERRAR);
         }
-        let resumo = format!("dispensou {}", s.nome);
-        let s = self.sessoes.get(id).expect("sessão");
+        let resumo = trf!("dismissed {}", "dispensou {}", s.nome);
+        let s = self.sessoes.get(id).expect("session");
         self.diario(s, diario::KIND_DISPENSADO, &resumo);
         self.publicar(id);
-        self.encerrar_sessao(id, "Dispensado".into());
+        self.encerrar_sessao(id, tr("Dismissed", "Dispensado").into());
     }
 
     fn recarregar_adaptadores(&mut self) {
@@ -1567,12 +1701,15 @@ impl Nucleo {
             let depois = self.registro.adaptador(&id);
             let (mensagem, erro) = match &r {
                 Recarga::Ignorado | Recarga::SemMudanca { .. } => continue,
-                Recarga::Novo { .. } => (format!("Adaptador novo: {id}"), None),
+                Recarga::Novo { .. } => (trf!("New adapter: {id}", "Adaptador novo: {id}"), None),
                 Recarga::Invalida { erro, mantida, .. } => (
                     if *mantida {
-                        format!("{id} não carrega; os agentes vivos seguem na última versão válida")
+                        trf!(
+                            "{id} does not load; the live agents stay on the last valid version",
+                            "{id} não carrega; os agentes vivos seguem na última versão válida"
+                        )
                     } else {
-                        format!("{id} não carrega")
+                        trf!("{id} does not load", "{id} não carrega")
                     },
                     Some(erro.to_string()),
                 ),
@@ -1587,11 +1724,20 @@ impl Nucleo {
                     let m = self.aplicar_aos_vivos(&id, &d);
                     if *volta_fabrica {
                         (
-                            format!("Seu {id} foi apagado; vale o de fábrica. {m}"),
+                            trf!(
+                                "Your {id} was deleted; the built-in one is used. {m}",
+                                "Seu {id} foi apagado; vale o de fábrica. {m}"
+                            ),
                             None,
                         )
                     } else {
-                        (format!("O adaptador {id} foi apagado"), None)
+                        (
+                            trf!(
+                                "The adapter {id} was deleted",
+                                "O adaptador {id} foi apagado"
+                            ),
+                            None,
+                        )
                     }
                 }
             };
@@ -1645,16 +1791,26 @@ impl Nucleo {
         let mut partes = Vec::new();
         if !na_hora.is_empty() {
             partes.push(match vivos {
-                0 => format!(
+                0 => trf!(
+                    "{} apply now (no live agent uses {id})",
                     "{} vale agora (nenhum agente vivo usa {id})",
                     nomes(&na_hora)
                 ),
-                1 => format!("{} vale agora para 1 agente vivo", nomes(&na_hora)),
-                k => format!("{} vale agora para {k} agentes vivos", nomes(&na_hora)),
+                1 => trf!(
+                    "{} apply now to 1 live agent",
+                    "{} vale agora para 1 agente vivo",
+                    nomes(&na_hora)
+                ),
+                k => trf!(
+                    "{} apply now to {k} live agents",
+                    "{} vale agora para {k} agentes vivos",
+                    nomes(&na_hora)
+                ),
             });
         }
         if !proximos.is_empty() {
-            partes.push(format!(
+            partes.push(trf!(
+                "{} apply to the next recruits",
                 "{} vale para os próximos recrutas",
                 nomes(&proximos)
             ));
@@ -1682,7 +1838,10 @@ impl Nucleo {
                 pids.push(p);
             }
             self.publicar(&id);
-            self.encerrar_sessao(&id, "O supervisor parou".into());
+            self.encerrar_sessao(
+                &id,
+                tr("The supervisor stopped", "O supervisor parou").into(),
+            );
         }
         pids
     }
@@ -1691,7 +1850,10 @@ impl Nucleo {
 fn so_o_dono(o_que: &str) -> Falha {
     falha(
         CodigoErro::PedidoInvalido,
-        format!("Só o dono pode {o_que}; o coordenador propõe pelo `argos proposta`"),
+        trf!(
+            "Only the owner can {o_que}; the coordinator proposes with `argos proposal`",
+            "Só o dono pode {o_que}; o coordenador propõe pelo `argos proposal`"
+        ),
     )
 }
 
@@ -1705,16 +1867,16 @@ fn primeira_maiuscula(s: &str) -> String {
 
 fn descrever_alvo(a: &AlvoEnquadrar) -> String {
     match a {
-        AlvoEnquadrar::Agente(s) => format!("agente {s}"),
-        AlvoEnquadrar::Projeto(p) => format!("projeto {p}"),
-        AlvoEnquadrar::Convocacao(c) => format!("convocação {c}"),
+        AlvoEnquadrar::Agente(s) => trf!("agent {s}", "agente {s}"),
+        AlvoEnquadrar::Projeto(p) => trf!("project {p}", "projeto {p}"),
+        AlvoEnquadrar::Convocacao(c) => trf!("summons {c}", "convocação {c}"),
     }
 }
 
 fn motivo_fim(e: Option<&Estado>) -> String {
     match e {
         Some(Estado::Encerrado { motivo } | Estado::Erro { motivo }) => motivo.clone(),
-        _ => "Terminou".into(),
+        _ => tr("Finished", "Terminou").into(),
     }
 }
 

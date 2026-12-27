@@ -4,6 +4,8 @@
 //! salvar vira proposta (o supervisor grava depois do ok) e aposentar é recusado (é da biblioteca, do dono).
 //! Convocar sempre passa pelo supervisor, que recruta os membros.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -20,32 +22,37 @@ use crate::servidor::raiz_projeto;
 
 #[derive(Subcommand)]
 pub enum ComandoSquad {
-    /// A biblioteca: squads globais e do projeto (o do projeto vence o global de mesmo id).
+    /// The library: global squads and the project's (the project's one wins over a global one with the same id).
+    #[command(name = "list", alias = "listar")]
     Listar {
-        /// Diretório do projeto (padrão: o atual).
+        /// Directory of the project (default: the current one).
         #[arg(long)]
         dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
-    /// Manifesto e membros de um squad.
+    /// Manifest and members of a squad.
+    #[command(name = "show", alias = "mostrar")]
     Mostrar {
         id: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Grava um squad a partir de uma pasta (`squad.toml` e `membros/<papel>.md`).
+    /// Saves a squad from a folder (`squad.toml` and `membros/<role>.md`).
+    #[command(name = "save", alias = "salvar")]
     Salvar {
         #[command(flatten)]
         salvar: OpcoesSalvar,
     },
-    /// Aposenta um squad (os arquivos ficam).
+    /// Retires a squad (the files stay).
+    #[command(name = "retire", alias = "aposentar")]
     Aposentar {
         id: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Convoca um squad: um agente por membro, na ordem de `depende_de`.
+    /// Summons a squad: one agent per member, in the order of `depende_de`.
+    #[command(name = "summon", alias = "convocar")]
     Convocar {
         id: String,
         #[command(flatten)]
@@ -56,19 +63,27 @@ pub enum ComandoSquad {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum EscopoArg {
     Global,
+    #[value(name = "project", alias = "projeto")]
     Projeto,
 }
 
 #[derive(Args)]
 pub struct OpcoesSalvar {
-    /// Pasta com `squad.toml` e `membros/<papel>.md`.
+    /// Folder with `squad.toml` and `membros/<role>.md`.
+    #[arg(value_name = "FOLDER")]
     pub pasta: PathBuf,
-    #[arg(long, value_enum, default_value_t = EscopoArg::Global)]
+    #[arg(
+        long = "scope",
+        alias = "escopo",
+        value_name = "SCOPE",
+        value_enum,
+        default_value_t = EscopoArg::Global
+    )]
     pub escopo: EscopoArg,
-    /// Revisão sobre a qual a edição foi feita (omitida: squad novo).
-    #[arg(long)]
+    /// Revision that was edited (left out: a new squad).
+    #[arg(long = "base-revision", alias = "revisao-base", value_name = "N")]
     pub revisao_base: Option<u64>,
-    /// Diretório do projeto, para o escopo `projeto` (padrão: o atual).
+    /// Directory of the project, for the scope `project` (default: the current one).
     #[arg(long)]
     pub dir: Option<PathBuf>,
 }
@@ -101,23 +116,26 @@ impl OpcoesSalvar {
 
 #[derive(Args)]
 pub struct OpcoesConvocar {
-    /// A tarefa em texto.
-    #[arg(long)]
+    /// The task, as text.
+    #[arg(long = "task", alias = "tarefa", value_name = "TASK")]
     pub tarefa: String,
-    /// Diretório (padrão: o atual).
+    /// Directory (default: the current one).
     #[arg(long)]
     pub dir: Option<PathBuf>,
     #[arg(long)]
     pub branch: Option<String>,
-    /// Referência (pode repetir).
-    #[arg(long = "ref")]
+    /// Reference (can be repeated).
+    #[arg(long = "ref", value_name = "REFERENCE")]
     pub referencias: Vec<String>,
 }
 
 impl OpcoesConvocar {
     pub fn proposta(&self, squad: String) -> Result<Proposta, Falha> {
         if self.tarefa.trim().is_empty() {
-            return Err(Falha::uso("A convocação precisa da tarefa (`--tarefa`)"));
+            return Err(Falha::uso(tr(
+                "A summons needs the task (`--task`)",
+                "A convocação precisa da tarefa (`--task`)",
+            )));
         }
         Ok(Proposta::Convocar {
             squad,
@@ -132,8 +150,12 @@ impl OpcoesConvocar {
 fn dir(d: Option<PathBuf>) -> Result<PathBuf, Falha> {
     let d = match d {
         Some(d) => d,
-        None => std::env::current_dir()
-            .map_err(|e| Falha::nova(codigo::FALHA, format!("diretório atual: {e}")))?,
+        None => std::env::current_dir().map_err(|e| {
+            Falha::nova(
+                codigo::FALHA,
+                trf!("current directory: {e}", "diretório atual: {e}"),
+            )
+        })?,
     };
     std::fs::canonicalize(&d)
         .map_err(|e| Falha::nova(codigo::NAO_ACHOU, format!("{}: {e}", d.display())))
@@ -173,9 +195,20 @@ fn achar_squad(id: &str, d: Option<PathBuf>) -> Result<EntradaBiblioteca, Falha>
         .ok_or_else(|| {
             Falha::nova(
                 codigo::NAO_ACHOU,
-                format!("Não há squad `{id}`; veja `argos squad listar`"),
+                trf!(
+                    "There is no squad `{id}`; see `argos squad list`",
+                    "Não há squad `{id}`; veja `argos squad list`"
+                ),
             )
         })
+}
+
+/// For the eyes; `--json` has [`escopo_nome`].
+fn scope_label(e: Escopo) -> &'static str {
+    match e {
+        Escopo::Global => "global",
+        Escopo::Projeto => tr("project", "projeto"),
+    }
 }
 
 fn escopo_nome(e: Escopo) -> &'static str {
@@ -205,10 +238,14 @@ pub fn rodar(c: ComandoSquad) -> Resultado {
             let s = gravar_squad(&base, escopo, &t, salvar.revisao_base)
                 .map_err(|e| Falha::nova(codigo::RECUSADO, e.to_string()))?;
             println!(
-                "Squad {} salvo em {} (revisão {}).",
-                s.manifesto.id,
-                s.pasta.display(),
-                s.manifesto.revisao
+                "{}",
+                trf!(
+                    "Squad {} saved in {} (revision {}).",
+                    "Squad {} salvo em {} (revisão {}).",
+                    s.manifesto.id,
+                    s.pasta.display(),
+                    s.manifesto.revisao
+                )
             );
             Ok(())
         }
@@ -216,15 +253,23 @@ pub fn rodar(c: ComandoSquad) -> Resultado {
             if no_coordenador() {
                 return Err(Falha::nova(
                     codigo::RECUSADO,
-                    "Aposentar é do dono, pela biblioteca; o coordenador não aposenta squads",
+                    tr(
+                        "Retiring is for the owner, in the library; the coordinator does not retire squads",
+                        "Aposentar é do dono, pela biblioteca; o coordenador não aposenta squads",
+                    ),
                 ));
             }
             let e = achar_squad(&id, d)?;
             let s = aposentar(&e.pasta, e.escopo)
                 .map_err(|e| Falha::nova(codigo::RECUSADO, e.to_string()))?;
             println!(
-                "Squad {} aposentado (revisão {}).",
-                s.manifesto.id, s.manifesto.revisao
+                "{}",
+                trf!(
+                    "Squad {} retired (revision {}).",
+                    "Squad {} aposentado (revisão {}).",
+                    s.manifesto.id,
+                    s.manifesto.revisao
+                )
             );
             Ok(())
         }
@@ -267,7 +312,11 @@ fn listar(d: Option<PathBuf>, json: bool) -> Resultado {
     }
     if b.is_empty() {
         println!(
-            "Nenhum squad. O coordenador propõe um, ou grave com `argos squad salvar <pasta>`."
+            "{}",
+            tr(
+                "No squads. The coordinator proposes one, or save one with `argos squad save <folder>`.",
+                "Nenhum squad. O coordenador propõe um, ou grave com `argos squad save <pasta>`."
+            )
         );
         return Ok(());
     }
@@ -276,11 +325,11 @@ fn listar(d: Option<PathBuf>, json: bool) -> Resultado {
         .map(|e| match &e.squad {
             Ok(s) => vec![
                 e.id.clone(),
-                escopo_nome(e.escopo).into(),
+                scope_label(e.escopo).into(),
                 if s.manifesto.estado == EstadoSquad::Ativo {
-                    "ativo".into()
+                    tr("active", "ativo").into()
                 } else {
-                    "aposentado".into()
+                    tr("retired", "aposentado").into()
                 },
                 s.manifesto.revisao.to_string(),
                 s.manifesto.membros.len().to_string(),
@@ -288,8 +337,8 @@ fn listar(d: Option<PathBuf>, json: bool) -> Resultado {
             ],
             Err(err) => vec![
                 e.id.clone(),
-                escopo_nome(e.escopo).into(),
-                "erro".into(),
+                scope_label(e.escopo).into(),
+                tr("error", "erro").into(),
                 "—".into(),
                 "—".into(),
                 err.to_string(),
@@ -301,11 +350,11 @@ fn listar(d: Option<PathBuf>, json: bool) -> Resultado {
         tabela(
             &[
                 "SQUAD",
-                "ESCOPO",
-                "ESTADO",
+                tr("SCOPE", "ESCOPO"),
+                tr("STATE", "ESTADO"),
                 "REV",
-                "MEMBROS",
-                "ESPECIALIDADE"
+                tr("MEMBERS", "MEMBROS"),
+                tr("SPECIALTY", "ESPECIALIDADE")
             ],
             &linhas
         )
@@ -318,40 +367,61 @@ fn mostrar(id: &str, d: Option<PathBuf>) -> Resultado {
     let s = e.squad.map_err(|err| {
         Falha::nova(
             codigo::RECUSADO,
-            format!("O squad `{id}` não carrega: {err}"),
+            trf!(
+                "The squad `{id}` does not load: {err}",
+                "O squad `{id}` não carrega: {err}"
+            ),
         )
     })?;
     let m = &s.manifesto;
     println!(
-        "{} ({}) · {} · revisão {}",
-        m.nome,
-        m.id,
-        escopo_nome(s.escopo),
-        m.revisao
+        "{}",
+        trf!(
+            "{} ({}) · {} · revision {}",
+            "{} ({}) · {} · revisão {}",
+            m.nome,
+            m.id,
+            scope_label(s.escopo),
+            m.revisao
+        )
     );
-    println!("Especialidade: {}", m.especialidade);
-    println!("Pronto quando: {}", m.pronto_quando);
+    println!(
+        "{}",
+        trf!("Specialty: {}", "Especialidade: {}", m.especialidade)
+    );
+    println!(
+        "{}",
+        trf!("Done when: {}", "Pronto quando: {}", m.pronto_quando)
+    );
     if let Some(o) = m.orcamento {
-        println!("Orçamento: {}", super::dolares(o));
+        println!("{}", trf!("Budget: {}", "Orçamento: {}", super::dolares(o)));
     }
-    println!("Pasta: {}", s.pasta.display());
-    println!("Membros:");
+    println!("{}", trf!("Folder: {}", "Pasta: {}", s.pasta.display()));
+    println!("{}", tr("Members:", "Membros:"));
     for mb in &m.membros {
         let dep = if mb.depende_de.is_empty() {
             String::new()
         } else {
-            format!(" · depende de {}", mb.depende_de.join(", "))
+            trf!(
+                " · depends on {}",
+                " · depende de {}",
+                mb.depende_de.join(", ")
+            )
         };
         println!(
-            "  {} · {} {}{} · entrega {}{dep}",
-            mb.papel,
-            mb.adaptador,
-            mb.modelo,
-            mb.esforco
-                .as_deref()
-                .map(|e| format!(" ({e})"))
-                .unwrap_or_default(),
-            mb.entrega.arquivo
+            "{}",
+            trf!(
+                "  {} · {} {}{} · delivers {}{dep}",
+                "  {} · {} {}{} · entrega {}{dep}",
+                mb.papel,
+                mb.adaptador,
+                mb.modelo,
+                mb.esforco
+                    .as_deref()
+                    .map(|e| format!(" ({e})"))
+                    .unwrap_or_default(),
+                mb.entrega.arquivo
+            )
         );
     }
     Ok(())

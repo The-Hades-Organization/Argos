@@ -6,6 +6,8 @@
 //! universal de saída: trabalhando se houve saída nos últimos N segundos, senão ocioso. Ciclo de vida do processo
 //! e prazos vencem tudo. O relógio é sempre injetado (`agora_ms`), vindo de `hades_core::clock`.
 
+use crate::lang::tr;
+use crate::trf;
 use serde::{Deserialize, Serialize};
 
 use super::leitores::{LeituraSessao, OpiniaoSessao, casar_tela};
@@ -314,24 +316,31 @@ impl MaquinaEstado {
             Sinal::ProcessoSaiu { codigo } => {
                 self.fim = Some(match codigo {
                     Some(0) => Estado::Encerrado {
-                        motivo: "Terminou".into(),
+                        motivo: tr("Finished", "Terminou").into(),
                     },
                     Some(c) => Estado::Erro {
-                        motivo: format!("O processo saiu com código {c}"),
+                        motivo: trf!(
+                            "The process exited with code {c}",
+                            "O processo saiu com código {c}"
+                        ),
                     },
                     None => Estado::Erro {
-                        motivo: "O processo foi interrompido por um sinal".into(),
+                        motivo: tr(
+                            "The process was interrupted by a signal",
+                            "O processo foi interrompido por um sinal",
+                        )
+                        .into(),
                     },
                 });
             }
             Sinal::Dispensado => {
                 self.fim = Some(Estado::Encerrado {
-                    motivo: "Dispensado".into(),
+                    motivo: tr("Dismissed", "Dispensado").into(),
                 });
             }
             Sinal::SupervisorMorreu => {
                 self.fim = Some(Estado::Encerrado {
-                    motivo: "O supervisor parou".into(),
+                    motivo: tr("The supervisor stopped", "O supervisor parou").into(),
                 });
             }
             Sinal::Respondido => {
@@ -390,7 +399,8 @@ impl MaquinaEstado {
             && agora_ms >= t.prazo_ms
         {
             self.avisos.push(AvisoTroca {
-                mensagem: format!(
+                mensagem: trf!(
+                    "The switch to {} was not confirmed in {} s",
                     "A troca para {} não confirmou em {} s",
                     t.modelo,
                     (t.prazo_ms - t.desde_ms) / 1000
@@ -417,7 +427,8 @@ impl MaquinaEstado {
         if self.erro_prazo {
             return (
                 Estado::Erro {
-                    motivo: format!(
+                    motivo: trf!(
+                        "No ready signal in {} s",
                         "Não deu sinal de pronto em {} s",
                         self.prazo_pronto_ms / 1000
                     ),

@@ -13,6 +13,8 @@
 //! O coordenador não sobe sozinho: nasce no primeiro pedido ao time, pelo adaptador `claude-code` (ou o de
 //! `ARGOS_COORDENADOR` ou da Configuração); sem ele pronto, a coluna diz o motivo.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -325,9 +327,9 @@ enum RespostaIo {
 }
 
 /// O que o supervisor que caiu deixou no log: a última linha depois da partida dele (a do novo pode já estar lá).
-/// A linha de partida ("argos serve: no ar …") não é motivo; sem motivo, vazio.
+/// The start line ("argos serve: up …"; "no ar" before 0.3.0) is no reason; without one, empty.
 fn motivo_no_log(log: &str) -> String {
-    let partida = |l: &str| l.starts_with("argos serve: no ar");
+    let partida = |l: &str| l.starts_with("argos serve: up") || l.starts_with("argos serve: no ar");
     let linhas: Vec<&str> = log
         .lines()
         .map(str::trim)
@@ -593,7 +595,7 @@ impl FonteSupervisor {
         std::thread::Builder::new()
             .name("argos-app-alimentador".into())
             .spawn(move || al.rodar())
-            .expect("thread do alimentador");
+            .expect("feeder thread");
         let (io, io_entrada) = mpsc::channel();
         let (io_saida, io_rx) = mpsc::channel();
         let disco = Disco {
@@ -609,7 +611,7 @@ impl FonteSupervisor {
         std::thread::Builder::new()
             .name("argos-app-disco".into())
             .spawn(move || disco.rodar())
-            .expect("thread do disco");
+            .expect("disk thread");
         let mut m = ModeloDoApp::vazio(agora_ms);
         m.fuso_min = chrono::Local::now().offset().local_minus_utc() / 60;
         m.pasta_estado = o.caminhos.estado.clone();
@@ -702,8 +704,12 @@ impl FonteSupervisor {
         let c = &mut self.m.coordenador;
         c.estado = e.clone();
         c.lendo = match &e.estado {
-            Estado::Iniciando => Some("Subindo e lendo o brief".into()),
-            Estado::Trabalhando => Some("Trabalhando no pedido".into()),
+            Estado::Iniciando => {
+                Some(tr("Starting and reading the brief", "Subindo e lendo o brief").into())
+            }
+            Estado::Trabalhando => {
+                Some(tr("Working on the request", "Trabalhando no pedido").into())
+            }
             _ => None,
         };
         if let Estado::Erro { motivo } | Estado::Encerrado { motivo } = &e.estado
@@ -713,7 +719,10 @@ impl FonteSupervisor {
             c.conversa.push(Fala {
                 quem: Quem::Coordenador,
                 em_ms,
-                texto: format!("Parei: {motivo}. O próximo pedido me sobe de novo."),
+                texto: trf!(
+                    "I stopped: {motivo}. The next request starts me again.",
+                    "Parei: {motivo}. O próximo pedido me sobe de novo."
+                ),
             });
         }
     }
@@ -782,9 +791,9 @@ impl FonteSupervisor {
             .collect();
         for n in orfaos {
             let motivo = if n.fica_ate_decidir {
-                "O supervisor parou".to_owned()
+                tr("The supervisor stopped", "O supervisor parou").to_owned()
             } else {
-                "Encerrado fora desta janela".to_owned()
+                tr("Ended outside this window", "Encerrado fora desta janela").to_owned()
             };
             let r = ResumoSessao {
                 sessao: n.sessao.clone(),
@@ -839,7 +848,7 @@ impl FonteSupervisor {
                 encerrado_em_ms: no.encerrado_em_ms.unwrap_or(self.m.agora_ms),
                 motivo: match a.map(|a| &a.resumo.estado.estado) {
                     Some(Estado::Encerrado { motivo } | Estado::Erro { motivo }) => motivo.clone(),
-                    _ => "encerrado".into(),
+                    _ => tr("ended", "encerrado").into(),
                 },
                 custo_usd: a.and_then(|a| a.resumo.estado.custo_usd),
                 resumo: None,
@@ -917,7 +926,7 @@ impl FonteSupervisor {
                 .map(|mb| MembroConvocado {
                     aguarda: mb.bloqueio.clone().or_else(|| {
                         (!mb.aguarda.is_empty() && mb.sessao.is_none())
-                            .then(|| format!("Aguarda {}", mb.aguarda.join(", ")))
+                            .then(|| trf!("Waiting for {}", "Aguarda {}", mb.aguarda.join(", ")))
                     }),
                     papel: mb.papel,
                     sessao: mb.sessao,
@@ -942,7 +951,7 @@ impl FonteSupervisor {
             .map(|a| a.id().to_owned())
             .collect();
         for s in vivos {
-            self.encerrar_agente(&s, "O supervisor parou", true);
+            self.encerrar_agente(&s, tr("The supervisor stopped", "O supervisor parou"), true);
         }
         self.m.dispensas.clear();
         self.m.convocacoes.clear();
@@ -1022,7 +1031,11 @@ impl FonteSupervisor {
                     .map(|a| a.id().to_owned())
                     .collect();
                 for s in sumiram {
-                    self.encerrar_agente(&s, "Saiu do supervisor", false);
+                    self.encerrar_agente(
+                        &s,
+                        tr("Left the supervisor", "Saiu do supervisor"),
+                        false,
+                    );
                 }
                 self.lista_chegou = true;
                 self.reconciliar_canvas();
@@ -1056,7 +1069,7 @@ impl FonteSupervisor {
                     self.m.coordenador.conversa.push(Fala {
                         quem: Quem::Coordenador,
                         em_ms,
-                        texto: format!("Não subi: {mensagem}"),
+                        texto: trf!("I did not start: {mensagem}", "Não subi: {mensagem}"),
                     });
                 }
                 _ => self.aviso(codigo, mensagem),
@@ -1233,7 +1246,8 @@ impl FonteSupervisor {
             self.m.coordenador.conversa.push(Fala {
                 quem: Quem::Coordenador,
                 em_ms,
-                texto: format!(
+                texto: trf!(
+                    "I propose: {}. Nothing happens before your ok.",
                     "Proponho: {}. Nada acontece antes do seu ok.",
                     p.proposta.resumo()
                 ),
@@ -1355,7 +1369,10 @@ impl FonteSupervisor {
                 }
                 Err(e) => self.aviso(
                     argos_core::protocolo::CodigoErro::Interno,
-                    format!("Não deu para criar a pasta do Hades-Core: {e}"),
+                    trf!(
+                        "Could not create the Hades-Core folder: {e}",
+                        "Não deu para criar a pasta do Hades-Core: {e}"
+                    ),
                 ),
             },
             RespostaIo::Branch { sessao, branch } => {
@@ -1378,13 +1395,16 @@ impl FonteSupervisor {
     fn coordenador_disponivel(&mut self) {
         let id = &self.o.coordenador;
         let motivo = match (self.m.registro.entrada(id), self.m.disponibilidade.get(id)) {
-            (None, _) => Some(format!(
+            (None, _) => Some(trf!(
+                "The coordinator uses the {id} adapter, which does not exist here. See Adapters.",
                 "O coordenador usa o adaptador {id}, que não existe aqui. Veja Adaptadores."
             )),
-            (Some(e), _) if e.adaptador.is_none() => Some(format!(
+            (Some(e), _) if e.adaptador.is_none() => Some(trf!(
+                "The coordinator uses the {id} adapter, which does not load. See Adapters.",
                 "O coordenador usa o adaptador {id}, que não carrega. Veja Adaptadores."
             )),
-            (_, Some(Disponibilidade::Indisponivel { motivo })) => Some(format!(
+            (_, Some(Disponibilidade::Indisponivel { motivo })) => Some(trf!(
+                "The coordinator uses {id}, which is not ready: {}.",
                 "O coordenador usa o {id}, que não está pronto: {}.",
                 motivo.trim_end_matches('.')
             )),
@@ -1412,7 +1432,11 @@ impl FonteSupervisor {
             self.m.coordenador.conversa.push(Fala {
                 quem: Quem::Coordenador,
                 em_ms: agora,
-                texto: "O supervisor não está ligado; mande de novo quando ele voltar.".into(),
+                texto: tr(
+                    "The supervisor is not on; send it again when it is back.",
+                    "O supervisor não está ligado; mande de novo quando ele voltar.",
+                )
+                .into(),
             });
             return;
         }
@@ -1422,13 +1446,16 @@ impl FonteSupervisor {
                 Pendente::Avisar,
             ),
             None => {
-                self.m.coordenador.lendo =
-                    Some(format!("Subindo o coordenador ({})", self.o.coordenador));
+                self.m.coordenador.lendo = Some(trf!(
+                    "Starting the coordinator ({})",
+                    "Subindo o coordenador ({})",
+                    self.o.coordenador
+                ));
                 let pedido = PedidoRecrutar {
                     adaptador: self.o.coordenador.clone(),
                     dir: self.o.dir_inicial.to_string_lossy().into_owned(),
                     prompt_inicial: Some(argos_sessao::prompt_coordenador(Some(&texto))),
-                    nome: Some("Coordenador".into()),
+                    nome: Some(tr("Coordinator", "Coordenador").into()),
                     ..Default::default()
                 };
                 self.pedir(CorpoPedido::Coordenador { pedido }, Pendente::Coordenador);

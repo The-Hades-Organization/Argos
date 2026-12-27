@@ -27,6 +27,7 @@ vt100 = "0.18"
 hades-ui = { git = "https://github.com/The-Hades-Organization/Hades-UI", tag = "v0.3.1" }
 
 [dev-dependencies]
+argos-core = { path = "../argos-core", features = ["portuguese-by-default"] }
 gpui = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 

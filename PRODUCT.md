@@ -59,9 +59,10 @@ de comando sem código por agente. O estado vem do contrato (eventos, arquivo de
 
 ## Brand Commitments
 
-- Família Hades; design system de referência é o Hades-UI v0.3.1. Voz: pt-BR, direta, "ferramenta de operação, não
+- Família Hades; design system de referência é o Hades-UI v0.3.1. Voz: inglês, com pt-BR à escolha; direta, "ferramenta de operação, não
   vitrine". Um nome por conceito (agente, recrutar, dispensar, esperando você).
-- Formatos: data `28/11`, hora `14h05` (24 h), decimal com vírgula, custo `US$ 0,42`.
+- Formatos em pt-BR: data `28/11`, hora `14h05` (24 h), decimal com vírgula, custo `US$ 0,42`. Em inglês: `Nov 28`,
+  `14:05`, decimal com ponto, `US$ 0.42`.
 - Ícones só do Hades-UI (Lucide ISC + próprios MIT, com `argos`). Ícone de marca de terceiro não entra no app.
 
 ## Evidence on Hand

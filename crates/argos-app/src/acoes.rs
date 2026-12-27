@@ -92,35 +92,35 @@ const fn a(tecla: &'static str, area: &'static str, descricao: &'static str) -> 
 
 /// Todos os atalhos, na ordem de registro (os de área depois, para valerem sobre os globais).
 pub const ATALHOS: &[Atalho] = &[
-    a("/", "", "foca o campo do coordenador"),
-    a("j", "", "próxima decisão"),
-    a("k", "", "decisão anterior"),
-    a("enter", "", "aceita a recomendada"),
-    a("1", "", "escolhe a opção 1"),
-    a("2", "", "escolhe a opção 2"),
-    a("3", "", "escolhe a opção 3"),
-    a("4", "", "escolhe a opção 4"),
-    a("5", "", "escolhe a opção 5"),
-    a("6", "", "escolhe a opção 6"),
-    a("7", "", "escolhe a opção 7"),
-    a("8", "", "escolhe a opção 8"),
-    a("9", "", "escolhe a opção 9"),
-    a("t", "", "abre o terminal do agente da decisão"),
-    a("f", "", "abre o foco"),
-    a("escape", "", "volta"),
-    a("r", "", "recrutar"),
-    a("p", "", "prompt no nó selecionado"),
-    a("ctrl-]", "", "devolve o teclado do terminal"),
-    a("ctrl-shift-t", "", "troca o tema"),
-    a("l", "Foco", "recolhe a linha da sessão"),
-    a("m", "Foco", "recolhe a pendência"),
-    a("i", "Foco", "detalhes"),
-    a("d", "Foco", "dispensa"),
-    a("/", "Foco", "busca na saída"),
-    a("o", "Adaptadores", "abre o arquivo"),
-    a("t", "Adaptadores", "testa o adaptador"),
-    a("s", "Squads", "paleta de squads"),
-    a("f", "Squads", "dobra e desdobra"),
+    a("/", "", "focus the coordinator's field"),
+    a("j", "", "next decision"),
+    a("k", "", "previous decision"),
+    a("enter", "", "accept the recommended option"),
+    a("1", "", "choose option 1"),
+    a("2", "", "choose option 2"),
+    a("3", "", "choose option 3"),
+    a("4", "", "choose option 4"),
+    a("5", "", "choose option 5"),
+    a("6", "", "choose option 6"),
+    a("7", "", "choose option 7"),
+    a("8", "", "choose option 8"),
+    a("9", "", "choose option 9"),
+    a("t", "", "open the terminal of the agent of the decision"),
+    a("f", "", "open the focus"),
+    a("escape", "", "go back"),
+    a("r", "", "recruit"),
+    a("p", "", "prompt the selected node"),
+    a("ctrl-]", "", "give the keyboard back from the terminal"),
+    a("ctrl-shift-t", "", "switch the theme"),
+    a("l", "Foco", "collapse the session line"),
+    a("m", "Foco", "collapse the pending request"),
+    a("i", "Foco", "details"),
+    a("d", "Foco", "dismiss"),
+    a("/", "Foco", "search the output"),
+    a("o", "Adaptadores", "open the file"),
+    a("t", "Adaptadores", "test the adapter"),
+    a("s", "Squads", "squad palette"),
+    a("f", "Squads", "fold and unfold"),
 ];
 
 fn acao(at: &Atalho) -> Box<dyn Action> {
@@ -154,7 +154,7 @@ fn acao(at: &Atalho) -> Box<dyn Action> {
         ("Adaptadores", "t") => Box::new(TestarAdaptador),
         ("Squads", "s") => Box::new(PaletaDeSquads),
         ("Squads", "f") => Box::new(DobrarSquad),
-        _ => unreachable!("atalho sem ação: {at:?}"),
+        _ => unreachable!("shortcut without an action: {at:?}"),
     }
 }
 
@@ -174,9 +174,9 @@ pub fn registrar_teclas(cx: &mut App) {
         .map(|at| {
             let p = predicado(at);
             let pred = KeyBindingContextPredicate::parse(&p)
-                .unwrap_or_else(|e| panic!("contexto inválido {p}: {e}"));
+                .unwrap_or_else(|e| panic!("invalid context {p}: {e}"));
             KeyBinding::load(at.tecla, acao(at), Some(Rc::new(pred)), false, None, cx)
-                .unwrap_or_else(|e| panic!("atalho inválido {at:?}: {e}"))
+                .unwrap_or_else(|e| panic!("invalid shortcut {at:?}: {e}"))
         })
         .collect();
     cx.bind_keys(ligacoes);

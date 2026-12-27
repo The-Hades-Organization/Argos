@@ -1,5 +1,7 @@
 //! Conexão síncrona com o supervisor: um pedido, a resposta dele; os eventos que chegam no meio ficam guardados.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, Read};
@@ -35,11 +37,31 @@ pub enum ErroCliente {
 impl fmt::Display for ErroCliente {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ErroCliente::SemSupervisor => f.write_str("o supervisor não está rodando"),
-            ErroCliente::NaoResponde(m) => write!(f, "o supervisor não responde: {m}"),
-            ErroCliente::Caiu => f.write_str("a conexão com o supervisor caiu"),
+            ErroCliente::SemSupervisor => f.write_str(tr(
+                "the supervisor is not running",
+                "o supervisor não está rodando",
+            )),
+            ErroCliente::NaoResponde(m) => write!(
+                f,
+                "{}",
+                trf!(
+                    "the supervisor does not respond: {m}",
+                    "o supervisor não responde: {m}"
+                )
+            ),
+            ErroCliente::Caiu => f.write_str(tr(
+                "the connection with the supervisor dropped",
+                "a conexão com o supervisor caiu",
+            )),
             ErroCliente::Servidor { mensagem, .. } => f.write_str(mensagem),
-            ErroCliente::Protocolo(m) => write!(f, "resposta inesperada do supervisor: {m}"),
+            ErroCliente::Protocolo(m) => write!(
+                f,
+                "{}",
+                trf!(
+                    "unexpected answer from the supervisor: {m}",
+                    "resposta inesperada do supervisor: {m}"
+                )
+            ),
         }
     }
 }
@@ -49,7 +71,7 @@ impl std::error::Error for ErroCliente {}
 fn de_io(e: io::Error) -> ErroCliente {
     match e.kind() {
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
-            ErroCliente::NaoResponde("passou do prazo sem resposta".into())
+            ErroCliente::NaoResponde(tr("no answer in time", "passou do prazo sem resposta").into())
         }
         io::ErrorKind::BrokenPipe
         | io::ErrorKind::ConnectionReset
@@ -80,7 +102,9 @@ impl Linhas {
                 }
             }
             if self.resto.len() > LINHA_MAXIMA {
-                return Err(ErroCliente::Protocolo("mensagem grande demais".into()));
+                return Err(ErroCliente::Protocolo(
+                    tr("message too large", "mensagem grande demais").into(),
+                ));
             }
             let mut buf = [0u8; 64 * 1024];
             let n = self.s.read(&mut buf).map_err(de_io)?;
@@ -114,7 +138,8 @@ impl Conexao {
     ) -> Result<Conexao, ErroCliente> {
         let s = UnixStream::connect(c.socket()).map_err(|e| match vida(c) {
             Vida::Morto => ErroCliente::SemSupervisor,
-            Vida::Vivo { pid } => ErroCliente::NaoResponde(format!(
+            Vida::Vivo { pid } => ErroCliente::NaoResponde(trf!(
+                "the process {} is alive, but the socket refused ({e})",
                 "o processo {} está vivo, mas o socket recusou ({e})",
                 pid.map_or_else(|| "?".to_owned(), |p| p.to_string())
             )),

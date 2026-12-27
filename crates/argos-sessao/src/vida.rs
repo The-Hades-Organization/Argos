@@ -1,6 +1,7 @@
 //! Vida do supervisor: o pidfile (`<estado>/argos-serve.pid`) fica com lock enquanto o supervisor vive. Lock solto é
 //! supervisor morto, mesmo que o pid tenha sido reaproveitado por outro processo.
 
+use argos_core::trf;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -76,13 +77,24 @@ pub fn subir(c: &Caminhos, programa: &Path) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .map_err(|e| format!("não deu para rodar `{} serve`: {e}", programa.display()))?;
+        .map_err(|e| {
+            trf!(
+                "could not run `{} serve`: {e}",
+                "não deu para rodar `{} serve`: {e}",
+                programa.display()
+            )
+        })?;
     if saida.status.success() {
         return Ok(());
     }
     let erro = String::from_utf8_lossy(&saida.stderr).trim().to_owned();
     Err(if erro.is_empty() {
-        format!("`{} serve` saiu com {}", programa.display(), saida.status)
+        trf!(
+            "`{} serve` exited with {}",
+            "`{} serve` saiu com {}",
+            programa.display(),
+            saida.status
+        )
     } else {
         erro
     })

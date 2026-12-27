@@ -1,6 +1,8 @@
 //! Squads sem gpui: da biblioteca e do histórico do `argos-core` para a paleta, a planta, o balão e a faixa; e a
 //! sequência proposta → solto → convocando → convocado.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 
 use argos_core::canvas::EntradaHistorico;
@@ -12,9 +14,9 @@ use crate::modelo::{
     UsoDoSquad,
 };
 
-/// Valor em reais-estilo: "US$ 1,22".
+/// "US$ 1.22", or "US$ 1,22" in Portuguese.
 pub fn dinheiro(v: f64) -> String {
-    format!("US$ {:.2}", v).replace('.', ",")
+    format!("US$ {}", argos_core::decimal(v, 2))
 }
 
 /// Uma convocação passada, juntando os agentes do histórico que vieram dela.
@@ -51,7 +53,19 @@ pub fn squad_da_convocacao(id: &str) -> &str {
 /// Motivos de encerramento que contam como entrega.
 fn motivo_ok(m: &str) -> bool {
     let m = m.to_lowercase();
-    m.contains("pronto") || m.contains("entreg") || m.contains("dispensado") || m == "fim"
+    // The history keeps the text of the language it was written in.
+    [
+        "pronto",
+        "entreg",
+        tr("dismissed", "dispensado"),
+        "done",
+        "ready",
+        "deliver",
+        "dismissed",
+    ]
+    .iter()
+    .any(|x| m.contains(x))
+        || m == "fim"
 }
 
 /// Agrupa o histórico por convocação, da mais nova para a mais velha.
@@ -67,14 +81,14 @@ pub fn convocacoes(h: &[EntradaHistorico]) -> Vec<ConvocacaoPassada> {
             fim_ms: 0,
             custo: 0.0,
             ok: true,
-            resultado: "Pronto".into(),
+            resultado: tr("Ready", "Pronto").into(),
             alvo: e.projeto.clone().unwrap_or_default(),
         });
         x.fim_ms = x.fim_ms.max(e.encerrado_em_ms);
         x.custo += e.custo_usd.unwrap_or(0.0);
         if !motivo_ok(&e.motivo) && x.ok {
             x.ok = false;
-            x.resultado = format!("Parou: {} {}", e.nome, e.motivo);
+            x.resultado = trf!("Stopped: {} {}", "Parou: {} {}", e.nome, e.motivo);
         }
     }
     let mut v: Vec<_> = m.into_values().collect();
@@ -94,7 +108,7 @@ pub fn dia(ms: i64) -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let mes = if mp < 10 { mp + 3 } else { mp - 9 };
-    format!("{d:02}/{mes:02}")
+    crate::modelo::formato::day(mes as u32, d as u32)
 }
 
 /// Os papéis na ordem em que trabalham (dependências primeiro).
@@ -116,7 +130,7 @@ pub fn uso(e: &EntradaBiblioteca, passadas: &[ConvocacaoPassada]) -> UsoDoSquad 
                     .map(|f| f.to_string_lossy().into_owned())
                     .unwrap_or_else(|| "squad.toml".into()),
                 erro: match err.linha {
-                    Some(l) => format!("linha {l}: {}", err.mensagem),
+                    Some(l) => trf!("line {l}: {}", "linha {l}: {}", err.mensagem),
                     None => err.mensagem.clone(),
                 },
             };
@@ -125,15 +139,16 @@ pub fn uso(e: &EntradaBiblioteca, passadas: &[ConvocacaoPassada]) -> UsoDoSquad 
     let minhas: Vec<_> = passadas.iter().filter(|c| c.squad == e.id).collect();
     if s.manifesto.estado == EstadoSquad::Aposentado {
         return UsoDoSquad::Aposentado(match minhas.first() {
-            Some(c) => format!("aposentado · última {}", dia(c.fim_ms)),
-            None => "aposentado".into(),
+            Some(c) => trf!("retired · last {}", "aposentado · última {}", dia(c.fim_ms)),
+            None => tr("retired", "aposentado").into(),
         });
     }
     if minhas.is_empty() {
         return UsoDoSquad::Proposta;
     }
     let media = minhas.iter().map(|c| c.custo).sum::<f64>() / minhas.len() as f64;
-    UsoDoSquad::Convocado(format!(
+    UsoDoSquad::Convocado(trf!(
+        "{}× · {} on average · last {}",
         "{}× · {} em média · última {}",
         minhas.len(),
         dinheiro(media),
@@ -223,7 +238,7 @@ pub fn custo_estimado(
         let media = minhas.iter().map(|c| c.custo).sum::<f64>() / minhas.len() as f64;
         return Some(format!("~{}", dinheiro(media)));
     }
-    m.orcamento.map(|o| format!("até {}", dinheiro(o)))
+    m.orcamento.map(|o| trf!("up to {}", "até {}", dinheiro(o)))
 }
 
 /// A planta de um manifesto, com o estado de cada papel. `anterior` marca o que mudou numa edição.
@@ -259,7 +274,7 @@ pub fn planta(
                 estado: match (era, novo) {
                     (Some(era), _) => EstadoDoPapel::Mudou { era },
                     (None, true) => EstadoDoPapel::Mudou {
-                        era: "papel novo".into(),
+                        era: tr("new role", "papel novo").into(),
                     },
                     _ => estado.clone(),
                 },
@@ -320,8 +335,8 @@ pub fn mudancas(novo: &Manifesto, anterior: &Manifesto) -> usize {
 /// "1 mudança", "3 mudanças".
 pub fn texto_de_mudancas(n: usize) -> String {
     match n {
-        1 => "1 mudança".into(),
-        n => format!("{n} mudanças"),
+        1 => tr("1 change", "1 mudança").into(),
+        n => trf!("{n} changes", "{n} mudanças"),
     }
 }
 
@@ -436,7 +451,7 @@ pub fn balao(
         squad: nome.to_owned(),
         membros,
         worktree: worktree.to_owned(),
-        custo_estimado: custo.unwrap_or_else(|| "sem estimativa".into()),
+        custo_estimado: custo.unwrap_or_else(|| tr("no estimate", "sem estimativa").into()),
         estado,
     })
 }
@@ -477,11 +492,11 @@ pub fn faixa(
     estimado: Option<&str>,
     celulas: &[CelulaVm],
 ) -> FaixaDoSquadVm {
-    let mut resumo = format!("convocado {hora}");
+    let mut resumo = trf!("summoned {hora}", "convocado {hora}");
     if let Some(g) = gasto {
         resumo.push_str(&format!(" · {}", dinheiro(g)));
         if let Some(e) = estimado {
-            resumo.push_str(&format!(" de {e}"));
+            resumo.push_str(&trf!(" of {e}", " de {e}"));
         }
     }
     let pronto = !celulas.is_empty()
@@ -520,7 +535,7 @@ pub fn celulas_iniciais(m: &Manifesto) -> Vec<CelulaVm> {
                         })
                         .unwrap_or_default();
                     EstadoDoAgente::new(crate::modelo::Estado::Iniciando)
-                        .rotulo(format!("Aguarda {arq}"))
+                        .rotulo(trf!("Waiting for {arq}", "Aguarda {arq}"))
                 }
             };
             CelulaVm {

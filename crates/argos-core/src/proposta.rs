@@ -1,6 +1,8 @@
 //! Propostas do coordenador: o que ele quer fazer e que muda o canvas ou o disco. Cada uma vira pendência do tipo
 //! proposta e só executa depois que o dono aceita.
 
+use crate::lang::tr;
+use crate::trf;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -95,21 +97,30 @@ impl Proposta {
     pub fn resumo(&self) -> String {
         match self {
             Proposta::Recrutar { agentes, .. } => match agentes.len() {
-                1 => format!("Recrutar 1 agente ({})", agentes[0].adaptador),
-                n => format!("Recrutar {n} agentes"),
+                1 => trf!(
+                    "Recruit 1 agent ({})",
+                    "Recrutar 1 agente ({})",
+                    agentes[0].adaptador
+                ),
+                n => trf!("Recruit {n} agents", "Recrutar {n} agentes"),
             },
             Proposta::Dispensar { sessoes } => match sessoes.len() {
-                1 => "Dispensar 1 agente".into(),
-                n => format!("Dispensar {n} agentes"),
+                1 => tr("Dismiss 1 agent", "Dispensar 1 agente").into(),
+                n => trf!("Dismiss {n} agents", "Dispensar {n} agentes"),
             },
             Proposta::SalvarSquad {
                 id, revisao_base, ..
             } => match revisao_base {
-                None => format!("Salvar o squad {id}"),
-                Some(r) => format!("Editar o squad {id} (revisão {r})"),
+                None => trf!("Save the squad {id}", "Salvar o squad {id}"),
+                Some(r) => trf!(
+                    "Edit the squad {id} (revision {r})",
+                    "Editar o squad {id} (revisão {r})"
+                ),
             },
-            Proposta::Convocar { squad, .. } => format!("Convocar o squad {squad}"),
-            Proposta::Enquadrar { .. } => "Enquadrar".into(),
+            Proposta::Convocar { squad, .. } => {
+                trf!("Summon the squad {squad}", "Convocar o squad {squad}")
+            }
+            Proposta::Enquadrar { .. } => tr("Frame", "Enquadrar").into(),
         }
     }
 }

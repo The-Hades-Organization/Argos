@@ -1,5 +1,7 @@
 //! Paleta de squads (`S`): busca, os squads salvos, o selecionado aberto com as últimas convocações.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -144,8 +146,8 @@ impl RenderOnce for ItemDaPaleta {
                     .id("abrir-arquivo")
                     .cursor_pointer()
                     .role(Role::Link)
-                    .aria_label("Abrir o arquivo")
-                    .child("Abrir o arquivo");
+                    .aria_label(tr("Open the file", "Abrir o arquivo"))
+                    .child(tr("Open the file", "Abrir o arquivo"));
                 if let Some(f) = self.ao_abrir_arquivo.clone() {
                     abrir = abrir.on_click(move |e, w, cx| f(e, w, cx));
                 }
@@ -199,7 +201,7 @@ fn convocacoes(vm: &PaletaDeSquadsVm, t: &Tema, ao_historico: Option<AoClicar>) 
             div()
                 .estilo(tipo::LABEL)
                 .text_color(t.text_muted)
-                .child("Últimas convocações"),
+                .child(tr("Last summons", "Últimas convocações")),
         );
     for cv in &vm.historico {
         c = c.child(
@@ -241,7 +243,11 @@ fn convocacoes(vm: &PaletaDeSquadsVm, t: &Tema, ao_historico: Option<AoClicar>) 
     }
     let mut ver = Botao::new(
         "ver-historico",
-        SharedString::from(format!("Ver as {} no Histórico", vm.total_convocacoes)),
+        SharedString::from(trf!(
+            "See all {} in History",
+            "Ver as {} no Histórico",
+            vm.total_convocacoes
+        )),
     )
     .fantasma()
     .tamanho(Tamanho::Xs)
@@ -328,7 +334,7 @@ impl RenderOnce for PaletaDeSquads {
                     t.text
                 })
                 .child(SharedString::from(if vm.busca.is_empty() {
-                    "Buscar squad".to_owned()
+                    tr("Search squads", "Buscar squad").to_owned()
                 } else {
                     vm.busca.clone()
                 }))
@@ -361,7 +367,7 @@ impl RenderOnce for PaletaDeSquads {
                             .estilo(tipo::CAPTION)
                             .peso(400.0)
                             .text_color(t.text_muted)
-                            .child("arraste para o canvas"),
+                            .child(tr("drag to the canvas", "arraste para o canvas")),
                     ),
             )
             .child(busca);
@@ -370,18 +376,19 @@ impl RenderOnce for PaletaDeSquads {
             .max_h(px(560.0))
             .overflow_y_scroll()
             .role(Role::List)
-            .aria_label("Squads salvos");
+            .aria_label(tr("Saved squads", "Squads salvos"));
         if vm.vazia() || vm.sem_resultado() {
             let (titulo, texto) = if vm.vazia() {
                 (
-                    Some("Nenhum squad salvo"),
-                    "Peça um ao coordenador ou crie do zero. Cada squad é um arquivo em squads/."
+                    Some(tr("No saved squad", "Nenhum squad salvo")),
+                    tr("Ask the coordinator for one or start from scratch. Each squad is a file in squads/.", "Peça um ao coordenador ou crie do zero. Cada squad é um arquivo em squads/.")
                         .to_owned(),
                 )
             } else {
                 (
                     None,
-                    format!(
+                    trf!(
+                        "No squad with \"{}\". Search by role or agent type.",
                         "Nenhum squad com \"{}\". Busque por papel ou tipo de agente.",
                         vm.busca
                     ),
@@ -429,7 +436,7 @@ impl RenderOnce for PaletaDeSquads {
                 lista = lista.child(item);
             }
         }
-        let mut novo = Botao::new("novo-squad", "Novo squad")
+        let mut novo = Botao::new("novo-squad", tr("New squad", "Novo squad"))
             .fantasma()
             .tamanho(Tamanho::Xs)
             .com_icone(IconName::Plus)
@@ -446,9 +453,9 @@ impl RenderOnce for PaletaDeSquads {
             .child(div().flex_1());
         if vm.aposentados > 0 {
             let rotulo = if vm.aposentados == 1 {
-                "1 aposentado".to_owned()
+                tr("1 retired", "1 aposentado").to_owned()
             } else {
-                format!("{} aposentados", vm.aposentados)
+                trf!("{} retired", "{} aposentados", vm.aposentados)
             };
             let mut b = Botao::new("aposentados", SharedString::from(rotulo))
                 .fantasma()

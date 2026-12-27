@@ -1,5 +1,8 @@
 //! View-models da tela Adaptadores: lista, seção do contrato e passos do teste.
 
+use argos_core::tr;
+use argos_core::trf;
+
 /// Estado de um adaptador na lista. Forma e palavra, nunca só cor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EstadoDoAdaptador {
@@ -25,13 +28,18 @@ pub enum TomDoEstado {
 impl EstadoDoAdaptador {
     pub fn palavra(self) -> &'static str {
         match self {
-            EstadoDoAdaptador::Pronto => "pronto",
-            EstadoDoAdaptador::NaoCarrega => "não carrega",
-            EstadoDoAdaptador::ProgramaNaoEncontrado => "programa não encontrado",
-            EstadoDoAdaptador::ArquivoApagado => "arquivo apagado",
-            EstadoDoAdaptador::ContratoMaisNovo => "contrato mais novo · campos ignorados",
-            EstadoDoAdaptador::NaoLido => "não lido",
-            EstadoDoAdaptador::Testando => "testando",
+            EstadoDoAdaptador::Pronto => tr("ready", "pronto"),
+            EstadoDoAdaptador::NaoCarrega => tr("does not load", "não carrega"),
+            EstadoDoAdaptador::ProgramaNaoEncontrado => {
+                tr("program not found", "programa não encontrado")
+            }
+            EstadoDoAdaptador::ArquivoApagado => tr("file deleted", "arquivo apagado"),
+            EstadoDoAdaptador::ContratoMaisNovo => tr(
+                "newer contract · fields ignored",
+                "contrato mais novo · campos ignorados",
+            ),
+            EstadoDoAdaptador::NaoLido => tr("not read", "não lido"),
+            EstadoDoAdaptador::Testando => tr("testing", "testando"),
         }
     }
 
@@ -80,8 +88,8 @@ impl ItemDeAdaptador {
     pub fn texto_vivos(&self) -> Option<String> {
         match self.vivos {
             0 => None,
-            1 => Some("1 vivo".to_owned()),
-            n => Some(format!("{n} vivos")),
+            1 => Some(tr("1 alive", "1 vivo").to_owned()),
+            n => Some(trf!("{n} alive", "{n} vivos")),
         }
     }
 
@@ -133,8 +141,14 @@ pub enum QuandoVale {
 impl QuandoVale {
     pub fn texto(self) -> &'static str {
         match self {
-            QuandoVale::NaHoraParaOsVivos => "vale na hora para os vivos",
-            QuandoVale::ParaOsProximosRecrutas => "vale para os próximos recrutas",
+            QuandoVale::NaHoraParaOsVivos => tr(
+                "applies at once to live agents",
+                "vale na hora para os vivos",
+            ),
+            QuandoVale::ParaOsProximosRecrutas => tr(
+                "applies to the next recruits",
+                "vale para os próximos recrutas",
+            ),
         }
     }
 }
@@ -166,14 +180,14 @@ impl ParteDoContrato {
 
     pub fn titulo(self) -> &'static str {
         match self {
-            ParteDoContrato::Identidade => "Identidade",
-            ParteDoContrato::Iniciar => "Iniciar",
-            ParteDoContrato::MandarPrompt => "Mandar prompt",
-            ParteDoContrato::Comandos => "Comandos",
-            ParteDoContrato::LerEstado => "Ler estado",
-            ParteDoContrato::Responder => "Responder",
-            ParteDoContrato::CustoEContexto => "Custo e contexto",
-            ParteDoContrato::TrocarModelo => "Trocar modelo",
+            ParteDoContrato::Identidade => tr("Identity", "Identidade"),
+            ParteDoContrato::Iniciar => tr("Start", "Iniciar"),
+            ParteDoContrato::MandarPrompt => tr("Send prompt", "Mandar prompt"),
+            ParteDoContrato::Comandos => tr("Commands", "Comandos"),
+            ParteDoContrato::LerEstado => tr("Read state", "Ler estado"),
+            ParteDoContrato::Responder => tr("Answer", "Responder"),
+            ParteDoContrato::CustoEContexto => tr("Cost and context", "Custo e contexto"),
+            ParteDoContrato::TrocarModelo => tr("Switch model", "Trocar modelo"),
         }
     }
 
@@ -197,16 +211,30 @@ impl ParteDoContrato {
     /// O que falta quando a parte não é declarada.
     pub fn consequencia_se_ausente(self) -> &'static str {
         match self {
-            ParteDoContrato::Comandos => "O prompt não lista comandos deste tipo.",
-            ParteDoContrato::LerEstado => "O estado vem só da tela e aparece como inferido.",
-            ParteDoContrato::Responder => "As decisões deste tipo pedem abrir o terminal.",
-            ParteDoContrato::CustoEContexto => {
-                "O nó e o foco não mostram custo nem contexto deste tipo."
-            }
-            ParteDoContrato::TrocarModelo => {
-                "O foco mostra Trocar modelo desabilitado, com este motivo."
-            }
-            _ => "Parte obrigatória: o adaptador não carrega sem ela.",
+            ParteDoContrato::Comandos => tr(
+                "The prompt does not list commands for this type.",
+                "O prompt não lista comandos deste tipo.",
+            ),
+            ParteDoContrato::LerEstado => tr(
+                "The state comes from the screen only and shows as inferred.",
+                "O estado vem só da tela e aparece como inferido.",
+            ),
+            ParteDoContrato::Responder => tr(
+                "The decisions of this type ask you to open the terminal.",
+                "As decisões deste tipo pedem abrir o terminal.",
+            ),
+            ParteDoContrato::CustoEContexto => tr(
+                "The node and the focus do not show cost or context for this type.",
+                "O nó e o foco não mostram custo nem contexto deste tipo.",
+            ),
+            ParteDoContrato::TrocarModelo => tr(
+                "The focus shows Switch model disabled, with this reason.",
+                "O foco mostra Trocar modelo desabilitado, com este motivo.",
+            ),
+            _ => tr(
+                "Required part: the adapter does not load without it.",
+                "Parte obrigatória: o adaptador não carrega sem ela.",
+            ),
         }
     }
 }

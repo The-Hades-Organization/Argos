@@ -62,7 +62,7 @@ argos-app                 # opens the canvas on the real supervisor (starts one 
 argos-app --demo          # fake data, no supervisor or agents: for getting to know the screens
 ```
 
-- **R** opens Recrutar (recruit): two letters filter the type, **Enter** recruits with the fields of the last agent of
+- **R** opens Recruit: two letters filter the type, **Enter** recruits with the fields of the last agent of
   that type in the project, **Tab** edits first.
 - Each agent is a node with its own terminal. Clicking the terminal gives it the keyboard (all keys go to the agent,
   including **Esc**); **Ctrl+]** gives the keyboard back to the canvas. **P** opens the prompt field of the selected
@@ -72,16 +72,28 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
 - **F** opens the agent in focus (full screen); **Esc** goes back to the canvas with the same framing. In focus, **D**
   dismisses the agent (5 s to undo).
 - Dragging the background pans; **Ctrl** + wheel (or pinch) zooms; dragging a node's header moves the node.
-- "Peça ao time" (ask the team), at the top of the column, goes to the coordinator. It is created on the first request
-  (`claude-code` adapter, or the one in `ARGOS_COORDENADOR`), and not before: opening the app does not start a paid
+- "Ask the team", at the top of the column, goes to the coordinator. It is created on the first request
+  (`claude-code` adapter, or the one chosen in Settings or in `ARGOS_COORDENADOR`), and not before: opening the app does not start a paid
   agent. Its cost appears separately in the bar.
-- **Adaptadores** (adapters, in the rail) shows the contract of each adapter, reloads when the file changes and tests it
+- **Adapters** (in the rail) shows the contract of each adapter, reloads when the file changes and tests it
   (**T**): a trial agent starts separately, the contract steps appear one by one and the cost comes at the end; **Esc**
   stops the test.
 - **Squads**: **S** opens the palette; choosing a squad and dropping it on the board asks for the task; the confirmation
   shows the estimated cost before summoning. Members with `depende_de` (depends on) wait for the declared deliverable
   (the file must exist and not be empty). The wait survives a supervisor crash: if the agent that owes the deliverable went
-  down with it, recruit it again within 24 h. `argos parar` cancels the waits.
+  down with it, recruit it again within 24 h. `argos stop` cancels the waits.
+- **Settings** (at the foot of the rail) has the theme, the motion, the coordinator's adapter, a daily cost limit, which
+  only warns in the status bar, and the language. **Up**/**Down** move between rows and **Left**/**Right** change the
+  choice, applied and saved at once in `<state>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`,
+  `ARGOS_MOVIMENTO=0` and `ARGOS_LANG` win over the file.
+
+### Language
+
+The app and the CLI start in English. For Brazilian Portuguese, pick it in **Settings**, or set `ARGOS_LANG=pt-BR` for
+one command or for the whole session. The choice in Settings also applies to the CLI, to the supervisor and to the
+brief of the next coordinator. Commands and options are the same in both languages, and the Portuguese names that 0.2.0
+had (`argos listar`, `argos adaptadores testar`, `--texto`) still work. The names inside files (`depende_de`, the
+sections of a squad brief, the keys of `--json`) do not change with the language.
 
 The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
 `<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default
@@ -97,30 +109,30 @@ not bring down any agent; stopping the supervisor ends them all, with the reason
 
 ```sh
 argos serve                      # starts detached from the terminal (log in <state>/argos-serve.log)
-argos serve --primeiro-plano     # runs in this terminal
-argos parar                      # ends the supervisor and the agents
+argos serve --foreground         # runs in this terminal
+argos stop                       # ends the supervisor and the agents
 ```
 
-The CLI starts the supervisor by itself when a command needs it (`recrutar`, `coordenador`, `convocar`).
+The CLI starts the supervisor by itself when a command needs it (`recruit`, `coordinator`, `summon`).
 
 ```sh
-argos recrutar claude-code --dir ~/proj --modelo sonnet --prompt "review PR 12"
-argos recrutar shell --prompt -  < roteiro.txt     # `-` reads from standard input
-argos listar [--json]
-argos estado <agent> [--json]    # state, pending request and numbered options
-argos tela <agent> [--linhas 20]
+argos recruit claude-code --dir ~/proj --model sonnet --prompt "review PR 12"
+argos recruit shell --prompt -  < script.txt     # `-` reads from standard input
+argos list [--json]
+argos state <agent> [--json]    # state, pending request and numbered options
+argos screen <agent> [--lines 20]
 argos prompt <agent> "text"
-argos responder <agent> recomendada | 2 | permitir | sempre | negar | aprovar | recusar
-argos responder <agent> --texto "blue"           # question with a free-text answer
-argos dispensar <agent>          # 5 s to undo
-argos desfazer [token]
-argos trocar-modelo <agent> opus
-argos enquadrar agente|projeto|convocacao <id>
-argos adaptadores listar | testar <id>
-argos squad listar | mostrar <id> | salvar <folder> | aposentar <id> | convocar <id> --tarefa "…"
-argos coordenador [--adaptador claude-code]       # only one alive; --mostrar-brief prints the brief
-argos proposta listar | decidir <id> aceitar|mudar|cancelar [--texto …]
-argos proposta recrutar <type> --quantos 3 --custo 2.5 | dispensar … | enquadrar … | convocar … | salvar-squad …
+argos answer <agent> recommended | 2 | allow | always | deny | approve | decline
+argos answer <agent> --text "blue"           # question with a free-text answer
+argos dismiss <agent>           # 5 s to undo
+argos undo [token]
+argos switch-model <agent> opus
+argos frame agent|project|summons <id>
+argos adapters list | test <id>
+argos squad list | show <id> | save <folder> | retire <id> | summon <id> --task "…"
+argos coordinator [--adapter claude-code]       # only one alive; --show-brief prints the brief
+argos proposal list | decide <id> accept|change|cancel [--text …]
+argos proposal recruit <type> --count 3 --cost 2.5 | dismiss … | frame … | summon … | save-squad …
 ```
 
 `<agent>` accepts the session id, the node name or the beginning of either. Exit codes: 0 ok, 1 failure, 2 invalid
@@ -137,12 +149,11 @@ Supervisor rules:
   agent).
 - **Coordinator.** The supervisor checks the process of whoever connects (`SO_PEERCRED`): if it descends from the
   coordinator's process, everything that changes the canvas or the disk (recruiting, dismissing, framing, saving or
-  summoning a squad) becomes a proposal in the decision box and only runs after **Aceitar** (accept). Answering pending
+  summoning a squad) becomes a proposal in the decision box and only runs after **Accept**. Answering pending
   requests, writing to another agent's terminal, switching models and deciding proposals are refused. `ARGOS_SESSAO` and
   `ARGOS_PAPEL` go into the agents' environment only as information.
-- **Adapter reload.** The `<config>/adapters` folder is checked every second. Ler estado (read state), Responder
-  (answer), Comandos (commands), Custo e contexto (cost and context) and Trocar modelo (switch model) apply at once to
-  live agents; Identidade (identity), Iniciar (start) and Mandar prompt (send prompt) apply to the next recruits. If a
+- **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
+  context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
   version does not load, live agents stay on the last valid one, and the app receives the error.
 - **A slow client** does not block anyone: each client has a limited queue; when it is full, messages are dropped and
   the client receives `ressincronizar` (resync). An agent that crashes does not bring down the others.
@@ -153,23 +164,21 @@ Supervisor rules:
 ## Status
 
 Version 0.2.0, the first with published binaries, for Linux x86_64. Argos is pre-1.0: commands and file formats can still
-change between versions, and [CHANGELOG.md](CHANGELOG.md) says what did. The interface and the CLI are in Brazilian
-Portuguese. The core (`argos-core`) has the adapter contract (eight parts, with the built-in ones
+change between versions, and [CHANGELOG.md](CHANGELOG.md) says what did. The interface and the CLI are in English,
+with Brazilian Portuguese to choose. The core (`argos-core`) has the adapter contract (eight parts, with the built-in ones
 for Claude Code, Codex, Gemini CLI, OpenCode, agy and shell), the agent state machine and the readers of the three
 sources, the responder, the canvas model and file, squads and summoning, and the supervisor protocol. The supervisor,
 the CLI and the client (`argos-sessao`) have integration tests on real PTYs. The app opens on the real supervisor: the
-canvas, the terminals, the decision box, focus, Recrutar, Adaptadores (with testing through the supervisor and reload),
-Squads (summoning that waits for `depende_de`) and Histórico (history) read and write through the supervisor and the
+canvas, the terminals, the decision box, focus, Recruit, Adapters (with testing through the supervisor and reload),
+Squads (summoning that waits for `depende_de`), History and Settings read and write through the supervisor and the
 disk, off the interface thread. There are gpui interaction tests (keyboard and mouse) and end-to-end tests of the app
 with the supervisor in temporary folders.
 
 Known limits:
 
-- When you reopen the app, each terminal comes back with the visible screen (the section the supervisor keeps); earlier
-  scrollback stays in the supervisor (`argos tela <agent> --linhas N`), but it is not repainted in the app.
-- The coordinator needs the `claude-code` adapter to be available (or `ARGOS_COORDENADOR`); without it, the column says
-  why and the rest of the app works.
-- Configuração (settings, in the rail) has no screen yet.
+- The coordinator needs the `claude-code` adapter to be available (or another one chosen in Settings or in
+  `ARGOS_COORDENADOR`); without it, the column says why and the rest of the app works.
+- The component gallery (`argos-app --gallery`, for development) has its sample data in Portuguese.
 - Not available: sending a prompt by argument (recreating the process on each prompt; no built-in adapter uses it),
   access from a phone and the herdr backend.
 

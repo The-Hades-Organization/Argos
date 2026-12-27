@@ -1,6 +1,8 @@
 //! Comandos sobre agentes: recrutar, coordenador, prompt, responder, dispensar, desfazer, listar, estado, tela,
 //! trocar modelo, enquadrar e parar o supervisor.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::time::{Duration, Instant};
 
 use argos_core::estado::{Escolha, Estado, Pendencia, TipoPendencia};
@@ -14,7 +16,7 @@ use super::{
 };
 use crate::servidor::tela::texto_do_trecho;
 
-/// Onde fica o último token de dispensa (para `argos desfazer` sem argumento).
+/// Where the last dismissal token stays (for `argos undo` without an argument).
 fn arquivo_ultimo_token() -> std::path::PathBuf {
     super::caminhos().1.estado.join("ultima-dispensa")
 }
@@ -24,40 +26,52 @@ fn dir_ou_atual(dir: Option<String>) -> Result<String, Falha> {
         Some(d) => Ok(d),
         None => std::env::current_dir()
             .map(|d| d.to_string_lossy().into_owned())
-            .map_err(|e| Falha::nova(codigo::FALHA, format!("diretório atual: {e}"))),
+            .map_err(|e| {
+                Falha::nova(
+                    codigo::FALHA,
+                    trf!("current directory: {e}", "diretório atual: {e}"),
+                )
+            }),
     }
 }
 
 /// Explica a proposta registrada no lugar da ação (quando o pedido veio do coordenador).
 fn proposta_registrada(id: &str) {
-    println!("Proposta {id} enviada ao dono; nada acontece até ele aceitar.");
+    println!(
+        "{}",
+        trf!(
+            "Proposal {id} sent to the owner; nothing happens until they accept it.",
+            "Proposta {id} enviada ao dono; nada acontece até ele aceitar."
+        )
+    );
 }
 
 #[derive(Args)]
 pub struct OpcoesRecrutar {
-    /// Tipo de agente (id do adaptador: claude-code, codex, shell…).
+    /// Type of agent (id of the adapter: claude-code, codex, shell…).
+    #[arg(value_name = "TYPE")]
     pub tipo: String,
-    /// Diretório de trabalho (padrão: o atual).
+    /// Working directory (default: the current one).
     #[arg(long)]
     pub dir: Option<String>,
-    #[arg(long)]
+    #[arg(long = "model", alias = "modelo", value_name = "MODEL")]
     pub modelo: Option<String>,
-    #[arg(long)]
+    #[arg(long = "effort", alias = "esforco", value_name = "EFFORT")]
     pub esforco: Option<String>,
-    /// Prompt inicial; `-` lê da entrada padrão.
+    /// First prompt; `-` reads it from the standard input.
     #[arg(long)]
     pub prompt: Option<String>,
-    /// Nome do nó (padrão: tipo e número).
-    #[arg(long)]
+    /// Name of the node (default: type and number).
+    #[arg(long = "name", alias = "nome", value_name = "NAME")]
     pub nome: Option<String>,
-    /// Retoma esta sessão do agente (quando o adaptador sabe retomar).
-    #[arg(long)]
+    /// Resumes this session of the agent (when the adapter knows how to resume).
+    #[arg(long = "resume", alias = "retomar", value_name = "SESSION")]
     pub retomar: Option<String>,
-    /// Projeto (agrupa no canvas).
-    #[arg(long)]
+    /// Project (groups on the canvas).
+    #[arg(long = "project", alias = "projeto", value_name = "PROJECT")]
     pub projeto: Option<String>,
-    /// Só imprime o id da sessão.
-    #[arg(long)]
+    /// Prints only the id of the session.
+    #[arg(long = "quiet", alias = "quieto")]
     pub quieto: bool,
 }
 
@@ -82,7 +96,9 @@ pub fn recrutar(a: OpcoesRecrutar) -> Resultado {
     let mut c = conectar(true)?;
     match c.pedir(CorpoPedido::Recrutar { pedido })? {
         CorpoServidor::Recrutado { sessao } if a.quieto => println!("{sessao}"),
-        CorpoServidor::Recrutado { sessao } => println!("Recrutado: {sessao}"),
+        CorpoServidor::Recrutado { sessao } => {
+            println!("{}", trf!("Recruited: {sessao}", "Recrutado: {sessao}"))
+        }
         CorpoServidor::PropostaRegistrada { proposta } => proposta_registrada(&proposta),
         outro => return Err(inesperada(&outro)),
     }
@@ -92,29 +108,34 @@ pub fn recrutar(a: OpcoesRecrutar) -> Resultado {
 #[derive(Args)]
 pub struct Coordenador {
     /// Tipo de agente do coordenador.
-    #[arg(long, default_value = "claude-code")]
+    #[arg(
+        long = "adapter",
+        alias = "adaptador",
+        value_name = "ADAPTER",
+        default_value = "claude-code"
+    )]
     pub adaptador: String,
-    /// Diretório (padrão: o atual).
+    /// Directory (default: the current one).
     #[arg(long)]
     pub dir: Option<String>,
-    #[arg(long)]
+    #[arg(long = "model", alias = "modelo", value_name = "MODEL")]
     pub modelo: Option<String>,
-    #[arg(long)]
+    #[arg(long = "effort", alias = "esforco", value_name = "EFFORT")]
     pub esforco: Option<String>,
-    /// Primeiro pedido do dono, junto do brief.
-    #[arg(long)]
+    /// First request of the owner, sent with the brief.
+    #[arg(long = "request", alias = "pedido", value_name = "TEXT")]
     pub pedido: Option<String>,
-    /// Não manda o brief de sistema (para testar com o shell).
-    #[arg(long)]
+    /// Does not send the system brief (to test with the shell).
+    #[arg(long = "no-brief", alias = "sem-brief")]
     pub sem_brief: bool,
-    /// Imprime o brief de sistema e sai.
-    #[arg(long)]
+    /// Prints the system brief and leaves.
+    #[arg(long = "show-brief", alias = "mostrar-brief")]
     pub mostrar_brief: bool,
 }
 
 pub fn coordenador(a: Coordenador) -> Resultado {
     if a.mostrar_brief {
-        println!("{}", argos_sessao::BRIEF_COORDENADOR);
+        println!("{}", argos_sessao::prompt_coordenador(None));
         return Ok(());
     }
     let prompt = if a.sem_brief {
@@ -128,12 +149,14 @@ pub fn coordenador(a: Coordenador) -> Resultado {
         prompt_inicial: prompt,
         modelo: a.modelo,
         esforco: a.esforco,
-        nome: Some("Coordenador".into()),
+        nome: Some(tr("Coordinator", "Coordenador").into()),
         ..Default::default()
     };
     let mut c = conectar(true)?;
     match c.pedir(CorpoPedido::Coordenador { pedido })? {
-        CorpoServidor::Recrutado { sessao } => println!("Coordenador: {sessao}"),
+        CorpoServidor::Recrutado { sessao } => {
+            println!("{}", trf!("Coordinator: {sessao}", "Coordenador: {sessao}"))
+        }
         outro => return Err(inesperada(&outro)),
     }
     Ok(())
@@ -157,8 +180,12 @@ pub fn traduzir_escolha(
 ) -> Result<Escolha, Falha> {
     let e = escolha.map(|e| e.trim().to_lowercase());
     let precisa_texto = |t: Option<String>| {
-        t.filter(|t| !t.trim().is_empty())
-            .ok_or_else(|| Falha::uso("Essa escolha precisa de `--texto`"))
+        t.filter(|t| !t.trim().is_empty()).ok_or_else(|| {
+            Falha::uso(tr(
+                "That choice needs `--text`",
+                "Essa escolha precisa de `--text`",
+            ))
+        })
     };
     let por_palavra = match e.as_deref() {
         None => {
@@ -166,44 +193,53 @@ pub fn traduzir_escolha(
                 (TipoPendencia::Pergunta, Some(t)) => Ok(Escolha::Texto(t)),
                 (TipoPendencia::Plano, Some(t)) => Ok(Escolha::PedirMudanca(t)),
                 (TipoPendencia::Proposta, Some(t)) => Ok(Escolha::Mudar(t)),
-                _ => Err(Falha::uso(
+                _ => Err(Falha::uso(tr(
+                    "Say the choice: recommended, a number, allow, always, deny, approve, decline…",
                     "Diga a escolha: recomendada, um número, permitir, sempre, negar, aprovar, recusar…",
-                )),
+                ))),
             };
         }
-        Some("recomendada" | "enter") => {
+        Some("recommended" | "recomendada" | "enter") => {
             return p
                 .opcao_recomendada()
                 .map(|o| o.escolha.clone())
                 .ok_or_else(|| {
-                    Falha::nova(codigo::RECUSADO, "Esta pendência não tem opção recomendada")
+                    Falha::nova(
+                        codigo::RECUSADO,
+                        tr(
+                            "This request has no recommended option",
+                            "Esta pendência não tem opção recomendada",
+                        ),
+                    )
                 });
         }
-        Some("permitir") => Escolha::Permitir,
-        Some("sempre") => Escolha::Sempre,
-        Some("negar") => Escolha::Negar,
-        Some("aprovar") => Escolha::AprovarPlano,
-        Some("recusar") => Escolha::RecusarPlano,
-        Some("aceitar") => Escolha::Aceitar,
-        Some("cancelar") => Escolha::Cancelar,
-        Some("mudar" | "mudanca" | "mudança") => match p.tipo {
+        Some("allow" | "permitir") => Escolha::Permitir,
+        Some("always" | "sempre") => Escolha::Sempre,
+        Some("deny" | "negar") => Escolha::Negar,
+        Some("approve" | "aprovar") => Escolha::AprovarPlano,
+        Some("decline" | "recusar") => Escolha::RecusarPlano,
+        Some("accept" | "aceitar") => Escolha::Aceitar,
+        Some("cancel" | "cancelar") => Escolha::Cancelar,
+        Some("change" | "mudar" | "mudanca" | "mudança") => match p.tipo {
             TipoPendencia::Proposta => Escolha::Mudar(precisa_texto(texto)?),
             _ => Escolha::PedirMudanca(precisa_texto(texto)?),
         },
-        Some("texto") => Escolha::Texto(precisa_texto(texto)?),
+        Some("text" | "texto") => Escolha::Texto(precisa_texto(texto)?),
         Some(n) => {
             let k: u32 = n.parse().map_err(|_| {
-                Falha::uso(format!(
-                    "Escolha `{n}` desconhecida: use recomendada, um número, permitir, sempre, negar, aprovar, recusar, aceitar, cancelar, mudar ou texto"
+                Falha::uso(trf!(
+                    "Unknown choice `{n}`: use recommended, a number, allow, always, deny, approve, decline, accept, cancel, change or text", "Escolha `{n}` desconhecida: use recomendada, um número, permitir, sempre, negar, aprovar, recusar, aceitar, cancelar, mudar ou texto"
                 ))
             })?;
             if p.tipo == TipoPendencia::Pergunta {
                 Escolha::Opcao(k)
             } else {
-                let o = p
-                    .opcoes
-                    .get((k as usize).wrapping_sub(1))
-                    .ok_or_else(|| Falha::nova(codigo::RECUSADO, format!("Não há opção {k}")))?;
+                let o = p.opcoes.get((k as usize).wrapping_sub(1)).ok_or_else(|| {
+                    Falha::nova(
+                        codigo::RECUSADO,
+                        trf!("There is no option {k}", "Não há opção {k}"),
+                    )
+                })?;
                 match &o.escolha {
                     Escolha::PedirMudanca(_) => Escolha::PedirMudanca(precisa_texto(texto)?),
                     Escolha::Mudar(_) => Escolha::Mudar(precisa_texto(texto)?),
@@ -221,7 +257,8 @@ pub fn responder(agente: &str, escolha: Option<&str>, texto: Option<&str>) -> Re
     let Estado::EsperandoVoce { pendencia } = &s.estado.estado else {
         return Err(Falha::nova(
             codigo::RECUSADO,
-            format!(
+            trf!(
+                "{} is not waiting for you ({})",
                 "{} não está esperando você ({})",
                 s.nome,
                 s.estado.estado.palavra()
@@ -233,9 +270,17 @@ pub fn responder(agente: &str, escolha: Option<&str>, texto: Option<&str>) -> Re
         sessao: s.sessao.clone(),
         pendencia: pendencia.id.clone(),
         escolha: e.clone(),
-        quem: Some("dono pela CLI".into()),
+        quem: Some(tr("owner, from the CLI", "dono pela CLI").into()),
     })?;
-    println!("Respondido: {} ({})", e.descricao(), s.nome);
+    println!(
+        "{}",
+        trf!(
+            "Answered: {} ({})",
+            "Respondido: {} ({})",
+            e.descricao(),
+            s.nome
+        )
+    );
     Ok(())
 }
 
@@ -249,9 +294,13 @@ pub fn dispensar(agente: &str) -> Resultado {
             let (env, _) = super::caminhos();
             let falta = ate_ms - crate::agora(&env);
             println!(
-                "Dispensando {} em {}; para desfazer: argos desfazer {token}",
-                s.nome,
-                ha(falta.max(0) + 999)
+                "{}",
+                trf!(
+                    "Dismissing {} in {}; to undo: argos undo {token}",
+                    "Dispensando {} em {}; para desfazer: argos undo {token}",
+                    s.nome,
+                    ha(falta.max(0) + 999)
+                )
             );
         }
         CorpoServidor::PropostaRegistrada { proposta } => proposta_registrada(&proposta),
@@ -265,13 +314,24 @@ pub fn desfazer(token: Option<String>) -> Resultado {
         Some(t) => t,
         None => std::fs::read_to_string(arquivo_ultimo_token())
             .map(|t| t.trim().to_owned())
-            .map_err(|_| Falha::nova(codigo::NAO_ACHOU, "Não há dispensa recente para desfazer"))?,
+            .map_err(|_| {
+                Falha::nova(
+                    codigo::NAO_ACHOU,
+                    tr(
+                        "There is no recent dismissal to undo",
+                        "Não há dispensa recente para desfazer",
+                    ),
+                )
+            })?,
     };
     let mut c = conectar(false)?;
     match c.pedir(CorpoPedido::Desfazer { token })? {
         CorpoServidor::Desfeito { sessao } => {
             let _ = std::fs::remove_file(arquivo_ultimo_token());
-            println!("Desfeito: {sessao} continua.");
+            println!(
+                "{}",
+                trf!("Undone: {sessao} goes on.", "Desfeito: {sessao} continua.")
+            );
         }
         outro => return Err(inesperada(&outro)),
     }
@@ -282,7 +342,13 @@ pub fn listar(json: bool) -> Resultado {
     let mut c = match conectar(false) {
         Ok(c) => c,
         Err(f) if f.codigo == codigo::SUPERVISOR && !json => {
-            println!("Nenhum agente: o supervisor não está rodando.");
+            println!(
+                "{}",
+                tr(
+                    "No agents: the supervisor is not running.",
+                    "Nenhum agente: o supervisor não está rodando."
+                )
+            );
             return Ok(());
         }
         Err(f) if f.codigo == codigo::SUPERVISOR => return imprimir_json(&Vec::<()>::new()),
@@ -293,7 +359,13 @@ pub fn listar(json: bool) -> Resultado {
         return imprimir_json(&l);
     }
     if l.is_empty() {
-        println!("Nenhum agente. Recrute com `argos recrutar <tipo>`.");
+        println!(
+            "{}",
+            tr(
+                "No agents. Recruit one with `argos recruit <type>`.",
+                "Nenhum agente. Recrute com `argos recruit <tipo>`."
+            )
+        );
         return Ok(());
     }
     let (env, _) = super::caminhos();
@@ -303,12 +375,12 @@ pub fn listar(json: bool) -> Resultado {
         .map(|s| {
             let mut estado = palavra_do_estado(&s.estado);
             if s.dispensando_ate_ms.is_some() {
-                estado.push_str(" · dispensando");
+                estado.push_str(tr(" · dismissing", " · dispensando"));
             }
             vec![
                 s.sessao.clone(),
                 if s.coordenador {
-                    format!("{} (coordenador)", s.nome)
+                    trf!("{} (coordinator)", "{} (coordenador)", s.nome)
                 } else {
                     s.nome.clone()
                 },
@@ -322,7 +394,14 @@ pub fn listar(json: bool) -> Resultado {
     println!(
         "{}",
         tabela(
-            &["SESSÃO", "NOME", "TIPO", "ESTADO", "HÁ", "DIRETÓRIO"],
+            &[
+                tr("SESSION", "SESSÃO"),
+                tr("NAME", "NOME"),
+                tr("TYPE", "TIPO"),
+                tr("STATE", "ESTADO"),
+                tr("FOR", "HÁ"),
+                tr("DIRECTORY", "DIRETÓRIO")
+            ],
             &linhas
         )
     );
@@ -339,53 +418,69 @@ pub fn estado(agente: &str, json: bool) -> Resultado {
     let e = &s.estado;
     println!("{} ({}) · {} · {}", s.nome, s.sessao, s.adaptador, s.dir);
     let fonte = match e.fonte {
-        argos_core::estado::Fonte::Evento => "evento",
-        argos_core::estado::Fonte::Sessao => "arquivo de sessão",
-        argos_core::estado::Fonte::Tela => "tela",
-        argos_core::estado::Fonte::Saida => "saída do processo",
-        argos_core::estado::Fonte::Processo => "processo",
+        argos_core::estado::Fonte::Evento => tr("event", "evento"),
+        argos_core::estado::Fonte::Sessao => tr("session file", "arquivo de sessão"),
+        argos_core::estado::Fonte::Tela => tr("screen", "tela"),
+        argos_core::estado::Fonte::Saida => tr("process exit", "saída do processo"),
+        argos_core::estado::Fonte::Processo => tr("process", "processo"),
     };
     println!(
-        "Estado: {} · há {} · fonte: {fonte}",
-        palavra_do_estado(e),
-        ha(agora - e.desde_ms)
+        "{}",
+        trf!(
+            "State: {} · for {} · source: {fonte}",
+            "Estado: {} · há {} · fonte: {fonte}",
+            palavra_do_estado(e),
+            ha(agora - e.desde_ms)
+        )
     );
     match &e.estado {
         Estado::EsperandoVoce { pendencia: p } => {
-            println!("Pendência {}: {}", p.id, p.resumo);
+            println!(
+                "{}",
+                trf!("Request {}: {}", "Pendência {}: {}", p.id, p.resumo)
+            );
             for (i, o) in p.opcoes.iter().enumerate() {
                 let n = match o.escolha {
                     Escolha::Opcao(k) => k as usize,
                     _ => i + 1,
                 };
                 let rec = if p.recomendada == Some(i) {
-                    " (recomendada)"
+                    tr(" (recommended)", " (recomendada)")
                 } else {
                     ""
                 };
                 println!("  {n}. {}{rec}", o.rotulo);
             }
             if p.aceita_texto {
-                println!("  Aceita texto: argos responder {} --texto \"…\"", s.sessao);
+                println!(
+                    "{}",
+                    trf!(
+                        "  Takes text: argos answer {} --text \"…\"",
+                        "  Aceita texto: argos answer {} --text \"…\"",
+                        s.sessao
+                    )
+                );
             }
         }
-        Estado::Erro { motivo } | Estado::Encerrado { motivo } => println!("Motivo: {motivo}"),
+        Estado::Erro { motivo } | Estado::Encerrado { motivo } => {
+            println!("{}", trf!("Reason: {motivo}", "Motivo: {motivo}"))
+        }
         _ => {}
     }
     let mut extra = Vec::new();
     if let Some(m) = &e.modelo {
-        extra.push(format!("Modelo: {m}"));
+        extra.push(trf!("Model: {m}", "Modelo: {m}"));
     }
     if let Some(t) = &e.trocando {
-        extra.push(format!("trocando para {}", t.modelo));
+        extra.push(trf!("switching to {}", "trocando para {}", t.modelo));
     }
     if let Some(v) = e.custo_usd {
-        extra.push(format!("Custo: {}", dolares(v)));
+        extra.push(trf!("Cost: {}", "Custo: {}", dolares(v)));
     }
     if let Some(f) = e.contexto.and_then(|c| c.fracao()) {
-        let mut t = format!("Contexto: {}%", (f * 100.0).round());
+        let mut t = trf!("Context: {}%", "Contexto: {}%", (f * 100.0).round());
         if f >= 0.9 {
-            t.push_str(" (quase cheio)");
+            t.push_str(tr(" (almost full)", " (quase cheio)"));
         }
         extra.push(t);
     }
@@ -393,10 +488,17 @@ pub fn estado(agente: &str, json: bool) -> Resultado {
         println!("{}", extra.join(" · "));
     }
     for a in &e.avisos {
-        println!("Aviso: {}", a.mensagem);
+        println!("{}", trf!("Warning: {}", "Aviso: {}", a.mensagem));
     }
     if let Some(ate) = s.dispensando_ate_ms {
-        println!("Dispensando: encerra em {}", ha((ate - agora).max(0) + 999));
+        println!(
+            "{}",
+            trf!(
+                "Dismissing: ends in {}",
+                "Dispensando: encerra em {}",
+                ha((ate - agora).max(0) + 999)
+            )
+        );
     }
     Ok(())
 }
@@ -427,16 +529,23 @@ pub fn trocar_modelo(agente: &str, modelo: &str) -> Resultado {
         modelo: modelo.to_owned(),
     })?;
     println!(
-        "Pedida a troca para {modelo}; {} fica \"trocando\" até confirmar.",
-        s.nome
+        "{}",
+        trf!(
+            "Asked to switch to {modelo}; {} stays \"switching\" until it confirms.",
+            "Pedida a troca para {modelo}; {} fica \"trocando\" até confirmar.",
+            s.nome
+        )
     );
     Ok(())
 }
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum TipoAlvo {
+    #[value(name = "agent", alias = "agente")]
     Agente,
+    #[value(name = "project", alias = "projeto")]
     Projeto,
+    #[value(name = "summons", alias = "convocacao")]
     Convocacao,
 }
 
@@ -482,7 +591,10 @@ pub fn parar() -> Resultado {
     if no_coordenador() {
         return Err(Falha::nova(
             codigo::RECUSADO,
-            "O coordenador não para o supervisor",
+            tr(
+                "The coordinator does not stop the supervisor",
+                "O coordenador não para o supervisor",
+            ),
         ));
     }
     if argos_sessao::vida(&cam) == argos_sessao::Vida::Morto {
@@ -493,19 +605,34 @@ pub fn parar() -> Resultado {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => waits_not_cancelled(&cam, &e),
                 _ => {}
             }
-            println!("O supervisor não está rodando.");
+            println!(
+                "{}",
+                tr(
+                    "The supervisor is not running.",
+                    "O supervisor não está rodando."
+                )
+            );
             return Ok(());
         }
     }
     let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(&cam) else {
         cancel_waits(&cam);
-        println!("O supervisor não está rodando.");
+        println!(
+            "{}",
+            tr(
+                "The supervisor is not running.",
+                "O supervisor não está rodando."
+            )
+        );
         return Ok(());
     };
     let Some(pid) = pid else {
         return Err(Falha::nova(
             codigo::FALHA,
-            "O pidfile do supervisor não tem pid",
+            tr(
+                "The supervisor's pidfile has no pid",
+                "O pidfile do supervisor não tem pid",
+            ),
         ));
     };
     // Before the signal: an open app starts another supervisor as soon as this one is gone.
@@ -515,7 +642,10 @@ pub fn parar() -> Resultado {
             let _ = std::fs::remove_file(cam.waits_cancelled());
             Falha::nova(
                 codigo::FALHA,
-                format!("não deu para sinalizar o pid {pid}: {e}"),
+                trf!(
+                    "could not signal pid {pid}: {e}",
+                    "não deu para sinalizar o pid {pid}: {e}"
+                ),
             )
         })?;
     }
@@ -527,7 +657,13 @@ pub fn parar() -> Resultado {
             argos_sessao::Vida::Vivo { pid: now } => now.is_some_and(|now| now != pid),
         };
         if gone {
-            println!("Supervisor parado; os agentes foram encerrados.");
+            println!(
+                "{}",
+                tr(
+                    "Supervisor stopped; the agents were ended.",
+                    "Supervisor parado; os agentes foram encerrados."
+                )
+            );
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -535,7 +671,10 @@ pub fn parar() -> Resultado {
     let _ = std::fs::remove_file(cam.waits_cancelled());
     Err(Falha::nova(
         codigo::SUPERVISOR,
-        format!("O supervisor (pid {pid}) não parou em 10 s"),
+        trf!(
+            "The supervisor (pid {pid}) did not stop in 10 s",
+            "O supervisor (pid {pid}) não parou em 10 s"
+        ),
     ))
 }
 
@@ -552,8 +691,12 @@ fn cancel_waits(c: &argos_core::caminhos::Caminhos) {
 
 fn waits_not_cancelled(c: &argos_core::caminhos::Caminhos, e: &std::io::Error) {
     eprintln!(
-        "argos: as esperas de squad não foram canceladas ({}: {e})",
-        c.waits().display()
+        "argos: {}",
+        trf!(
+            "the squad waits were not cancelled ({}: {e})",
+            "as esperas de squad não foram canceladas ({}: {e})",
+            c.waits().display()
+        )
     );
 }
 

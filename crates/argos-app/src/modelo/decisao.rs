@@ -1,6 +1,8 @@
 //! View-models da caixa de decisões e da coluna do coordenador.
 
 use super::agente::EstadoDoAgente;
+use argos_core::tr;
+use argos_core::trf;
 
 /// Pedaço de texto corrido: texto comum ou identificador (vira Chip).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,11 +149,15 @@ impl DecisaoVm {
     /// Rótulo do tipo de pendência para a cabeça recolhida ("Permissão · Bash").
     pub fn tipo_do_pedido(&self) -> String {
         match &self.pedido {
-            Pedido::Permissao { ferramenta, .. } => format!("Permissão · {ferramenta}"),
-            Pedido::Pergunta { .. } => "Pergunta".to_owned(),
-            Pedido::Plano { passos, .. } => format!("Plano · {} passos", passos.len()),
-            Pedido::Proposta { resumo, .. } => format!("Proposta · {resumo}"),
-            Pedido::Atencao { .. } => "Precisa de atenção".to_owned(),
+            Pedido::Permissao { ferramenta, .. } => {
+                trf!("Permission · {ferramenta}", "Permissão · {ferramenta}")
+            }
+            Pedido::Pergunta { .. } => tr("Question", "Pergunta").to_owned(),
+            Pedido::Plano { passos, .. } => {
+                trf!("Plan · {} steps", "Plano · {} passos", passos.len())
+            }
+            Pedido::Proposta { resumo, .. } => trf!("Proposal · {resumo}", "Proposta · {resumo}"),
+            Pedido::Atencao { .. } => tr("Needs attention", "Precisa de atenção").to_owned(),
         }
     }
 
@@ -183,32 +189,37 @@ impl DecisaoVm {
         use PapelDoBotao::*;
         match &self.pedido {
             Pedido::Permissao { .. } => vec![
-                Resposta::new("Permitir uma vez", Some("1"), Primario),
-                Resposta::new("Sempre", Some("2"), Secundario),
-                Resposta::new("Negar", Some("3"), Secundario),
+                Resposta::new(tr("Allow once", "Permitir uma vez"), Some("1"), Primario),
+                Resposta::new(tr("Always", "Sempre"), Some("2"), Secundario),
+                Resposta::new(tr("Deny", "Negar"), Some("3"), Secundario),
             ],
             Pedido::Pergunta { .. } => Vec::new(),
             Pedido::Plano { .. } => vec![
-                Resposta::new("Aprovar plano", Some("1"), Primario),
-                Resposta::new("Pedir mudança", None, Secundario),
-                Resposta::new("Recusar", None, Fantasma),
+                Resposta::new(tr("Approve plan", "Aprovar plano"), Some("1"), Primario),
+                Resposta::new(tr("Ask for changes", "Pedir mudança"), None, Secundario),
+                Resposta::new(tr("Decline", "Recusar"), None, Fantasma),
             ],
             Pedido::Proposta { aceitar, .. } => vec![
                 Resposta::new(aceitar, Some("Enter"), Primario),
-                Resposta::new("Mudar", None, Secundario),
-                Resposta::new("Cancelar", None, Fantasma),
+                Resposta::new(tr("Change", "Mudar"), None, Secundario),
+                Resposta::new(tr("Cancel", "Cancelar"), None, Fantasma),
             ],
             Pedido::Atencao { .. } => vec![
-                Resposta::new("Recrutar de novo", None, Primario),
-                Resposta::new("Ver as últimas linhas", None, Secundario),
-                Resposta::new("Dispensar", None, Fantasma),
+                Resposta::new(tr("Recruit again", "Recrutar de novo"), None, Primario),
+                Resposta::new(
+                    tr("See the last lines", "Ver as últimas linhas"),
+                    None,
+                    Secundario,
+                ),
+                Resposta::new(tr("Dismiss", "Dispensar"), None, Fantasma),
             ],
         }
     }
 
     /// Nome acessível do cartão.
     pub fn nome_acessivel(&self) -> String {
-        let mut s = format!(
+        let mut s = trf!(
+            "{} asks: {}. {}, {} ago",
             "{} pede: {}. {}, há {}",
             self.agente,
             self.tipo_do_pedido(),
@@ -216,7 +227,7 @@ impl DecisaoVm {
             self.idade
         );
         if self.inferido {
-            s.push_str(" (inferido)");
+            s.push_str(tr(" (inferred)", " (inferido)"));
         }
         s
     }
@@ -255,12 +266,15 @@ impl ColunaVm {
     /// Texto do vazio: "9 agentes trabalhando. A última decisão foi respondida às 14h05."
     pub fn texto_do_vazio(&self) -> String {
         let agentes = match self.agentes_ativos {
-            0 => "Nenhum agente vivo.".to_owned(),
-            1 => "1 agente trabalhando.".to_owned(),
-            n => format!("{n} agentes trabalhando."),
+            0 => tr("No live agent.", "Nenhum agente vivo.").to_owned(),
+            1 => tr("1 agent working.", "1 agente trabalhando.").to_owned(),
+            n => trf!("{n} agents working.", "{n} agentes trabalhando."),
         };
         match &self.ultima_resposta {
-            Some(h) => format!("{agentes} A última decisão foi respondida às {h}."),
+            Some(h) => trf!(
+                "{agentes} The last decision was answered at {h}.",
+                "{agentes} A última decisão foi respondida às {h}."
+            ),
             None => agentes,
         }
     }

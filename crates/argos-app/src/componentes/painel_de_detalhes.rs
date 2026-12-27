@@ -1,5 +1,6 @@
 //! Painel de detalhes: balão de 380 px com o que a linha da sessão curta escondeu (`I`).
 
+use argos_core::tr;
 use std::rc::Rc;
 
 use gpui::{
@@ -72,7 +73,7 @@ impl RenderOnce for PainelDeDetalhes {
             .border_color(t.border)
             .shadow(t.elev_float())
             .role(Role::Dialog)
-            .aria_label("Detalhes da sessão");
+            .aria_label(tr("Session details", "Detalhes da sessão"));
         for (rotulo, valor, mono, acao) in self.vm.linhas() {
             let mut v = div()
                 .flex_1()
@@ -101,10 +102,14 @@ impl RenderOnce for PainelDeDetalhes {
                 )
                 .child(v);
             match acao {
-                Some("Copiar") => {
-                    let mut b = botao_copiar("detalhes-copiar", self.copiado, "o diretório")
-                        .forcado(self.forcado_copiar)
-                        .vao_do_foco(t.surface);
+                Some(tr("Copy", "Copiar")) => {
+                    let mut b = botao_copiar(
+                        "detalhes-copiar",
+                        self.copiado,
+                        tr("the directory", "o diretório"),
+                    )
+                    .forcado(self.forcado_copiar)
+                    .vao_do_foco(t.surface);
                     if let Some(f) = self.ao_copiar.clone() {
                         b = b.ao_clicar(move |e, w, cx| f(e, w, cx));
                     }

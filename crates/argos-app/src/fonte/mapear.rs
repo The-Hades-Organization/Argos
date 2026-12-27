@@ -3,6 +3,8 @@
 use argos_core::canvas::ENCERRADO_NO_CANVAS_MS;
 use argos_core::estado::{self as core, Escolha, Pendencia, TipoPendencia};
 use argos_core::proposta::Proposta;
+use argos_core::tr;
+use argos_core::trf;
 
 use super::modelo::{
     Agente, ConvocacaoViva, Espera, EstadoSupervisor, ModeloDoApp, Quem, SituacaoCanvas,
@@ -43,7 +45,7 @@ pub fn estado(e: &core::EstadoAgente, agora_ms: i64) -> EstadoDoAgente {
     }
     if let Some(t) = &e.trocando {
         r = EstadoDoAgente::new(V::Trabalhando)
-            .rotulo("Trocando o modelo")
+            .rotulo(tr("Switching the model", "Trocando o modelo"))
             .com(t.modelo.clone());
     }
     if e.inferido {
@@ -55,7 +57,8 @@ pub fn estado(e: &core::EstadoAgente, agora_ms: i64) -> EstadoDoAgente {
 /// Complemento do encerrado no nó: "vai para o Histórico em 7 min".
 pub fn encerrado_complemento(encerrado_em_ms: i64, agora_ms: i64) -> String {
     let falta = (encerrado_em_ms + ENCERRADO_NO_CANVAS_MS - agora_ms).max(0) as u64 / 1000;
-    format!(
+    trf!(
+        "goes to History in {}",
         "vai para o Histórico em {}",
         formato::tempo(falta.max(60) / 60 * 60)
     )
@@ -137,7 +140,7 @@ fn pedido_da_pendencia(p: &Pendencia, ultimas: &[String]) -> Pedido {
             let (f, c) = p
                 .resumo
                 .split_once(": ")
-                .unwrap_or(("Comando", p.resumo.as_str()));
+                .unwrap_or((tr("Command", "Comando"), p.resumo.as_str()));
             Pedido::Permissao {
                 ferramenta: f.to_owned(),
                 comando: c.to_owned(),
@@ -167,7 +170,10 @@ fn pedido_da_pendencia(p: &Pendencia, ultimas: &[String]) -> Pedido {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|s| {
-                    let (texto, desvio) = match s.split_once(" | se falhar: ") {
+                    let (texto, desvio) = match s
+                        .split_once(" | se falhar: ")
+                        .or_else(|| s.split_once(" | if it fails: "))
+                    {
                         Some((t, d)) => (t, Some(d.to_owned())),
                         None => (s, None),
                     };
@@ -184,7 +190,7 @@ fn pedido_da_pendencia(p: &Pendencia, ultimas: &[String]) -> Pedido {
             None => Pedido::Proposta {
                 texto: p.resumo.clone(),
                 itens: Vec::new(),
-                aceitar: "Aceitar".into(),
+                aceitar: tr("Accept", "Aceitar").into(),
                 resumo: p.resumo.clone(),
             },
         },
@@ -210,17 +216,24 @@ pub fn pedido_da_proposta(p: &Proposta) -> Pedido {
                 .collect::<Vec<_>>();
             let n = agentes.len();
             let mut texto = match n {
-                1 => "Vou recrutar 1 agente".to_owned(),
-                n => format!("Vou recrutar {n} agentes"),
+                1 => tr("I will recruit 1 agent", "Vou recrutar 1 agente").to_owned(),
+                n => trf!("I will recruit {n} agents", "Vou recrutar {n} agentes"),
             };
             if let Some(c) = custo_estimado_usd {
-                texto.push_str(&format!(", {} no total", formato::custo_estimado(*c)));
+                texto.push_str(&trf!(
+                    ", {} in total",
+                    ", {} no total",
+                    formato::custo_estimado(*c)
+                ));
             }
-            texto.push_str(". Nada nasce antes do seu ok.");
+            texto.push_str(tr(
+                ". Nothing starts before your ok.",
+                ". Nada nasce antes do seu ok.",
+            ));
             Pedido::Proposta {
                 texto,
                 itens,
-                aceitar: format!("Recrutar {n}"),
+                aceitar: trf!("Recruit {n}", "Recrutar {n}"),
                 resumo: p.resumo(),
             }
         }
@@ -228,15 +241,15 @@ pub fn pedido_da_proposta(p: &Proposta) -> Pedido {
             texto: outra.resumo(),
             itens: Vec::new(),
             aceitar: match outra {
-                Proposta::Dispensar { .. } => "Dispensar".into(),
-                Proposta::Convocar { .. } => "Convocar".into(),
-                Proposta::SalvarSquad { .. } => "Salvar".into(),
-                _ => "Aceitar".into(),
+                Proposta::Dispensar { .. } => tr("Dismiss", "Dispensar").into(),
+                Proposta::Convocar { .. } => tr("Summon", "Convocar").into(),
+                Proposta::SalvarSquad { .. } => tr("Save", "Salvar").into(),
+                _ => tr("Accept", "Aceitar").into(),
             },
             resumo: match outra {
                 Proposta::SalvarSquad {
                     revisao_base: None, ..
-                } => "squad novo".into(),
+                } => tr("new squad", "squad novo").into(),
                 o => o.resumo(),
             },
         },
@@ -323,8 +336,8 @@ pub fn conversa(m: &ModeloDoApp) -> Vec<String> {
         .iter()
         .map(|f| {
             let quem = match f.quem {
-                Quem::Voce => format!("Você · {}", hora(f.em_ms, m.fuso_min)),
-                Quem::Coordenador => "Coordenador".to_owned(),
+                Quem::Voce => trf!("You · {}", "Você · {}", hora(f.em_ms, m.fuso_min)),
+                Quem::Coordenador => tr("Coordinator", "Coordenador").to_owned(),
             };
             format!("{quem}\n{}", f.texto)
         })
@@ -347,7 +360,7 @@ pub fn coluna(
             // ainda não nasceu: ele sobe no primeiro pedido ao time, não ao abrir o app
             EstadoDoAgente {
                 complemento: None,
-                rotulo: Some("Sobe no 1º pedido".into()),
+                rotulo: Some(tr("Starts on the 1st request", "Sobe no 1º pedido").into()),
                 ..estado(&m.coordenador.estado, m.agora_ms)
             }
         } else {
@@ -437,17 +450,22 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
         } => por(
             FaixaVm::new(
                 TomDaFaixa::Erro,
-                format!(
+                trf!(
+                    "The supervisor has not responded since {}.",
                     "O supervisor não responde desde {}.",
                     hora(*desde_ms, m.fuso_min)
                 ),
             )
-            .texto("Os agentes seguem rodando nele; o que você vê é o último estado.")
-            .complemento(format!(
+            .texto(tr(
+                "The agents keep running in it; what you see is the last state.",
+                "Os agentes seguem rodando nele; o que você vê é o último estado.",
+            ))
+            .complemento(trf!(
+                "next try in {}",
                 "próxima tentativa em {}",
                 formato::tempo(segundos(m.agora_ms, *proxima_tentativa_ms).max(1))
             ))
-            .acao("Tentar de novo"),
+            .acao(tr("Try again", "Tentar de novo")),
             Some(AcaoDaFaixa::TentarSupervisor),
         ),
         EstadoSupervisor::Morreu { em_ms, motivo } => {
@@ -465,37 +483,60 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
             let retomam = encerrados.iter().filter(|a| a.retomavel).count();
             let mut f = FaixaVm::new(
                 TomDaFaixa::Aviso,
-                format!(
+                trf!(
+                    "The supervisor stopped at {} and ended {}.",
                     "O supervisor parou às {} e encerrou {}.",
                     hora(*em_ms, m.fuso_min),
                     match n {
-                        1 => "o agente".to_owned(),
-                        n => format!("os {n} agentes"),
+                        1 => tr("the agent", "o agente").to_owned(),
+                        n => trf!("the {n} agents", "os {n} agentes"),
                     }
                 ),
             )
-            .texto("Ele já voltou. ");
+            .texto(tr("It is already back.", "Ele já voltou. "));
             if n > 0 {
                 f = f.texto(match (retomam, n - retomam) {
-                    (r, 0) => format!("{} a sessão onde parou. ", plural(r, "Retoma", "Retomam")),
-                    (0, _) => "Nenhum retoma a sessão; começam do zero. ".to_owned(),
-                    (r, z) => format!(
+                    (1, 0) => tr(
+                        "It resumes its session where it stopped. ",
+                        "Retoma a sessão onde parou. ",
+                    )
+                    .to_owned(),
+                    (_, 0) => tr(
+                        "They resume their sessions where they stopped. ",
+                        "Retomam a sessão onde parou. ",
+                    )
+                    .to_owned(),
+                    (0, _) => tr(
+                        "None resumes its session; they start from scratch.",
+                        "Nenhum retoma a sessão; começam do zero. ",
+                    )
+                    .to_owned(),
+                    (r, z) => trf!(
+                        "{} {} where it stopped; {} from scratch. ",
                         "{} {} a sessão onde parou; {} do zero. ",
                         numero_por_extenso(r),
-                        plural(r, "retoma", "retomam"),
-                        plural(z, "um começa", &format!("{z} começam"))
+                        plural(r, tr("resumes", "retoma"), tr("resume", "retomam")),
+                        plural(
+                            z,
+                            tr("one starts", "um começa"),
+                            &trf!("{z} start", "{z} começam")
+                        )
                     ),
                 });
             }
             f = f.texto(if motivo.is_empty() {
-                "O log não diz a causa.".to_owned()
+                tr("The log does not say why.", "O log não diz a causa.").to_owned()
             } else {
-                format!("Causa no log: {}.", motivo.trim_end_matches('.'))
+                trf!(
+                    "Cause in the log: {}.",
+                    "Causa no log: {}.",
+                    motivo.trim_end_matches('.')
+                )
             });
             por(
                 f.acao(match n {
-                    1 => "Recrutar de novo".to_owned(),
-                    n => format!("Recrutar os {n} de novo"),
+                    1 => tr("Recruit again", "Recrutar de novo").to_owned(),
+                    n => trf!("Recruit the {n} again", "Recrutar os {n} de novo"),
                 }),
                 Some(AcaoDaFaixa::RecrutarDeNovo),
             );
@@ -506,46 +547,49 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
         SituacaoCanvas::Ok => {}
         SituacaoCanvas::Ilegivel { erro, ultima_boa } => {
             let vivos = m.vivos().count();
-            let mut f = FaixaVm::new(TomDaFaixa::Erro, "O canvas salvo não abriu:")
+            let mut f = FaixaVm::new(TomDaFaixa::Erro, tr("The saved canvas did not open:", "O canvas salvo não abriu:"))
                 .caminho(m.pasta_estado.join("canvas.json").display().to_string())
                 .texto(format!(" {erro}. "))
-                .texto(format!(
-                    "{} lado a lado; salas, notas e posições voltam com o arquivo. Até lá, o Argos não grava por cima dele.",
+                .texto(trf!(
+                    "{} side by side; rooms, notes and positions come back with the file. Until then, Argos does not write over it.", "{} lado a lado; salas, notas e posições voltam com o arquivo. Até lá, o Argos não grava por cima dele.",
                     match vivos {
-                        1 => "O agente vivo aparece".to_owned(),
-                        n => format!("Os {n} agentes estão vivos e aparecem"),
+                        1 => tr("The live agent appears", "O agente vivo aparece").to_owned(),
+                        n => trf!("The {n} agents are alive and appear", "Os {n} agentes estão vivos e aparecem"),
                     }
                 ));
             let acao = ultima_boa.is_some().then_some(AcaoDaFaixa::UsarUltimaBoa);
             if acao.is_some() {
-                f = f.acao("Usar a última cópia boa");
+                f = f.acao(tr("Use the last good copy", "Usar a última cópia boa"));
             }
             por(f, acao);
         }
         SituacaoCanvas::Conflito { em_disco, .. } => por(
             FaixaVm::new(
                 TomDaFaixa::Aviso,
-                "O canvas mudou no disco enquanto esta janela tinha mudanças por gravar.",
+                tr("The canvas changed on disk while this window had unsaved changes.", "O canvas mudou no disco enquanto esta janela tinha mudanças por gravar."),
             )
-            .texto(format!(
-                "No disco está a revisão {}. Nada foi mesclado.",
+            .texto(trf!(
+                "Revision {} is on disk. Nothing was merged.", "No disco está a revisão {}. Nada foi mesclado.",
                 em_disco.revisao
             ))
-            .acao("Ficar com esta"),
+            .acao(tr("Keep this one", "Ficar com esta")),
             Some(AcaoDaFaixa::FicarComEsta),
         ),
         SituacaoCanvas::VersaoMaior { versao } => por(
             FaixaVm::new(
                 TomDaFaixa::Aviso,
-                format!("O canvas salvo é da versão {versao}, mais nova que este Argos."),
+                trf!("The saved canvas is of version {versao}, newer than this Argos.", "O canvas salvo é da versão {versao}, mais nova que este Argos."),
             )
-            .texto("Atualize o Argos para abri-lo. Até lá, nada é gravado por cima dele, nem o que você mudar no canvas desta janela."),
+            .texto(tr(
+                "Update Argos to open it. Until then nothing is written over it, not even what you change on the canvas of this window.",
+                "Atualize o Argos para abri-lo. Até lá, nada é gravado por cima dele, nem o que você mudar no canvas desta janela.",
+            )),
             None,
         ),
         SituacaoCanvas::ErroGravacao { mensagem } => por(
-            FaixaVm::new(TomDaFaixa::Erro, "Não deu para gravar o canvas.")
-                .texto(format!("{mensagem}. As mudanças seguem nesta janela."))
-                .acao("Tentar de novo"),
+            FaixaVm::new(TomDaFaixa::Erro, tr("The canvas could not be saved.", "Não deu para gravar o canvas."))
+                .texto(trf!("{mensagem}. The changes stay in this window.", "{mensagem}. As mudanças seguem nesta janela."))
+                .acao(tr("Try again", "Tentar de novo")),
             Some(AcaoDaFaixa::GravarDeNovo),
         ),
     }
@@ -553,9 +597,9 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
         por(
             FaixaVm::new(
                 TomDaFaixa::Aviso,
-                "Sem o Hades-Core: o loop e o painel não enxergam estes agentes, e o estado vem sem o diário.",
+                tr("No Hades-Core: the loop and the panel do not see these agents, and the state comes without the journal.", "Sem o Hades-Core: o loop e o painel não enxergam estes agentes, e o estado vem sem o diário."),
             )
-            .acao(format!("Criar em {}", encurtar_casa(&sugerido.display().to_string()))),
+            .acao(trf!("Create in {}", "Criar em {}", encurtar_casa(&sugerido.display().to_string()))),
             Some(AcaoDaFaixa::CriarWorkRoot),
         );
     }
@@ -572,11 +616,11 @@ fn plural(n: usize, um: &str, varios: &str) -> String {
 
 fn numero_por_extenso(n: usize) -> String {
     match n {
-        1 => "Um".into(),
-        2 => "Dois".into(),
-        3 => "Três".into(),
-        4 => "Quatro".into(),
-        5 => "Cinco".into(),
+        1 => tr("One", "Um").into(),
+        2 => tr("Two", "Dois").into(),
+        3 => tr("Three", "Três").into(),
+        4 => tr("Four", "Quatro").into(),
+        5 => tr("Five", "Cinco").into(),
         n => n.to_string(),
     }
 }
@@ -591,13 +635,14 @@ pub fn encurtar_casa(caminho: &str) -> String {
 
 /// Faixa do squad convocado (dobrado).
 pub fn faixa_do_squad(c: &ConvocacaoViva, m: &ModeloDoApp) -> FaixaDoSquadVm {
-    let mut resumo = format!(
+    let mut resumo = trf!(
+        "summoned {} · {}",
         "convocado {} · {}",
         hora(c.inicio_ms, m.fuso_min),
         formato::custo(c.custo_usd)
     );
     if let Some(e) = c.estimado_usd {
-        resumo.push_str(&format!(" de {}", formato::custo_estimado(e)));
+        resumo.push_str(&trf!(" of {}", " de {}", formato::custo_estimado(e)));
     }
     if let Some(n) = &c.nota {
         resumo.push_str(&format!(" · {n}"));
@@ -607,7 +652,7 @@ pub fn faixa_do_squad(c: &ConvocacaoViva, m: &ModeloDoApp) -> FaixaDoSquadVm {
         .iter()
         .map(|mb| {
             let est = if mb.entregue {
-                EstadoDoAgente::new(vm::Estado::Encerrado).rotulo("Entregue")
+                EstadoDoAgente::new(vm::Estado::Encerrado).rotulo(tr("Delivered", "Entregue"))
             } else if let Some(a) = mb.sessao.as_deref().and_then(|s| m.agente(s)) {
                 let e = estado(a.estado(), m.agora_ms);
                 if e.estado == vm::Estado::EsperandoVoce {
@@ -616,8 +661,11 @@ pub fn faixa_do_squad(c: &ConvocacaoViva, m: &ModeloDoApp) -> FaixaDoSquadVm {
                     e
                 }
             } else {
-                EstadoDoAgente::new(vm::Estado::Iniciando)
-                    .rotulo(mb.aguarda.clone().unwrap_or_else(|| "Aguarda".into()))
+                EstadoDoAgente::new(vm::Estado::Iniciando).rotulo(
+                    mb.aguarda
+                        .clone()
+                        .unwrap_or_else(|| tr("Waiting", "Aguarda").into()),
+                )
             };
             CelulaVm {
                 nome: mb.papel.clone(),
@@ -639,7 +687,11 @@ pub fn resumo_do_grupo(agentes: &[&Agente]) -> String {
     let custo: f64 = agentes.iter().filter_map(|a| a.estado().custo_usd).sum();
     format!(
         "{} · {}",
-        plural(n, "1 agente", &format!("{n} agentes")),
+        plural(
+            n,
+            tr("1 agent", "1 agente"),
+            &trf!("{n} agents", "{n} agentes")
+        ),
         formato::custo(custo)
     )
 }

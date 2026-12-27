@@ -10,6 +10,8 @@ pub mod camera;
 pub mod layout;
 pub mod no;
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeSet;
 
 use argos_core::canvas::{
@@ -563,7 +565,7 @@ pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> An
         .overflow_hidden()
         .bg(t.canvas)
         .role(Role::Application)
-        .aria_label("Canvas dos agentes")
+        .aria_label(tr("Canvas of the agents", "Canvas dos agentes"))
         .child(grade_de_fundo(c.camera, c.area, &t))
         .child(camada)
         .child(controles(a, &t, cx))
@@ -621,7 +623,7 @@ fn quadros(a: &Argos, exib: &Exibicao, z: f32, t: &Tema, cx: &mut Context<Argos>
                 .filter(|x| x.projeto.as_ref() == Some(p))
                 .count();
             if n > 0 {
-                resumo = format!("{resumo} · {n} a recrutar");
+                resumo = trf!("{resumo} · {n} to recruit", "{resumo} · {n} a recrutar");
             }
         }
         let mut quadro = div()
@@ -640,12 +642,12 @@ fn quadros(a: &Argos, exib: &Exibicao, z: f32, t: &Tema, cx: &mut Context<Argos>
                 div().absolute().top(px(4.0 * z)).right(px(8.0 * z)).child(
                     Botao::new(
                         ElementId::Name(SharedString::from(format!("dobrar-{id}"))),
-                        "Dobrar",
+                        tr("Fold", "Dobrar"),
                     )
                     .fantasma()
                     .tamanho(TamanhoBotao::Xs)
                     .com_icone(IconName::Minimize2)
-                    .nome_acessivel(format!("Dobrar o squad {titulo}"))
+                    .nome_acessivel(trf!("Fold the squad {titulo}", "Dobrar o squad {titulo}"))
                     .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
                         a.estado.canvas.dobradas.insert(id.clone());
                         cx.notify();
@@ -678,7 +680,7 @@ fn titulo_e_resumo(g: Option<&IdGrupo>, modelo: &crate::fonte::ModeloDoApp) -> (
             ),
             None => (id.clone(), String::new()),
         },
-        None => ("Sem projeto".into(), String::new()),
+        None => (tr("No project", "Sem projeto").into(), String::new()),
     }
 }
 
@@ -686,13 +688,21 @@ fn vazio(estado: &EstadoDoApp, cx: &mut Context<Argos>) -> AnyElement {
     let c = &estado.canvas;
     let vm = if c.ja_usado {
         VazioVm::Enxuto {
-            titulo: "Nenhum agente no canvas".into(),
-            texto: format!("Os {} dispensados hoje estão no", c.dispensados_hoje),
-            link: Some("Histórico".into()),
+            titulo: tr("No agents on the canvas", "Nenhum agente no canvas").into(),
+            texto: trf!(
+                "The {} dismissed today are in",
+                "Os {} dispensados hoje estão no",
+                c.dispensados_hoje
+            ),
+            link: Some(tr("History", "Histórico").into()),
         }
     } else {
         VazioVm::PrimeiraVez {
-            exemplo: "recrute um claude-code para revisar a PR 12".into(),
+            exemplo: tr(
+                "recruit a claude-code to review PR 12",
+                "recrute um claude-code para revisar a PR 12",
+            )
+            .into(),
         }
     };
     let recrutar = cx.listener(|a: &mut Argos, _, _, cx| {
@@ -815,13 +825,13 @@ fn faixa_do_squad(
             div().absolute().top(px(6.0 * z)).right(px(8.0 * z)).child(
                 Botao::new(
                     ElementId::Name(SharedString::from(format!("desdobrar-{id}"))),
-                    "Desdobrar",
+                    tr("Unfold", "Desdobrar"),
                 )
                 .fantasma()
                 .tamanho(TamanhoBotao::Xs)
                 .com_icone(IconName::Maximize)
                 .tecla("F")
-                .nome_acessivel(format!("Desdobrar o squad {}", vm.nome))
+                .nome_acessivel(trf!("Unfold the squad {}", "Desdobrar o squad {}", vm.nome))
                 .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
                     a.estado.canvas.dobradas.remove(&id_dob);
                     cx.notify();
@@ -848,7 +858,7 @@ fn nota(id: &str, texto: &str, r: &Retangulo, z: f32, t: &Tema) -> AnyElement {
         .estilo_z(tipo::SMALL, z)
         .text_color(t.text)
         .role(Role::Note)
-        .aria_label(format!("Nota: {texto}"))
+        .aria_label(trf!("Note: {texto}", "Nota: {texto}"))
         .child(SharedString::from(texto.to_owned()))
         .into_any_element()
 }
@@ -928,8 +938,15 @@ fn no_do_agente(
             .font_weight(gpui::FontWeight(600.0))
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(format!("{novas} linhas novas: ir ao fim"))
-            .child(format!("↓ {} linhas novas", formato_numero(novas)))
+            .aria_label(trf!(
+                "{novas} new lines: go to the end",
+                "{novas} linhas novas: ir ao fim"
+            ))
+            .child(trf!(
+                "↓ {} new lines",
+                "↓ {} linhas novas",
+                formato_numero(novas)
+            ))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |a: &mut Argos, _, _, cx| {
                 if let Some(tm) = a.terminais.get(&s) {
@@ -953,9 +970,13 @@ fn no_do_agente(
         let s1 = sessao.to_owned();
         let s2 = sessao.to_owned();
         let rotulo: SharedString = if retomavel && encerrado {
-            "Recrutar de novo com a mesma sessão".into()
+            tr(
+                "Recruit again with the same session",
+                "Recrutar de novo com a mesma sessão",
+            )
+            .into()
         } else {
-            "Recrutar de novo".into()
+            tr("Recruit again", "Recrutar de novo").into()
         };
         AcoesDoRodape {
             recrutar_de_novo: Some((
@@ -972,7 +993,7 @@ fn no_do_agente(
             ver_ultimas: erro.then(|| {
                 link(
                     &format!("{sessao}-ultimas"),
-                    "Ver as últimas linhas".into(),
+                    tr("See the last lines", "Ver as últimas linhas").into(),
                     true,
                     z,
                     t,
@@ -1002,7 +1023,7 @@ fn no_do_agente(
             .p(px(2.0 * z))
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(format!("Dispensar {}", vm.nome))
+            .aria_label(trf!("Dismiss {}", "Dispensar {}", vm.nome))
             .child(
                 Icon::new(IconName::X)
                     .size(px(14.0 * z))
@@ -1197,12 +1218,13 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
     // Enquadrado / todos.
     let vivos = modelo.vivos().count();
     let texto = match &c.enquadrado {
-        Some(r) => format!("Enquadrado: {r}"),
-        None => format!(
+        Some(r) => trf!("Framed: {r}", "Enquadrado: {r}"),
+        None => trf!(
+            "All groups · {}",
             "Todos os grupos · {}",
             match vivos {
-                1 => "1 agente".to_owned(),
-                n => format!("{n} agentes"),
+                1 => tr("1 agent", "1 agente").to_owned(),
+                n => trf!("{n} agents", "{n} agentes"),
             }
         ),
     };
@@ -1226,12 +1248,12 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                 .text_color(t.text_muted)
                 .cursor_pointer()
                 .role(Role::Button)
-                .aria_label("Ver todos os grupos")
+                .aria_label(tr("See all groups", "Ver todos os grupos"))
                 .hover({
                     let h = t.text;
                     move |s| s.text_color(h)
                 })
-                .child("Ver todos")
+                .child(tr("See all", "Ver todos"))
                 .on_click(cx.listener(|a: &mut Argos, _, _, cx| {
                     let agora = a.fonte.modelo().agora_ms;
                     a.estado.canvas.enquadrar_tudo(agora);
@@ -1271,7 +1293,7 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child("Fora do quadro");
+                .child(tr("Out of the frame", "Fora do quadro"));
             let mut nome = Vec::new();
             for (e, n) in &por_estado {
                 nome.push(format!("{n} {}", e.palavra().to_lowercase()));
@@ -1283,13 +1305,13 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                         .child(n.to_string()),
                 );
             }
-            camada = camada.child(
-                div().absolute().top(px(topo)).right(px(12.0)).child(
-                    f.id("fora-do-quadro")
-                        .role(Role::Status)
-                        .aria_label(format!("Fora do quadro: {}", nome.join(", "))),
-                ),
-            );
+            camada = camada.child(div().absolute().top(px(topo)).right(px(12.0)).child(
+                f.id("fora-do-quadro").role(Role::Status).aria_label(trf!(
+                    "Out of the frame: {}",
+                    "Fora do quadro: {}",
+                    nome.join(", ")
+                )),
+            ));
         }
     }
 
@@ -1301,19 +1323,23 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             Botao::icone(
                 "ferramenta-selecionar",
                 IconName::MousePointerClick,
-                "Selecionar e mover",
+                tr("Select and move", "Selecionar e mover"),
             )
             .selecionado(true)
             .tamanho(TamanhoBotao::Sm),
         )
         .child(
-            Botao::icone("ferramenta-nota", IconName::StickyNote, "Nova nota")
-                .tamanho(TamanhoBotao::Sm)
-                .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.nova_nota(cx))),
+            Botao::icone(
+                "ferramenta-nota",
+                IconName::StickyNote,
+                tr("New note", "Nova nota"),
+            )
+            .tamanho(TamanhoBotao::Sm)
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.nova_nota(cx))),
         )
         .child(div().w(px(1.0)).h(px(20.0)).mx(px(4.0)).bg(t.divider))
         .child(
-            Botao::new("ferramenta-recrutar", "Recrutar")
+            Botao::new("ferramenta-recrutar", tr("Recruit", "Recrutar"))
                 .fantasma()
                 .tamanho(TamanhoBotao::Sm)
                 .com_icone(IconName::Plus)
@@ -1336,7 +1362,7 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
         .h(px(36.0))
         .px(px(3.0))
         .child(
-            Botao::icone("zoom-menos", IconName::Minus, "Afastar")
+            Botao::icone("zoom-menos", IconName::Minus, tr("Zoom out", "Afastar"))
                 .tamanho(TamanhoBotao::Sm)
                 .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.zoom_passo(false, cx))),
         )
@@ -1353,18 +1379,22 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                 .child(SharedString::from(pct)),
         )
         .child(
-            Botao::icone("zoom-mais", IconName::Plus, "Aproximar")
+            Botao::icone("zoom-mais", IconName::Plus, tr("Zoom in", "Aproximar"))
                 .tamanho(TamanhoBotao::Sm)
                 .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.zoom_passo(true, cx))),
         )
         .child(
-            Botao::icone("zoom-tudo", IconName::Maximize, "Mostrar tudo")
-                .tamanho(TamanhoBotao::Sm)
-                .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-                    let agora = a.fonte.modelo().agora_ms;
-                    a.estado.canvas.enquadrar_tudo(agora);
-                    cx.notify();
-                })),
+            Botao::icone(
+                "zoom-tudo",
+                IconName::Maximize,
+                tr("Show everything", "Mostrar tudo"),
+            )
+            .tamanho(TamanhoBotao::Sm)
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+                let agora = a.fonte.modelo().agora_ms;
+                a.estado.canvas.enquadrar_tudo(agora);
+                cx.notify();
+            })),
         );
     camada = camada.child(
         div()
@@ -1386,13 +1416,18 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             .text_color(t.text)
             .id("aviso-de-dispensa")
             .role(Role::Status)
-            .aria_label(format!("{} dispensado, encerra em {falta} s", toast.nome))
-            .child(SharedString::from(format!(
+            .aria_label(trf!(
+                "{} dismissed, ends in {falta} s",
+                "{} dispensado, encerra em {falta} s",
+                toast.nome
+            ))
+            .child(SharedString::from(trf!(
+                "{} dismissed · ends in {falta} s",
                 "{} dispensado · encerra em {falta} s",
                 toast.nome
             )))
             .child(
-                Botao::new("desfazer-dispensa", "Desfazer")
+                Botao::new("desfazer-dispensa", tr("Undo", "Desfazer"))
                     .tamanho(TamanhoBotao::Sm)
                     .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
                         a.fonte.enviar(crate::fonte::Comando::Desfazer {

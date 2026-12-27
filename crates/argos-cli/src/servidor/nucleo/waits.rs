@@ -4,7 +4,7 @@
 //! The agents do not outlive it: a role that was working when the supervisor went down is *interrupted*. Those who
 //! depend on it keep waiting, for up to [`INTERRUPTED_FOR_MS`], until the deliverable shows up or the role is
 //! recruited again (same summons, same name), which puts the new agent in its place. Nobody recruits it again on
-//! their own: that is the owner's choice, because it costs money. `argos parar` drops the waits.
+//! their own: that is the owner's choice, because it costs money. `argos stop` drops the waits.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,7 +54,7 @@ fn parse(text: &str) -> Result<Vec<EmCurso>, String> {
     Ok(f.convocacoes)
 }
 
-/// `true` when `argos parar` left its mark: the waits on disk are cancelled, and go away. If they cannot be removed, the
+/// `true` when `argos stop` left its mark: the waits on disk are cancelled, and go away. If they cannot be removed, the
 /// mark stays.
 pub fn drop_cancelled(c: &Caminhos) -> bool {
     let mark = c.waits_cancelled();
@@ -154,7 +154,7 @@ impl EmCurso {
 
 /// Completes the request that brings an interrupted role back. Its terminal is long gone, so whoever asks may not
 /// know the folder or the brief: without a session to resume, both come from the summons. A request without a summons
-/// (`argos recrutar --nome`) finds it by the name and the adapter, in the latest summons of the squad.
+/// (`argos recruit --name`) finds it by the name and the adapter, in the latest summons of the squad.
 fn complete(summons: &BTreeMap<String, EmCurso>, r: &mut PedidoRecrutar) {
     let Some(name) = r.nome.clone() else {
         return;

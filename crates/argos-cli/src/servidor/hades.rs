@@ -43,7 +43,7 @@ pub fn iniciar(env: Env, work_root: WorkRoot) -> Sender<Tarefa> {
     std::thread::Builder::new()
         .name("argos-hades".into())
         .spawn(move || rodar(env, work_root, rx))
-        .expect("thread do Hades-Core");
+        .expect("Hades-Core thread");
     tx
 }
 

@@ -2,6 +2,8 @@
 //!
 //! Um molde é validado na carga: marcador ou tecla desconhecida é erro, com a posição no arquivo.
 
+use crate::lang::tr;
+use crate::trf;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -52,12 +54,16 @@ fn analisar(texto: &str, com_teclas: bool) -> Result<Vec<Peca>, String> {
     let mut resto = texto;
     while let Some(c) = resto.chars().next() {
         if c == '{' {
-            let fim = resto
-                .find('}')
-                .ok_or_else(|| format!("`{{` sem `}}` em `{texto}`"))?;
+            let fim = resto.find('}').ok_or_else(|| {
+                trf!(
+                    "`{{` without `}}` in `{texto}`",
+                    "`{{` sem `}}` em `{texto}`"
+                )
+            })?;
             let nome = &resto[1..fim];
             if !MARCADORES.contains(&nome) {
-                return Err(format!(
+                return Err(trf!(
+                    "unknown placeholder `{{{nome}}}`; accepted: {}",
                     "marcador desconhecido `{{{nome}}}`; aceitos: {}",
                     MARCADORES
                         .iter()
@@ -75,11 +81,15 @@ fn analisar(texto: &str, com_teclas: bool) -> Result<Vec<Peca>, String> {
         }
         if com_teclas && c == '<' {
             let fim = resto.find('>').ok_or_else(|| {
-                format!("`<` sem `>` em `{texto}` (use `<lt>` para o próprio `<`)")
+                trf!(
+                    "`<` without `>` in `{texto}` (use `<lt>` for `<` itself)",
+                    "`<` sem `>` em `{texto}` (use `<lt>` para o próprio `<`)"
+                )
             })?;
             let nome = &resto[1..fim];
             let bytes = tecla(nome).ok_or_else(|| {
-                format!(
+                trf!(
+                    "unknown key `<{nome}>`; accepted: {}, ctrl-a to ctrl-z",
                     "tecla desconhecida `<{nome}>`; aceitas: {}, ctrl-a a ctrl-z",
                     TECLAS
                         .iter()
@@ -193,7 +203,7 @@ impl Teclas {
     pub fn novas(texto: &str) -> Result<Teclas, String> {
         let pecas = analisar(texto, true)?;
         if pecas.is_empty() {
-            return Err("sequência de teclas vazia".into());
+            return Err(tr("empty key sequence", "sequência de teclas vazia").into());
         }
         Ok(Teclas {
             fonte: texto.to_owned(),
@@ -249,7 +259,12 @@ impl<'de> Deserialize<'de> for Padrao {
             .size_limit(1 << 20)
             .build()
             .map(Padrao)
-            .map_err(|e| serde::de::Error::custom(format!("expressão regular inválida: {e}")))
+            .map_err(|e| {
+                serde::de::Error::custom(trf!(
+                    "invalid regular expression: {e}",
+                    "expressão regular inválida: {e}"
+                ))
+            })
     }
 }
 

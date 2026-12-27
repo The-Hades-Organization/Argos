@@ -1,6 +1,8 @@
 //! Decisão: cartão de uma pendência, com a opção recomendada primeiro. Permissão, pergunta, plano, proposta e
 //! "precisa de atenção" (agente com erro), no mesmo rosa.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -173,7 +175,11 @@ impl RenderOnce for OpcaoNumerada {
                 "{} {}{}",
                 self.numero,
                 self.opcao.titulo,
-                if rec { ", recomendada" } else { "" }
+                if rec {
+                    tr(", recommended", ", recomendada")
+                } else {
+                    ""
+                }
             ))
             .aria_keyshortcuts(self.numero.to_string())
             .child(
@@ -201,7 +207,7 @@ impl RenderOnce for OpcaoNumerada {
                     .peso(600.0)
                     .text_color(t.text)
                     .child(Icon::new(IconName::Check).size(px(12.0)).color(t.text))
-                    .child("Recomendada"),
+                    .child(tr("Recommended", "Recomendada")),
             );
         }
         if self.forcado == Forcado::Foco {
@@ -410,7 +416,7 @@ impl RenderOnce for Decisao {
                         .estilo(tipo::CAPTION)
                         .peso(600.0)
                         .text_color(t.text)
-                        .child("Precisa de atenção"),
+                        .child(tr("Needs attention", "Precisa de atenção")),
                 );
             }
         }
@@ -421,7 +427,7 @@ impl RenderOnce for Decisao {
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
                     .text_color(t.text_muted)
-                    .child("(inferido)"),
+                    .child(tr("(inferred)", "(inferido)")),
             );
         }
         cab = cab.child(
@@ -433,9 +439,9 @@ impl RenderOnce for Decisao {
         );
         if self.no_pe_do_foco {
             let (rotulo, seta) = if self.recolhida {
-                ("Expandir", IconName::ChevronUp)
+                (tr("Expand", "Expandir"), IconName::ChevronUp)
             } else {
-                ("Recolher", IconName::ChevronDown)
+                (tr("Collapse", "Recolher"), IconName::ChevronDown)
             };
             let mut b = Botao::new((id.clone(), "recolher"), rotulo)
                 .fantasma()
@@ -483,7 +489,10 @@ impl RenderOnce for Decisao {
                         .estilo(tipo::BODY)
                         .line_height(px(19.0))
                         .text_color(t.text)
-                        .child(format!("Permissão · {ferramenta}")),
+                        .child(trf!(
+                            "Permission · {ferramenta}",
+                            "Permissão · {ferramenta}"
+                        )),
                 );
                 if self.no_pe_do_foco {
                     comando_deitado = Some(bloco_de_comando(comando, &t));
@@ -519,7 +528,11 @@ impl RenderOnce for Decisao {
                         .estilo(tipo::BODY)
                         .line_height(px(19.0))
                         .text_color(t.text)
-                        .child(format!("Plano · {} passos: {resumo}", passos.len())),
+                        .child(trf!(
+                            "Plan · {} steps: {resumo}",
+                            "Plano · {} passos: {resumo}",
+                            passos.len()
+                        )),
                 );
                 let mut lista = coluna(0.0);
                 for (i, p) in passos.iter().enumerate() {
@@ -592,11 +605,14 @@ impl RenderOnce for Decisao {
             }
         }
         if vm.inferido {
-            let mut abrir = Botao::new((id.clone(), "terminal"), "Abrir o terminal")
-                .fantasma()
-                .tamanho(Tamanho::Xs)
-                .com_icone(IconName::SquareTerminal)
-                .tecla("T");
+            let mut abrir = Botao::new(
+                (id.clone(), "terminal"),
+                tr("Open the terminal", "Abrir o terminal"),
+            )
+            .fantasma()
+            .tamanho(Tamanho::Xs)
+            .com_icone(IconName::SquareTerminal)
+            .tecla("T");
             if let Some(f) = self.ao_abrir_terminal.clone() {
                 abrir = abrir.ao_clicar(move |e, w, cx| f(e, w, cx));
             }
@@ -605,7 +621,10 @@ impl RenderOnce for Decisao {
                     .flex_wrap()
                     .estilo(tipo::SMALL)
                     .text_color(t.text_muted)
-                    .child("Estado lido só da tela. Confira antes de responder.")
+                    .child(tr(
+                        "State read from the screen only. Check it before you answer.",
+                        "Estado lido só da tela. Confira antes de responder.",
+                    ))
                     .child(abrir),
             );
         }
@@ -624,7 +643,7 @@ impl RenderOnce for Decisao {
                 }
                 match self.respondendo {
                     Some(j) if j == i => b = b.carregando(true),
-                    Some(_) => b = b.desativado("Respondendo"),
+                    Some(_) => b = b.desativado(tr("Answering", "Respondendo")),
                     None => {}
                 }
                 if let Some(f) = self.ao_responder.clone() {
@@ -658,13 +677,13 @@ pub fn dica_da_caixa(t: &Tema) -> impl IntoElement {
         .text_color(t.text_muted)
         .whitespace_nowrap()
         .child(Tecla::new("Enter"))
-        .child("aceita a recomendada")
+        .child("accept the recommended option")
         .child(div().w(px(8.0)))
         .child(Tecla::new("1"))
         .child(Tecla::new("2"))
-        .child("escolhem")
+        .child(tr("choose", "escolhem"))
         .child(div().w(px(8.0)))
         .child(Tecla::new("J"))
         .child(Tecla::new("K"))
-        .child("passam")
+        .child(tr("move", "passam"))
 }

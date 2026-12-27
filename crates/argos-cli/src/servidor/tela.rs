@@ -177,7 +177,7 @@ pub fn texto(p: &vt100::Parser) -> String {
     p.screen().contents()
 }
 
-/// The history and the section as plain text, without the blank lines at the end (for `argos tela`).
+/// The history and the section as plain text, without the blank lines at the end (for `argos screen`).
 pub fn texto_do_trecho(t: &TrechoTela) -> String {
     let linhas: Vec<String> = t
         .historico

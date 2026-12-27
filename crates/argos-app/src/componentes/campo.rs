@@ -1,6 +1,7 @@
 //! Campo: resposta de uma linha ou pedido de várias, sempre com o ícone do que faz. E o [`CampoDePrompt`], o campo
 //! de prompt do Argos: `Enter` quebra linha, `Ctrl+Enter` envia, `Esc` fecha.
 
+use argos_core::tr;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, SharedString, Styled,
@@ -266,6 +267,19 @@ impl CampoDePrompt {
             .update(cx, |e, cx| e.set_value(texto.to_owned(), window, cx));
     }
 
+    /// The example, which is also the accessible name.
+    pub fn set_placeholder(
+        &mut self,
+        text: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.nome_acessivel = text.into();
+        self.estado
+            .update(cx, |e, cx| e.set_placeholder(text, window, cx));
+        cx.notify();
+    }
+
     /// Quem mostra a lista de comandos avisa aqui, para `Enter` completar em vez de quebrar linha.
     pub fn definir_lista_aberta(&mut self, aberta: bool) {
         self.lista_aberta = aberta;
@@ -344,5 +358,11 @@ fn cx_enter(cx: &mut Context<CampoDePrompt>) -> impl Fn(&Enter, &mut Window, &mu
 
 /// Dica de teclas do prompt: "Ctrl Enter envia · Esc fecha".
 pub fn dica_do_prompt(t: &Tema) -> impl IntoElement {
-    dica_de_teclas(&[(&["Ctrl", "Enter"], "envia ·"), (&["Esc"], "fecha")], t)
+    dica_de_teclas(
+        &[
+            (&["Ctrl", "Enter"], tr("sends ·", "envia ·")),
+            (&["Esc"], tr("closes", "fecha")),
+        ],
+        t,
+    )
 }

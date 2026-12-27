@@ -122,8 +122,11 @@ jobs:
         run: |
           export ARGOS_CONFIG_DIR="$RUNNER_TEMP/config" ARGOS_STATE_DIR="$RUNNER_TEMP/estado"
           argos serve
-          argos listar --json
-          argos parar
+          argos list --json
+          argos --help | grep "Recruits an agent"
+          ARGOS_LANG=pt-BR argos --help | grep "Recruta um agente"
+          argos listar
+          argos stop
           test ! -S "$ARGOS_STATE_DIR/argos.sock"
       - name: O app abre a demo (X11 virtual, Vulkan por software)
         run: |

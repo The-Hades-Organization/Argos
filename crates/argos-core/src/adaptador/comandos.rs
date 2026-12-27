@@ -1,5 +1,7 @@
 //! Comandos (slash commands): os nativos do adaptador, os do projeto e o completar do prompt.
 
+use crate::lang::tr;
+use crate::trf;
 use std::path::{Path, PathBuf};
 
 use super::contrato::{Comandos, ComandosProjeto, FormatoComando, NomeComando};
@@ -73,9 +75,10 @@ fn frontmatter(texto: &str) -> Result<Frontmatter<'_>, String> {
     else {
         return Ok((Vec::new(), texto));
     };
-    let fim = resto
-        .find("\n---")
-        .ok_or("frontmatter aberto com `---` e sem o `---` que fecha")?;
+    let fim = resto.find("\n---").ok_or(tr(
+        "frontmatter opened with `---` and without the closing `---`",
+        "frontmatter aberto com `---` e sem o `---` que fecha",
+    ))?;
     let campos = resto[..fim]
         .lines()
         .filter_map(|l| {
@@ -91,7 +94,11 @@ fn frontmatter(texto: &str) -> Result<Frontmatter<'_>, String> {
 fn ler_markdown(texto: &str) -> Result<Campos, String> {
     let (campos, corpo) = frontmatter(texto)?;
     if corpo.trim().is_empty() {
-        return Err("arquivo sem o texto do comando".into());
+        return Err(tr(
+            "file without the text of the command",
+            "arquivo sem o texto do comando",
+        )
+        .into());
     }
     let campo = |k: &str| {
         campos
@@ -109,17 +116,27 @@ fn ler_toml(texto: &str) -> Result<Campos, String> {
             .span()
             .map(|s| super::carga::linha_coluna(texto, s.start))
             .unwrap_or((0, 0));
-        format!("TOML inválido na linha {l}: {}", e.message())
+        trf!(
+            "invalid TOML at line {l}: {}",
+            "TOML inválido na linha {l}: {}",
+            e.message()
+        )
     })?;
     match t.get("prompt") {
         Some(toml::Value::String(s)) if !s.trim().is_empty() => {}
-        Some(_) => return Err("`prompt` precisa ser texto".into()),
-        None => return Err("falta o campo `prompt`".into()),
+        Some(_) => return Err(tr("`prompt` has to be text", "`prompt` precisa ser texto").into()),
+        None => return Err(tr("the field `prompt` is missing", "falta o campo `prompt`").into()),
     }
     let desc = match t.get("description") {
         None => None,
         Some(toml::Value::String(s)) => Some(s.clone()),
-        Some(_) => return Err("`description` precisa ser texto".into()),
+        Some(_) => {
+            return Err(tr(
+                "`description` has to be text",
+                "`description` precisa ser texto",
+            )
+            .into());
+        }
     };
     Ok((desc, None))
 }
@@ -144,7 +161,8 @@ pub fn comandos_do_projeto(c: &ComandosProjeto, dir: &Path) -> ListaComandosProj
     for (nome, arquivo) in achados {
         let r = NomeComando::validar(&nome)
             .and_then(|_| {
-                std::fs::read_to_string(&arquivo).map_err(|e| format!("não deu para ler: {e}"))
+                std::fs::read_to_string(&arquivo)
+                    .map_err(|e| trf!("could not read it: {e}", "não deu para ler: {e}"))
             })
             .and_then(|texto| match c.formato {
                 FormatoComando::Markdown => ler_markdown(&texto),

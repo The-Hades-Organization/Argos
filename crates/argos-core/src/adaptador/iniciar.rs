@@ -1,5 +1,6 @@
 //! Parte Iniciar: monta o processo de um recruta (programa, argumentos, diretório, ambiente, sessão do agente).
 
+use crate::trf;
 use std::path::{Path, PathBuf};
 
 use hades_core::Env;
@@ -70,7 +71,8 @@ pub fn montar_processo(
         Some(s) => {
             let r = sessao_decl.map(|d| d.retomar.as_slice()).unwrap_or(&[]);
             if r.is_empty() {
-                return Err(format!(
+                return Err(trf!(
+                    "{} does not declare how to resume a session",
                     "{} não declara como retomar uma sessão",
                     a.identidade.nome
                 ));
@@ -93,7 +95,8 @@ pub fn montar_processo(
     argumentos.extend(expandir_todos(&args_sessao, &v));
     if pedido.modelo.is_some() {
         if i.argumentos_modelo.is_empty() {
-            return Err(format!(
+            return Err(trf!(
+                "{} does not declare how to choose the model",
                 "{} não declara como escolher o modelo",
                 a.identidade.nome
             ));
@@ -102,7 +105,8 @@ pub fn montar_processo(
     }
     if pedido.esforco.is_some() {
         if i.argumentos_esforco.is_empty() {
-            return Err(format!(
+            return Err(trf!(
+                "{} does not declare how to choose the effort",
                 "{} não declara como escolher o esforço",
                 a.identidade.nome
             ));
@@ -122,7 +126,8 @@ pub fn montar_processo(
             }
             _ if a.mandar_prompt.is_some() => prompt_depois = Some(p.clone()),
             _ => {
-                return Err(format!(
+                return Err(trf!(
+                    "{} does not declare how to take the first prompt",
                     "{} não declara como receber o prompt inicial",
                     a.identidade.nome
                 ));
