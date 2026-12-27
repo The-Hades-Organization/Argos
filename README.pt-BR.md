@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust. Conheça em [argos-hades.v
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=1.0.0-rc.3
+V=1.0.0
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 1.0.0-rc.3
+argos --version     # argos 1.0.0
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -173,8 +173,9 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 1.0.0-rc.3, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
-[COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade); antes da 1.0, só um defeito achado na candidata muda isso. A interface e a CLI são em
+Versão 1.0.0, com binários para Linux x86_64. O que toda 1.x mantém está no
+[COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade), e como atualizar está no [changelog](CHANGELOG.md#upgrading-from-03x),
+em inglês. A interface e a CLI são em
 inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,
 o responder, o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor, a CLI
@@ -188,6 +189,10 @@ Limites conhecidos:
 
 - O Argos não é isolamento. Todo agente roda com a sua conta: pode gravar nos arquivos do Argos, encerrar o supervisor
   ou agir por um programa de fora do Argos. Veja o [SECURITY.md](SECURITY.md#limites).
+- Depois de um `kill -9` no supervisor, um programa que um agente deixou para trás e que limpou o próprio ambiente conta
+  como seu para o supervisor seguinte.
+- Só Linux x86_64: não há binários para outros sistemas ou arquiteturas, e o Argos não é testado neles.
+- O orçamento de um squad (`orcamento`) é só referência: o Argos não para nem avisa acima dele.
 - O coordenador precisa do adaptador `claude-code` disponível (ou outro, escolhido na Configuração ou em
   `ARGOS_COORDENADOR`); sem ele, a coluna diz por quê e o resto do app funciona.
 - A galeria de componentes (`argos-app --gallery`, para desenvolvimento) tem os dados de exemplo em português.

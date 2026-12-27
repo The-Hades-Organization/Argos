@@ -1,8 +1,46 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/) once it reaches 1.0.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/) from 1.0.0 on.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-27
+
+The first stable version, with the code of 1.0.0-rc.3. From here on, every 1.x keeps your scripts, adapters, squads and saved state working, as [COMPATIBILITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/COMPATIBILITY.md) says. The items below are what changed since 0.3.1.
+
+### Added
+
+- `--json` has codes in English that do not change with the language: `state`, `reason`, `source`, `kind`, `choice`, `action`, `target` and `scope`. The keys and values that were there stay.
+- [COMPATIBILITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/COMPATIBILITY.md): what 1.x keeps and what can change.
+
+### Changed
+
+- The app and `argos squad show` say that the budget of a squad (`orcamento`) is only a reference. It never limited anything, although the app said "up to US$ 5.00".
+- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md) and the READMEs say in full what the approval does not hold, and what you can do about it. Only the latest 1.x release receives security fixes, and the way to report a problem in private without the GitHub form is explained.
+
+### Fixed
+
+- An agent that failed while the app was closed, or before it reconnected, comes back as ended, and not with a "Dismiss" that the supervisor refuses.
+- The banner no longer covers the title of the first group on the canvas.
+- In a narrow window, the focus header shows the whole state of an ended agent and of one that waits for you.
+- Texts that were cut or repeated in the focus header, in Squads, in the search of History and in Adapters, and words that stayed in Portuguese in the English screens and in the demo.
+
+### Known limits
+
+- Argos asks for your approval; it does not isolate. An agent can still act through a program that already runs outside Argos, such as your systemd. After a `kill -9` of the supervisor, a program that an agent left behind and that dropped its environment counts as yours with the next supervisor. See [the limits](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits).
+- The budget of a squad is not enforced: Argos does not stop or warn above it.
+- Linux x86_64 only.
+- The app uses versions of zbus with [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): another program on your session bus can cut the app off from the bus. The CLI and the supervisor do not use zbus. 1.0.1 is planned to update what already has a fixed version ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
+
+### Upgrading from 0.3.x
+
+1. Replace both binaries, `argos` and `argos-app`. From 1.0.0-rc.3 the code is the same, and only the version changes.
+2. Run `argos stop` when your agents can end, and open the app again. A supervisor that is already running keeps working with the new binaries, but without the fixes of the new version. If it is 0.3.0 or older, do not wait long: it does not have the security fix of [0.3.1](https://github.com/The-Hades-Organization/Argos/releases/tag/v0.3.1).
+
+- **Files.** The canvas, history, preferences, squads, squad waits and adapters are read as they are. There is nothing to convert.
+- **Scripts.** The commands, options, exit codes and `--json` keys of 0.3.x are the same. Prefer the new codes to the texts, which follow the language. Since 0.3.1, a command that runs inside an agent, or in a terminal opened in Argos, proposes and waits for you: to act at once, run it in a terminal outside Argos.
+- **From 0.2.0.** Read also [Upgrading from 0.2.0](https://github.com/The-Hades-Organization/Argos/blob/main/CHANGELOG.md#upgrading-from-020).
+- **Going back.** It is not promised.
 
 ## [1.0.0-rc.3] - 2026-12-27
 
@@ -133,7 +171,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...v1.0.0-rc.1
