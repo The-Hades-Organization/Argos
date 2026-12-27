@@ -91,9 +91,30 @@ pub mod medida {
     pub const CONTEXTO_QUASE_CHEIO: u8 = 90;
 }
 
-/// Movimento: só com sentido, e o gpui desliga tudo com movimento reduzido.
+/// Motion: only where it says something, and all of it can be turned off (Settings or `ARGOS_MOVIMENTO=0`).
 pub mod movimento {
+    use std::sync::LazyLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
+
+    static CHOSEN: AtomicBool = AtomicBool::new(true);
+    static OFF_BY_ENV: LazyLock<bool> =
+        LazyLock::new(|| std::env::var("ARGOS_MOVIMENTO").as_deref() == Ok("0"));
+
+    /// `ARGOS_MOVIMENTO=0` turns the motion off whatever the owner chose.
+    pub fn off_by_env() -> bool {
+        *OFF_BY_ENV
+    }
+
+    /// Whether anything may move.
+    pub fn on() -> bool {
+        CHOSEN.load(Ordering::Relaxed) && !off_by_env()
+    }
+
+    /// The choice of the owner.
+    pub fn set(on: bool) {
+        CHOSEN.store(on, Ordering::Relaxed);
+    }
 
     /// Pulso de quem espera você.
     pub const PULSO: Duration = Duration::from_millis(1600);

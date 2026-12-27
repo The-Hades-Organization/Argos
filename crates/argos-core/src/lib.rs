@@ -8,6 +8,7 @@ pub mod caminhos;
 pub mod canvas;
 pub mod diario;
 pub mod estado;
+pub mod preferences;
 pub mod proposta;
 pub mod protocolo;
 pub mod responder;
