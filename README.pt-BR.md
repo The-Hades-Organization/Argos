@@ -153,7 +153,7 @@ Regras do supervisor:
   enquadrar, salvar ou convocar squad) vira proposta na caixa de decisões e só executa depois de **Aceitar**. Responder
   pendências, escrever no terminal de outro agente, mandar prompt a um agente que espera você, trocar modelo e decidir
   propostas são recusados. Para um comando agir na hora, rode num terminal fora do Argos.
-- **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com ele.
+- **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos
   recrutas. Versão que não carrega deixa os vivos na última válida, e o app recebe o erro.
@@ -178,6 +178,8 @@ em pastas temporárias.
 
 Limites conhecidos:
 
+- O Argos não é isolamento. Todo agente roda com a sua conta: pode gravar nos arquivos do Argos, encerrar o supervisor
+  ou agir por um programa de fora do Argos. Veja o [SECURITY.md](SECURITY.md#limites).
 - O coordenador precisa do adaptador `claude-code` disponível (ou outro, escolhido na Configuração ou em
   `ARGOS_COORDENADOR`); sem ele, a coluna diz por quê e o resto do app funciona.
 - A galeria de componentes (`argos-app --gallery`, para desenvolvimento) tem os dados de exemplo em português.

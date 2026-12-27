@@ -613,6 +613,44 @@ fn enter_on_a_button_reached_by_tab_only_presses_that_button(cx: &mut TestAppCon
     assert!(!answered, "{:?}", j.enviados());
 }
 
+/// The same in Squads, where Enter has a meaning of its own: here it would summon.
+#[gpui::test]
+fn enter_on_a_button_in_squads_does_not_summon(cx: &mut TestAppContext) {
+    use crate::telas::squads::modelo::Fase;
+    let mut j = abrir(cx, Cenario::Padrao);
+    let loose = |a: &mut Argos| {
+        a.estado.ir_para(crate::componentes::Destino::Squads);
+        *a.estado.squads.fase_mut() = Fase::Solto {
+            id: "x".into(),
+            tarefa: "y".into(),
+        };
+    };
+    let summons =
+        |j: &mut Janela<'_>| j.ler(|a| matches!(a.estado.squads.fase(), Fase::Convocando { .. }));
+    j.argos.update(j.cx, |a, cx| {
+        loose(a);
+        cx.notify();
+    });
+    andar(j.cx, 66);
+    j.teclas("tab");
+    assert!(!root_has_the_keyboard(&mut j));
+    j.teclas("enter");
+    assert!(!summons(&mut j), "only the button");
+
+    // With the keyboard on the screen itself, it does.
+    j.cx.update(|window, cx| {
+        let root = j.argos.focus_handle(cx);
+        window.focus(&root, cx);
+        j.argos.update(cx, |a, cx| {
+            loose(a);
+            cx.notify();
+        });
+    });
+    andar(j.cx, 66);
+    j.teclas("enter");
+    assert!(summons(&mut j));
+}
+
 /// A click presses a button without leaving the keyboard on it: J, K and Enter go on answering.
 #[gpui::test]
 fn a_click_on_a_button_leaves_the_keyboard_with_the_shortcuts(cx: &mut TestAppContext) {

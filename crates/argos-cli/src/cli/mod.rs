@@ -120,10 +120,13 @@ pub fn conectar(subir: bool) -> Result<Conexao, Falha> {
     }
 }
 
-/// Esta CLI roda dentro do coordenador? (só para mensagens e para não gravar em disco direto; quem decide é o
-/// supervisor, pelo processo).
-pub fn no_coordenador() -> bool {
-    std::env::var(argos_sessao::ENV_PAPEL).is_ok_and(|p| p == argos_sessao::PAPEL_COORDENADOR)
+/// Does this CLI run inside an agent? For what it does without the supervisor: write a squad, stop it. The supervisor
+/// says, by the process; without an answer, the environment of the agents does.
+pub fn inside_an_agent() -> bool {
+    conectar(false)
+        .ok()
+        .and_then(|c| c.inside)
+        .unwrap_or_else(|| std::env::var_os(argos_sessao::ENV_SESSAO).is_some())
 }
 
 /// Texto do argumento; `-` lê a entrada padrão.

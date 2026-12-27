@@ -81,7 +81,8 @@ fn lineage(pid: u32, top: u32) -> Option<Vec<(u32, u64)>> {
     while line.len() < MAX_DEPTH {
         let p = read(now)?;
         line.push((p.pid, p.start));
-        if p.pid == top || p.pid == 1 || p.parent == 0 {
+        // The first process may be hidden from this account, and says nothing that its child does not.
+        if p.pid == top || p.parent == 0 || (p.parent == 1 && top != 1) {
             return Some(line);
         }
         now = p.parent;
@@ -135,10 +136,12 @@ pub fn adopt_orphans() -> std::io::Result<()> {
     Ok(())
 }
 
-fn signal(pid: u32, s: Signal) {
-    if let Some(p) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
-        let _ = rustix::process::kill_process(p, s);
-    }
+/// `false`: this account may not signal it (`sudo` in a terminal).
+fn signal(pid: u32, s: Signal) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .is_some_and(|p| rustix::process::kill_process(p, s) != Err(rustix::io::Errno::PERM))
 }
 
 /// Collects the orphans that ended. What the supervisor starts has who waits for it: the short commands stay in its
@@ -197,8 +200,14 @@ pub fn end_descendants(grace: Duration) {
         if left.is_empty() {
             return;
         }
-        for p in left {
-            signal(p.pid, Signal::KILL);
+        let mut reached = false;
+        for p in &left {
+            reached |= signal(p.pid, Signal::KILL);
+        }
+        if !reached {
+            let pids: Vec<u32> = left.iter().map(|p| p.pid).collect();
+            eprintln!("argos serve: could not end {pids:?}: they belong to another account");
+            return;
         }
         std::thread::sleep(Duration::from_millis(10));
     }

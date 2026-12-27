@@ -155,7 +155,7 @@ Supervisor rules:
   after **Accept**. Answering pending requests, writing to another agent's terminal, sending a prompt to an agent that
   waits for you, switching models and deciding proposals are refused. For a command to act at once, run it in a terminal
   outside Argos.
-- **Background processes** that an agent leaves running stay under the supervisor and end with it.
+- **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
   context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
   version does not load, live agents stay on the last valid one, and the app receives the error.
@@ -180,6 +180,8 @@ with the supervisor in temporary folders.
 
 Known limits:
 
+- Argos is not isolation. Every agent runs with your user account: it can write Argos's files, end the supervisor, or
+  act through a program outside Argos. See [SECURITY.md](SECURITY.md#limits).
 - The coordinator needs the `claude-code` adapter to be available (or another one chosen in Settings or in
   `ARGOS_COORDENADOR`); without it, the column says why and the rest of the app works.
 - The component gallery (`argos-app --gallery`, for development) has its sample data in Portuguese.

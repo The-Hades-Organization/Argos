@@ -628,6 +628,16 @@ fn what_runs_inside_an_agent_only_proposes() {
     assert_eq!(a.proposals().len(), 1);
     assert_eq!(a.sessoes().len(), before);
 
+    // What the command does on its own, without a request, follows the same rule.
+    for (i, command) in ["stop", "squad retire none"].iter().enumerate() {
+        let (code, said) = a.run_inside(
+            &shell,
+            &format!("env -u ARGOS_SESSAO argos {command} > OUT 2>&1; echo exit=$? >> OUT"),
+            &format!("alone{i}"),
+        );
+        assert_eq!(code, 5, "{command}: {said}");
+    }
+
     // What an agent left behind is still not the owner, and is of no agent.
     let late = a.raiz.join("late");
     a.ok(&[
@@ -719,7 +729,12 @@ fn orphans_are_collected_and_end_with_the_supervisor() {
     }
     assert!(Path::new(&format!("/proc/{left}")).exists());
     a.ok(&["stop"]);
-    assert!(!Path::new(&format!("/proc/{left}")).exists());
+    // It ended; who collects it now is the system, in its own time.
+    let state = std::fs::read_to_string(format!("/proc/{left}/stat")).unwrap_or_default();
+    assert!(
+        state.is_empty() || state[state.rfind(')').unwrap()..].starts_with(") Z"),
+        "{state}"
+    );
 }
 
 fn proximo(

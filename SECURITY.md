@@ -23,10 +23,20 @@ Argos is pre-1.0: only the latest release receives security fixes.
 ## What is in scope
 
 - **The supervisor**: another user of the machine controlling your agents.
-- **The coordinator's limits**: the coordinator, or a process it started, making a change that should have waited for your approval.
+- **The limits of the agents**: an agent, or a process it started, making a change through Argos that should have waited for your approval, other than in the ways listed in [Limits](#limits).
 - **Answers**: a decision sent to the wrong agent or request, or a permission granted without an action of yours.
 - **Terminal output**: text printed by an agent that makes the app or the supervisor run a command, write a file or crash.
 - **Files**: an adapter, squad or canvas file that makes Argos write where it should not.
+
+## Limits
+
+Argos asks for your approval; it does not isolate. Every agent runs with your user account, and what your account can do, a program in it can do too:
+
+- write Argos's own files (settings, squads, adapters, state);
+- act through a program that Argos did not start, such as the user's systemd, a terminal multiplexer that was already open or your desktop session;
+- end the supervisor by force and act before or after another one starts.
+
+To hold an agent that you do not trust, use another user account, a container or a virtual machine, and the permissions of the agent itself.
 
 ## What is not in scope
 
@@ -60,10 +70,20 @@ O Argos está antes da 1.0: só a última release recebe correções de seguran�
 ## O que está no escopo
 
 - **O supervisor**: outro usuário da máquina que controla os seus agentes.
-- **Os limites do coordenador**: o coordenador, ou um processo que ele iniciou, fazendo uma mudança que devia esperar a sua aprovação.
+- **Os limites dos agentes**: um agente, ou um processo que ele iniciou, fazendo pelo Argos uma mudança que devia esperar a sua aprovação, fora dos caminhos listados em [Limites](#limites).
 - **Respostas**: decisão enviada ao agente errado ou à pendência errada, ou permissão dada sem uma ação sua.
 - **Saída do terminal**: texto impresso por um agente que faz o app ou o supervisor executar um comando, gravar um arquivo ou cair.
 - **Arquivos**: adaptador, squad ou arquivo do canvas que faz o Argos gravar onde não devia.
+
+## Limites
+
+O Argos pede a sua aprovação; ele não isola. Todo agente roda com a sua conta, e o que a sua conta pode fazer, um programa nela também pode:
+
+- gravar nos arquivos do próprio Argos (configuração, squads, adaptadores, estado);
+- agir por um programa que o Argos não iniciou, como o systemd do usuário, um multiplexador de terminal que já estava aberto ou a sua sessão gráfica;
+- encerrar o supervisor à força e agir antes ou depois de outro iniciar.
+
+Para conter um agente em que você não confia, use outra conta de usuário, um contêiner ou uma máquina virtual, e as permissões do próprio agente.
 
 ## O que fica fora do escopo
 

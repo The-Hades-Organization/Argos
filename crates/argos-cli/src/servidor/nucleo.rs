@@ -438,10 +438,20 @@ impl Nucleo {
         Some(session)
     }
 
-    fn waits_for_the_owner(&self, session: &str) -> bool {
-        self.sessoes
-            .get(session)
-            .is_some_and(|s| matches!(s.maquina.estado().estado, Estado::EsperandoVoce { .. }))
+    /// Neither starting nor waiting for the owner, by what is on its screen now and not at the last reading.
+    fn takes_prompts(&mut self, session: &str) -> bool {
+        let now = self.agora();
+        let Some(s) = self.sessoes.get_mut(session) else {
+            // Unknown: the request itself says so.
+            return true;
+        };
+        if s.tela_mudou {
+            s.maquina.aplicar(Sinal::Tela(tela::texto(&s.tela)), now);
+        }
+        !matches!(
+            s.maquina.estado().estado,
+            Estado::Iniciando | Estado::EsperandoVoce { .. }
+        )
     }
 
     // ------------------------------------------------------------------ pedidos
@@ -464,6 +474,7 @@ impl Nucleo {
                 Ok(CorpoServidor::Ola {
                     versao: VERSAO_PROTOCOLO,
                     pid: std::process::id(),
+                    inside: Some(inside.is_some()),
                 })
             }
             CorpoPedido::Ping => Ok(CorpoServidor::Ok),
@@ -522,11 +533,11 @@ impl Nucleo {
             },
             // The keys that send a prompt would also answer what is on the screen.
             CorpoPedido::MandarPrompt { sessao, .. }
-                if inside.is_some() && g.waits_for_the_owner(&sessao) =>
+                if inside.is_some() && !g.takes_prompts(&sessao) =>
             {
                 Err(so_o_dono(tr(
-                    "write to an agent that is waiting for an answer",
-                    "escrever a um agente que espera resposta",
+                    "write to an agent that is starting or waiting for an answer",
+                    "escrever a um agente que está iniciando ou espera resposta",
                 )))
             }
             CorpoPedido::MandarPrompt { sessao, texto } => g.mandar_prompt(&sessao, &texto),

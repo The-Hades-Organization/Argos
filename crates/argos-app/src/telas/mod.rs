@@ -178,6 +178,11 @@ pub fn ligar_acoes(raiz: Stateful<Div>, cx: &mut Context<Argos>) -> Stateful<Div
     }))
     .on_action(
         cx.listener(|a: &mut Argos, _: &AceitarRecomendada, window, cx| {
+            // Enter on a button that Tab reached is of that button. Fields of text send it on their own.
+            if !a.foco.is_focused(window) {
+                cx.propagate();
+                return;
+            }
             let tratou = match a.estado.area {
                 Area::Foco => foco::escolher_no_menu(a, window, cx),
                 Area::Squads => squads::enter(a, window, cx),

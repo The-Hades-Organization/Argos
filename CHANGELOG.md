@@ -12,7 +12,8 @@ Updating is recommended. Replace both binaries and run `argos stop`: a superviso
 
 - What runs inside an agent proposes, and you decide, for every agent and not only for the coordinator. This includes the terminals you open in Argos: for a command to act at once, run it in a terminal outside Argos or use the app.
 - `argos stop` also ends what the agents left running in the background.
-- An agent cannot send a prompt to another one that is waiting for your answer.
+- `argos prompt` from inside an agent is refused while the other one is starting or shows a request for you.
+- `argos stop` and `argos squad retire` from inside any agent are refused, as they already were from the coordinator.
 
 ### Fixed
 

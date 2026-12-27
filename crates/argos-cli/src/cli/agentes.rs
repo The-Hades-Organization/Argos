@@ -12,7 +12,7 @@ use clap::{Args, ValueEnum};
 
 use super::{
     Falha, Resultado, achar, codigo, conectar, conectar_e_achar, dolares, ha, imprimir_json,
-    inesperada, no_coordenador, palavra_do_estado, sessoes, tabela, texto_ou_stdin,
+    inesperada, inside_an_agent, palavra_do_estado, sessoes, tabela, texto_ou_stdin,
 };
 use crate::servidor::tela::texto_do_trecho;
 
@@ -591,12 +591,12 @@ pub fn enquadrar(tipo: TipoAlvo, id: &str) -> Resultado {
 
 pub fn parar() -> Resultado {
     let (_, cam) = super::caminhos();
-    if no_coordenador() {
+    if inside_an_agent() {
         return Err(Falha::nova(
             codigo::RECUSADO,
             tr(
-                "The coordinator does not stop the supervisor",
-                "O coordenador não para o supervisor",
+                "An agent does not stop the supervisor; use a terminal outside Argos",
+                "Um agente não para o supervisor; use um terminal fora do Argos",
             ),
         ));
     }

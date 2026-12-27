@@ -90,9 +90,10 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     );
     let n: Compartilhado = Arc::new(Mutex::new(Nucleo::novo(env, caminhos.clone())));
     let n_aceitar = n.clone();
+    let state_dir: Arc<Path> = caminhos.estado.clone().into();
     std::thread::Builder::new()
         .name("argos-aceitar".into())
-        .spawn(move || aceitar(ouvinte, n_aceitar))
+        .spawn(move || aceitar(ouvinte, n_aceitar, state_dir))
         .map_err(|e| {
             trf!(
                 "could not start the socket thread: {e}",
@@ -259,7 +260,7 @@ fn fim_do_log(p: &Path) -> String {
     linhas[linhas.len().saturating_sub(10)..].join("\n")
 }
 
-fn aceitar(ouvinte: UnixListener, n: Compartilhado) {
+fn aceitar(ouvinte: UnixListener, n: Compartilhado, state_dir: Arc<Path>) {
     let meu_uid = rustix::process::getuid();
     for conexao in ouvinte.incoming() {
         let Ok(s) = conexao else { continue };
@@ -270,17 +271,16 @@ fn aceitar(ouvinte: UnixListener, n: Compartilhado) {
             continue;
         }
         let pid = u32::try_from(cred.pid.as_raw_nonzero().get()).ok();
-        let n = n.clone();
+        let (n, state_dir) = (n.clone(), state_dir.clone());
         let _ = std::thread::Builder::new()
             .name("argos-cliente".into())
-            .spawn(move || atender(s, pid, n));
+            .spawn(move || atender(s, pid, n, &state_dir));
     }
 }
 
-fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
-    // Once, at the start: it holds for the whole connection, whoever is using it later.
-    let state_dir = travar(&n).caminhos.estado.clone();
-    let origin = origin::of(pid, std::process::id(), &state_dir);
+fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado, state_dir: &Path) {
+    // Once, and before anything that may wait: it holds for the whole connection, whoever is using it later.
+    let origin = origin::of(pid, std::process::id(), state_dir);
     let (tx, rx) = std::sync::mpsc::sync_channel::<Arc<str>>(FILA_CLIENTE);
     let Ok(mut escritor) = s.try_clone() else {
         return;
