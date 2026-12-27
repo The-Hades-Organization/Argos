@@ -91,6 +91,7 @@ const PORTUGUESE: &[(&str, &str)] = &[
     ("proposal recruit projeto", "Projeto (agrupa no canvas)."),
     ("recruit quieto", "Só imprime o id da sessão."),
     ("proposal recruit quieto", "Só imprime o id da sessão."),
+    ("coordinator adaptador", "Tipo de agente do coordenador."),
     ("coordinator dir", "Diretório (padrão: o atual)."),
     (
         "coordinator pedido",
@@ -247,9 +248,8 @@ mod tests {
         use clap::CommandFactory;
         let mut all = Vec::new();
         keys(&crate::Cli::command(), "", &mut all);
-        for k in &all {
-            assert!(portuguese(k).is_some(), "no Portuguese for `{k}`");
-        }
+        let missing: Vec<_> = all.iter().filter(|k| portuguese(k).is_none()).collect();
+        assert!(missing.is_empty(), "no Portuguese for {missing:?}");
         for (k, _) in PORTUGUESE {
             assert!(all.iter().any(|a| a == k), "left over: `{k}`");
         }

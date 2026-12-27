@@ -107,7 +107,7 @@ pub fn recrutar(a: OpcoesRecrutar) -> Resultado {
 
 #[derive(Args)]
 pub struct Coordenador {
-    /// Tipo de agente do coordenador.
+    /// Type of agent of the coordinator.
     #[arg(
         long = "adapter",
         alias = "adaptador",
