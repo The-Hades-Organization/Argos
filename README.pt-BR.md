@@ -154,9 +154,9 @@ Regras do supervisor:
   enquadrar, salvar ou convocar squad) vira proposta na caixa de decisões e só executa depois de **Aceitar**. Responder
   pendências, escrever no terminal de outro agente, mandar prompt a um agente que está iniciando ou espera você,
   aposentar squad, `argos stop`, trocar modelo e decidir propostas são recusados. Para um comando agir na hora, rode num
-  terminal fora do Argos. Isso pede a sua aprovação; não segura um programa que queira dar a volta. Dois caminhos são
-  conhecidos e continuam abertos: rodar o comando pelo seu systemd (`systemd-run --user`) e matar o supervisor (`kill
-  -9`) para agir com o próximo. Veja [os limites](SECURITY.md#limites).
+  terminal fora do Argos. Isso pede a sua aprovação; não segura um programa que queira dar a volta. Há caminhos
+  conhecidos que continuam abertos, como rodar o comando pelo seu systemd (`systemd-run --user`) e matar o supervisor
+  (`kill -9`) para agir com o próximo. Mais em [os limites](SECURITY.md#limites).
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos

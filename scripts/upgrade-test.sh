@@ -87,6 +87,10 @@ wait_for "the old version sees its agent" before "$OLD" listar
 echo "== $("$NEW" --version) with the old supervisor still running"
 has "list" "$("$NEW" list)" before
 has "list --json" "$("$NEW" list --json)" '"nome": "before"'
+case "$("$NEW" list --json)" in
+  *'"state": "working"'* | *'"state": "idle"'*) echo "ok: codes" ;;
+  *) fail "no code for the state" ;;
+esac
 "$NEW" prompt before 'echo from-the-$((40+2))'
 wait_for "prompt and screen" from-the-42 "$NEW" screen before
 "$NEW" recruit mine --name second --dir "$P"
@@ -107,7 +111,10 @@ wait_for "listar" old-name "$NEW" listar
 "$NEW" adaptadores listar > /dev/null
 "$NEW" parar
 
-if "$OLD" --help | grep -q "Recruits an agent"; then
+# The waits are kept on disk from 0.3.0 on.
+if [ "$("$OLD" --version)" = "argos 0.2.0" ]; then
+  echo "== squad waits across a crash: skipped, 0.2.0 does not keep them"
+else
   echo "== a squad wait of the old version, across a crash"
   "$OLD" squad summon pair --task "issue 8" --dir "$P"
   wait_for "author" "pair · author" "$OLD" list

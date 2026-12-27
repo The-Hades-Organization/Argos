@@ -76,6 +76,15 @@ const CODES: &[(&str, &str, Codes)] = &[
         ],
     ),
     (
+        "alvo",
+        "target",
+        &[
+            ("agente", "agent"),
+            ("projeto", "project"),
+            ("convocacao", "summons"),
+        ],
+    ),
+    (
         "escopo",
         "scope",
         &[("global", "global"), ("projeto", "project")],
@@ -123,7 +132,7 @@ pub fn imprimir_json<T: serde::Serialize>(v: &T) -> Resultado {
 mod tests {
     use super::*;
     use argos_core::estado::{Escolha, Estado, Fonte, Pendencia, TipoPendencia};
-    use argos_core::proposta::Proposta;
+    use argos_core::proposta::{AlvoEnquadrar, Proposta};
     use argos_core::squad::Escopo;
 
     fn coded<T: serde::Serialize>(v: &T) -> Value {
@@ -132,63 +141,103 @@ mod tests {
         v
     }
 
-    /// A value added to one of these types without a code fails here.
+    /// The values, next to an exhaustive `match`: a new variant does not compile until it is listed here, and then
+    /// needs its code.
+    macro_rules! every {
+        ($t:ty: $($p:pat => $v:expr),+ $(,)?) => {{
+            fn _exhaustive(v: &$t) {
+                match v { $($p => {})+ }
+            }
+            vec![$($v),+]
+        }};
+    }
+
     #[test]
     fn every_value_has_a_code() {
-        let pending = Pendencia::padrao("p", TipoPendencia::Permissao, "x", 0, true);
-        for s in [
-            Estado::Iniciando,
-            Estado::Trabalhando,
-            Estado::Ocioso,
-            Estado::EsperandoVoce { pendencia: pending },
-            Estado::Erro { motivo: "x".into() },
-            Estado::Encerrado { motivo: "x".into() },
-        ] {
-            assert!(coded(&s)["state"].is_string(), "{s:?}");
+        let has = |v: Value, name: &str| assert!(v[name].is_string(), "{name}: {v}");
+        let x = || "x".to_owned();
+        for v in every!(Estado:
+            Estado::Iniciando => Estado::Iniciando,
+            Estado::Trabalhando => Estado::Trabalhando,
+            Estado::Ocioso => Estado::Ocioso,
+            Estado::EsperandoVoce { .. } => Estado::EsperandoVoce {
+                pendencia: Pendencia::padrao("p", TipoPendencia::Permissao, "x", 0, true),
+            },
+            Estado::Erro { .. } => Estado::Erro { motivo: x() },
+            Estado::Encerrado { .. } => Estado::Encerrado { motivo: x() },
+        ) {
+            has(coded(&v), "state");
         }
-        for f in [
-            Fonte::Saida,
-            Fonte::Tela,
-            Fonte::Sessao,
-            Fonte::Evento,
-            Fonte::Processo,
-        ] {
-            assert!(
-                coded(&serde_json::json!({ "fonte": f }))["source"].is_string(),
-                "{f:?}"
-            );
+        for v in every!(Fonte:
+            Fonte::Saida => Fonte::Saida,
+            Fonte::Tela => Fonte::Tela,
+            Fonte::Sessao => Fonte::Sessao,
+            Fonte::Evento => Fonte::Evento,
+            Fonte::Processo => Fonte::Processo,
+        ) {
+            has(coded(&serde_json::json!({ "fonte": v })), "source");
         }
-        for k in [
-            TipoPendencia::Permissao,
-            TipoPendencia::Pergunta,
-            TipoPendencia::Plano,
-            TipoPendencia::Proposta,
-        ] {
-            assert!(
-                coded(&Pendencia::padrao("p", k, "x", 0, true))["kind"].is_string(),
-                "{k:?}"
-            );
+        for v in every!(TipoPendencia:
+            TipoPendencia::Permissao => TipoPendencia::Permissao,
+            TipoPendencia::Pergunta => TipoPendencia::Pergunta,
+            TipoPendencia::Plano => TipoPendencia::Plano,
+            TipoPendencia::Proposta => TipoPendencia::Proposta,
+        ) {
+            has(coded(&Pendencia::padrao("p", v, "x", 0, true)), "kind");
         }
-        for c in [
-            Escolha::Permitir,
-            Escolha::Sempre,
-            Escolha::Negar,
-            Escolha::Opcao(1),
-            Escolha::Texto("x".into()),
-            Escolha::AprovarPlano,
-            Escolha::PedirMudanca("x".into()),
-            Escolha::RecusarPlano,
-            Escolha::Aceitar,
-            Escolha::Mudar("x".into()),
-            Escolha::Cancelar,
-        ] {
-            assert!(coded(&c)["choice"].is_string(), "{c:?}");
+        for v in every!(Escolha:
+            Escolha::Permitir => Escolha::Permitir,
+            Escolha::Sempre => Escolha::Sempre,
+            Escolha::Negar => Escolha::Negar,
+            Escolha::Opcao(_) => Escolha::Opcao(1),
+            Escolha::Texto(_) => Escolha::Texto(x()),
+            Escolha::AprovarPlano => Escolha::AprovarPlano,
+            Escolha::PedirMudanca(_) => Escolha::PedirMudanca(x()),
+            Escolha::RecusarPlano => Escolha::RecusarPlano,
+            Escolha::Aceitar => Escolha::Aceitar,
+            Escolha::Mudar(_) => Escolha::Mudar(x()),
+            Escolha::Cancelar => Escolha::Cancelar,
+        ) {
+            has(coded(&v), "choice");
         }
-        for s in [Escopo::Global, Escopo::Projeto] {
-            assert!(
-                coded(&serde_json::json!({ "escopo": s }))["scope"].is_string(),
-                "{s:?}"
-            );
+        for v in every!(AlvoEnquadrar:
+            AlvoEnquadrar::Agente(_) => AlvoEnquadrar::Agente(x()),
+            AlvoEnquadrar::Projeto(_) => AlvoEnquadrar::Projeto(x()),
+            AlvoEnquadrar::Convocacao(_) => AlvoEnquadrar::Convocacao(x()),
+        ) {
+            has(coded(&v), "target");
+        }
+        for v in every!(Escopo:
+            Escopo::Global => Escopo::Global,
+            Escopo::Projeto => Escopo::Projeto,
+        ) {
+            has(coded(&serde_json::json!({ "escopo": v })), "scope");
+        }
+        for v in every!(Proposta:
+            Proposta::Recrutar { .. } => Proposta::Recrutar {
+                agentes: Vec::new(),
+                custo_estimado_usd: None,
+            },
+            Proposta::Dispensar { .. } => Proposta::Dispensar { sessoes: Vec::new() },
+            Proposta::SalvarSquad { .. } => Proposta::SalvarSquad {
+                escopo: Escopo::Global,
+                id: x(),
+                manifesto: x(),
+                briefs: Default::default(),
+                revisao_base: None,
+            },
+            Proposta::Convocar { .. } => Proposta::Convocar {
+                squad: x(),
+                tarefa: x(),
+                dir: x(),
+                branch: None,
+                referencias: Vec::new(),
+            },
+            Proposta::Enquadrar { .. } => Proposta::Enquadrar {
+                alvo: AlvoEnquadrar::Projeto(x()),
+            },
+        ) {
+            has(coded(&v), "action");
         }
     }
 
