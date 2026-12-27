@@ -16,7 +16,7 @@ The first stable version, with the code of 1.0.0-rc.3. From here on, every 1.x k
 ### Changed
 
 - The app and `argos squad show` say that the budget of a squad (`orcamento`) is only a reference. It never limited anything, although the app said "up to US$ 5.00".
-- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md) and the READMEs say in full what the approval does not hold, and what you can do about it. Only the latest 1.x release receives security fixes, and there is a second way to report a problem in private.
+- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md) and the READMEs say in full what the approval does not hold, and what you can do about it. Only the latest 1.x release receives security fixes, and the way to report a problem in private without the GitHub form is explained.
 
 ### Fixed
 
@@ -30,7 +30,7 @@ The first stable version, with the code of 1.0.0-rc.3. From here on, every 1.x k
 - Argos asks for your approval; it does not isolate. An agent can still act through a program that already runs outside Argos, such as your systemd. After a `kill -9` of the supervisor, a program that an agent left behind and that dropped its environment counts as yours with the next supervisor. See [the limits](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits).
 - The budget of a squad is not enforced: Argos does not stop or warn above it.
 - Linux x86_64 only.
-- The app uses versions of zbus with [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): on some D-Bus daemons, another program on your session bus can cut the app off from the bus. The CLI and the supervisor do not use zbus. The update is planned for 1.0.1 ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
+- The app uses versions of zbus with [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): another program on your session bus can cut the app off from the bus. The CLI and the supervisor do not use zbus. 1.0.1 is planned to update what already has a fixed version ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
 
 ### Upgrading from 0.3.x
 
