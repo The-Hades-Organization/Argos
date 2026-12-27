@@ -494,6 +494,27 @@ fn foco_f_abre_e_esc_volta_na_mesma_camera(cx: &mut TestAppContext) {
     );
 }
 
+/// Enter "confirms" a row in many apps. Here it must not approve what an agent is asking for.
+#[gpui::test]
+fn the_keyboard_in_settings_never_answers_an_agent(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::Padrao);
+    assert!(j.ler(|a| !a.estado.coluna.decisoes.is_empty()));
+    j.argos.update(j.cx, |a, cx| {
+        a.estado.ir_para(crate::componentes::Destino::Configuracao);
+        cx.notify();
+    });
+    andar(j.cx, 66);
+    j.limpar();
+    j.teclas("down enter 1 tab enter 2");
+    let answered = j.enviados().into_iter().any(|c| {
+        matches!(
+            c,
+            Comando::Responder { .. } | Comando::DecidirProposta { .. }
+        )
+    });
+    assert!(!answered);
+}
+
 #[gpui::test]
 fn settings_change_with_the_arrows_and_are_saved(cx: &mut TestAppContext) {
     use argos_core::preferences::Preferences;

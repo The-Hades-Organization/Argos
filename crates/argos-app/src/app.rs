@@ -820,6 +820,10 @@ impl Argos {
 
     /// Número 1–9: opção da pergunta (na ordem mostrada) ou botão numerado.
     fn escolher_opcao(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        // See `AceitarRecomendada`: no answers from the keyboard in Settings.
+        if self.estado.area == Area::Settings {
+            return;
+        }
         let i = self.estado.coluna.aberta;
         let (Some(e), Some(d)) = (self.esperas.get(i), self.estado.coluna.decisoes.get(i)) else {
             return;
@@ -1419,7 +1423,11 @@ impl Render for Argos {
                 .icone(hades_ui::IconName::MessagesSquare),
             )
             .largura(largura_coluna)
-            .em_foco(self.estado.decisao_em_foco && self.estado.teclado == Teclado::Argos);
+            .em_foco(
+                self.estado.decisao_em_foco
+                    && self.estado.teclado == Teclado::Argos
+                    && self.estado.area != Area::Settings,
+            );
         {
             let eu = cx.entity().downgrade();
             coluna = coluna.ao_abrir(move |i, _, _, cx| {
@@ -1584,8 +1592,8 @@ impl Render for Argos {
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &AceitarRecomendada, w, cx| {
-                // In Settings, Enter on a button the Tab reached is of the button, never an answer to an agent.
-                if a.estado.area == Area::Settings && !a.foco.is_focused(w) {
+                // In Settings the keyboard is of the rows and buttons: it never answers an agent.
+                if a.estado.area == Area::Settings {
                     cx.propagate();
                     return;
                 }

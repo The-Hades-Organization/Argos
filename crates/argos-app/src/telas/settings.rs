@@ -4,7 +4,7 @@
 //! What the start of the app fixed (`ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0`) wins over the file, and its row says so.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use argos_core::caminhos::Caminhos;
@@ -292,15 +292,35 @@ pub fn apply(a: &mut Argos, set: Set, window: &mut Window, cx: &mut Context<Argo
     cx.notify();
 }
 
+/// Writes what was chosen and is not on disk yet. After a failure it stays pending, and goes with the next choice.
+fn write_pending(
+    file: &Path,
+    pending: &Mutex<BTreeMap<&'static str, Value>>,
+) -> Result<(), String> {
+    let lock = || pending.lock().unwrap_or_else(|e| e.into_inner());
+    let mut wrote = BTreeMap::new();
+    preferences::update(file, |keys| {
+        // Read here, under the lock of the file: the last choice is the one that stays.
+        wrote.clone_from(&lock());
+        for (k, v) in &wrote {
+            if v.is_null() {
+                keys.remove(*k);
+            } else {
+                keys.insert((*k).to_owned(), v.clone());
+            }
+        }
+    })
+    .map_err(|e| format!("{}: {e}", file.display()))?;
+    lock().retain(|k, v| wrote.get(k) != Some(&*v));
+    Ok(())
+}
+
 fn save(a: &mut Argos, set: &Set, cx: &mut Context<Argos>) {
     let s = &a.estado.settings;
     let Some(file) = s.file.clone() else {
         return;
     };
     let pending = s.pending.clone();
-    let lock = |p: &Mutex<BTreeMap<&'static str, Value>>| {
-        std::mem::take(&mut *p.lock().unwrap_or_else(|e| e.into_inner()))
-    };
     pending
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -308,18 +328,7 @@ fn save(a: &mut Argos, set: &Set, cx: &mut Context<Argos>) {
     cx.spawn(async move |this, cx| {
         let done = cx
             .background_executor()
-            .spawn(async move {
-                preferences::update(&file, |keys| {
-                    for (k, v) in lock(&pending) {
-                        if v.is_null() {
-                            keys.remove(k);
-                        } else {
-                            keys.insert(k.to_owned(), v);
-                        }
-                    }
-                })
-                .map_err(|e| format!("{}: {e}", file.display()))
-            })
+            .spawn(async move { write_pending(&file, &pending) })
             .await;
         let _ = this.update(cx, |a, cx| {
             a.estado.settings.error = done.err();
@@ -553,6 +562,21 @@ fn folders(s: &SettingsState, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_that_was_not_written_goes_with_the_next_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("preferencias.json");
+        let pending = Mutex::new(BTreeMap::from([("theme", Value::from("light"))]));
+        std::fs::create_dir(&file).unwrap();
+        assert!(write_pending(&file, &pending).is_err());
+        std::fs::remove_dir(&file).unwrap();
+        pending.lock().unwrap().insert("motion", false.into());
+        write_pending(&file, &pending).unwrap();
+        assert!(pending.lock().unwrap().is_empty());
+        let p = Preferences::load(&file);
+        assert_eq!((p.theme.as_deref(), p.motion), (Some("light"), Some(false)));
+    }
 
     fn labels(v: &[Choice]) -> Vec<&str> {
         v.iter().map(|c| c.label.as_str()).collect()
