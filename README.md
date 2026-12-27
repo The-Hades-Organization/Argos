@@ -153,7 +153,7 @@ Supervisor rules:
   (the coordinator, another agent, a terminal opened in Argos), everything that changes the canvas or the disk
   (recruiting, dismissing, framing, saving or summoning a squad) becomes a proposal in the decision box and only runs
   after **Accept**. Answering pending requests, writing to another agent's terminal, sending a prompt to an agent that
-  waits for you, switching models and deciding proposals are refused. For a command to act at once, run it in a terminal
+  is starting or waits for you, retiring a squad, `argos stop`, switching models and deciding proposals are refused. For a command to act at once, run it in a terminal
   outside Argos.
 - **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and

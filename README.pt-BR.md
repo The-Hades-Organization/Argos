@@ -152,7 +152,7 @@ Regras do supervisor:
 - **Quem propõe.** O supervisor confere o processo de quem conecta (`SO_PEERCRED`). Se ele roda dentro de um agente (o
   coordenador, outro agente, um terminal aberto no Argos), tudo o que muda o canvas ou o disco (recrutar, dispensar,
   enquadrar, salvar ou convocar squad) vira proposta na caixa de decisões e só executa depois de **Aceitar**. Responder
-  pendências, escrever no terminal de outro agente, mandar prompt a um agente que espera você, trocar modelo e decidir
+  pendências, escrever no terminal de outro agente, mandar prompt a um agente que está iniciando ou espera você, aposentar squad, `argos stop`, trocar modelo e decidir
   propostas são recusados. Para um comando agir na hora, rode num terminal fora do Argos.
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,

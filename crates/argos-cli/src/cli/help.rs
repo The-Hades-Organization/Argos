@@ -51,7 +51,7 @@ const PORTUGUESE: &[(&str, &str)] = &[
     ("squad", "Squads: times salvos e reutilizáveis."),
     (
         "proposal",
-        "Propostas (o que o coordenador quer fazer e o dono decide).",
+        "Propostas (o que um agente quer fazer e o dono decide).",
     ),
     (
         "recruit tipo",

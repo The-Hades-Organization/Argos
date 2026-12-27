@@ -128,7 +128,7 @@ enum Comando {
         #[command(subcommand)]
         comando: ComandoSquad,
     },
-    /// Proposals (what the coordinator wants to do and the owner decides).
+    /// Proposals (what an agent wants to do and the owner decides).
     #[command(name = "proposal", alias = "proposta")]
     Proposta {
         #[command(subcommand)]
