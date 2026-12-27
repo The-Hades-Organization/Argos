@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// Linhas de histórico guardadas por sessão no app.
+/// Scrollback lines kept per session in the app, and asked from the supervisor when it opens.
 pub const HISTORICO: usize = 5000;
 
 /// Tela de um terminal, compartilhada.
@@ -61,6 +61,23 @@ impl TelaDoTerminal {
             g.screen_mut().set_scrollback(rolagem + ganho as usize);
         }
         drop(g);
+        self.geracao.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Starts over from a snapshot of the supervisor (scrollback included), in its size. The input modes stay, and so
+    /// does the position of whoever is reading the scrollback.
+    pub fn repaint(&self, rows: u16, columns: u16, bytes: &[u8]) {
+        let mut g = self.travar();
+        let offset = g.screen().scrollback();
+        let mut fresh = vt100::Parser::new(nz(rows), nz(columns), HISTORICO);
+        fresh.process(g.screen().input_mode_formatted().as_bytes());
+        fresh.process(bytes);
+        fresh.screen_mut().set_scrollback(offset);
+        *g = fresh;
+        drop(g);
+        if offset == 0 {
+            self.novas.store(0, Ordering::Release);
+        }
         self.geracao.fetch_add(1, Ordering::AcqRel);
     }
 

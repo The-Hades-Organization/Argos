@@ -25,6 +25,11 @@ SESSAO="$2"
 echo "falso pronto"
 while IFS= read -r cmd; do
   case "$cmd" in
+    muito)
+      i=0
+      while [ $i -lt 120 ]; do echo "linha $i"; i=$((i+1)); done
+      echo "fim"
+      ;;
     pergunta)
       printf '\033[2J\033[H'
       echo "Qual cor?"
@@ -459,6 +464,17 @@ fn reabrir_o_app_encontra_os_agentes_vivos(cx: &mut TestAppContext) {
         esperar(vcx, &a, "a tela do falso", |a| {
             texto_da_tela(a, &s).contains("falso pronto")
         });
+        vcx.update(|_, cx| {
+            a.update(cx, |a, _| {
+                a.fonte.enviar(Comando::MandarPrompt {
+                    sessao: s.clone(),
+                    texto: "muito".into(),
+                })
+            })
+        });
+        esperar(vcx, &a, "the long output", |a| {
+            texto_da_tela(a, &s).contains("fim")
+        });
         vcx.update(|window, _| window.remove_window());
         vcx.run_until_parked();
     }
@@ -476,7 +492,17 @@ fn reabrir_o_app_encontra_os_agentes_vivos(cx: &mut TestAppContext) {
                 && b.estado.canvas.caixa_do_agente(&s).is_some()
         },
     );
-    esperar(vcx, &b, "a tela repintada pelo trecho", |b| {
-        texto_da_tela(b, &s).contains("falso pronto")
+    esperar(vcx, &b, "the screen repainted from the section", |b| {
+        texto_da_tela(b, &s).contains("fim")
     });
+    // What had scrolled out before the app closed is above the screen, up to the first line.
+    let top = b.read_with(&*vcx, |b, _| {
+        let grid = b.fonte.tela(&s).unwrap();
+        grid.rolar(isize::MAX / 2);
+        let text = grid.com(|t| t.contents());
+        grid.ir_ao_fim();
+        text
+    });
+    assert!(top.contains("falso pronto"), "{top}");
+    assert!(top.contains("linha 0"), "{top}");
 }

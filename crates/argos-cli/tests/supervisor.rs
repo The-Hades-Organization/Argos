@@ -650,6 +650,7 @@ fn saida_por_assinatura_e_recarga_de_adaptador() {
         .pedir(CorpoPedido::Trecho {
             sessao: id.clone(),
             rolagem: 0,
+            historico: 0,
         })
         .unwrap()
     else {

@@ -406,6 +406,8 @@ pub fn tela(agente: &str, linhas: Option<usize>, rolagem: u32) -> Resultado {
     match c.pedir(CorpoPedido::Trecho {
         sessao: s.sessao,
         rolagem,
+        // More lines than the screen has come from the scrollback.
+        historico: linhas.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
     })? {
         CorpoServidor::Trecho { trecho } => {
             let t = texto_do_trecho(&trecho);

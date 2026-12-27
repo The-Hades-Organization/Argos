@@ -439,7 +439,11 @@ impl Nucleo {
                 }
                 Ok(CorpoServidor::Ok)
             }
-            CorpoPedido::Trecho { sessao, rolagem } => g.trecho(cliente, &sessao, rolagem),
+            CorpoPedido::Trecho {
+                sessao,
+                rolagem,
+                historico,
+            } => g.trecho(cliente, &sessao, rolagem, historico),
             CorpoPedido::Redimensionar {
                 sessao,
                 colunas,
@@ -573,7 +577,13 @@ impl Nucleo {
         Ok(CorpoServidor::Ok)
     }
 
-    fn trecho(&mut self, cliente: u64, sessao: &str, rolagem: u32) -> Result<CorpoServidor, Falha> {
+    fn trecho(
+        &mut self,
+        cliente: u64,
+        sessao: &str,
+        rolagem: u32,
+        historico: u32,
+    ) -> Result<CorpoServidor, Falha> {
         let s = self.achar_mut(sessao)?;
         let (col, lin) = s
             .tamanhos
@@ -581,7 +591,7 @@ impl Nucleo {
             .find(|(c, ..)| *c == cliente)
             .map_or(s.tamanho, |(_, c, l)| (*c, *l));
         Ok(CorpoServidor::Trecho {
-            trecho: tela::trecho(&mut s.tela, &s.id, col, lin, rolagem),
+            trecho: tela::trecho(&mut s.tela, &s.id, col, lin, rolagem, historico),
         })
     }
 
