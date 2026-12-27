@@ -1607,7 +1607,7 @@ impl FonteDemo {
                     mensagem: "Passou".into(),
                 });
             }
-            Comando::PararTeste { .. } => {}
+            Comando::PararTeste { .. } | Comando::UseCoordinator { .. } => {}
             Comando::Convocar { squad, .. } => {
                 let convocacao = argos_core::squad::novo_id_convocacao(&squad, agora);
                 self.eventos.push(Evento::Convocado {

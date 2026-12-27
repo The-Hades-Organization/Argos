@@ -37,6 +37,15 @@ impl ModoTema {
         }
     }
 
+    /// Name written in the preferences; [`Self::de_nome`] reads it back.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sistema => "system",
+            Self::Escuro => "dark",
+            Self::Claro => "light",
+        }
+    }
+
     /// Se o modo resolve para escuro, dada a aparência do sistema (`None` quando ele não informa).
     pub fn resolve_escuro(self, sistema_escuro: Option<bool>) -> bool {
         match self {
@@ -386,14 +395,13 @@ pub fn seguir_sistema(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-/// Alterna claro e escuro a partir do que está na tela (vira escolha explícita).
-pub fn alternar(cx: &mut App, window: &Window) {
-    let proximo = if tema(cx).escuro {
+/// The other theme, from what is on the screen (it becomes an explicit choice).
+pub fn toggled(cx: &App) -> ModoTema {
+    if tema(cx).escuro {
         ModoTema::Claro
     } else {
         ModoTema::Escuro
-    };
-    aplicar_modo(cx, proximo, window);
+    }
 }
 
 fn aplicar(cx: &mut App, modo: ModoTema, escuro: bool) {

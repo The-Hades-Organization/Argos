@@ -649,7 +649,13 @@ fn no_output_newer_than_the_snapshot_arrives_before_it() {
     };
     escrever(&mut writer, &Pedido::novo(1, subscribe)).unwrap();
     a.ok(&["prompt", &id, "seq -f n%.0f 200000"]);
-    for i in 2..30 {
+    let mut arrived: u64 = 0;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    // At least 28 snapshots, and until the shell has printed something.
+    let mut i = 1;
+    while i < 30 || arrived == 0 {
+        assert!(Instant::now() < deadline, "no output arrived");
+        i += 1;
         let section = CorpoPedido::Trecho {
             sessao: id.clone(),
             rolagem: 0,
@@ -677,6 +683,7 @@ fn no_output_newer_than_the_snapshot_arrives_before_it() {
                 _ => {}
             }
         }
+        arrived = arrived.max(seen);
     }
 }
 

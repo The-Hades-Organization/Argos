@@ -493,3 +493,68 @@ fn foco_f_abre_e_esc_volta_na_mesma_camera(cx: &mut TestAppContext) {
         "ao voltar, o nó pede o tamanho dele de novo"
     );
 }
+
+/// Enter "confirms" a row in many apps. Here it must not approve what an agent is asking for.
+#[gpui::test]
+fn the_keyboard_in_settings_never_answers_an_agent(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::Padrao);
+    assert!(j.ler(|a| !a.estado.coluna.decisoes.is_empty()));
+    j.argos.update(j.cx, |a, cx| {
+        a.estado.ir_para(crate::componentes::Destino::Configuracao);
+        cx.notify();
+    });
+    andar(j.cx, 66);
+    j.limpar();
+    j.teclas("down enter 1 tab enter 2");
+    let answered = j.enviados().into_iter().any(|c| {
+        matches!(
+            c,
+            Comando::Responder { .. } | Comando::DecidirProposta { .. }
+        )
+    });
+    assert!(!answered);
+}
+
+#[gpui::test]
+fn settings_change_with_the_arrows_and_are_saved(cx: &mut TestAppContext) {
+    use argos_core::preferences::Preferences;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("preferencias.json");
+    std::fs::write(&file, r#"{"foco_sessao_recolhida": true}"#).unwrap();
+    let mut j = abrir(cx, Cenario::NinguemEsperando);
+    let f = file.clone();
+    j.argos.update(j.cx, |a, cx| {
+        a.estado.settings.file = Some(f);
+        a.estado.ir_para(crate::componentes::Destino::Configuracao);
+        cx.notify();
+    });
+    andar(j.cx, 66);
+    j.limpar();
+    // The theme starts dark in the tests; right is light.
+    j.teclas("right");
+    assert!(!j.cx.update(|_, cx| tema::tema(cx).escuro));
+    // Two rows down, the coordinator.
+    j.teclas("down down right");
+    let chosen = j.enviados().into_iter().find_map(|c| match c {
+        Comando::UseCoordinator { adapter } => Some(adapter),
+        _ => None,
+    });
+    let chosen = chosen.expect("right picks another coordinator");
+    // One more, the daily limit: from none to the first one offered.
+    j.teclas("down right");
+    assert_eq!(j.ler(|a| a.estado.barra.limite_usd), Some(5.0));
+    andar(j.cx, 100);
+    let p = Preferences::load(&file);
+    assert_eq!(p.theme.as_deref(), Some("light"));
+    assert_eq!(p.coordinator, Some(chosen));
+    assert_eq!(p.daily_limit_usd, Some(5.0));
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("foco_sessao_recolhida"),
+        "the other keys stay"
+    );
+    assert_eq!(j.ler(|a| a.estado.settings.error.clone()), None);
+    j.teclas("escape");
+    assert_eq!(j.ler(|a| a.estado.area), Area::Canvas);
+}

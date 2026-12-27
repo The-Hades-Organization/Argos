@@ -432,6 +432,7 @@ pub fn abrir_sobre_a_fonte(
         "adaptadores" => a.estado.area = Area::Adaptadores,
         "squads" => a.estado.area = Area::Squads,
         "historico" => a.estado.area = Area::Historico,
+        "settings" => a.estado.area = Area::Settings,
         _ => {}
     }
     cx.notify();

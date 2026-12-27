@@ -1554,7 +1554,8 @@ impl Render for Galeria {
             .text_size(px(tipo::BODY.tamanho))
             .line_height(px(tipo::BODY.linha))
             .on_action(cx.listener(|_, _: &AlternarTema, window, cx| {
-                tema::alternar(cx, window);
+                let next = tema::toggled(cx);
+                tema::aplicar_modo(cx, next, window);
                 cx.notify();
             }))
             .child(corpo)

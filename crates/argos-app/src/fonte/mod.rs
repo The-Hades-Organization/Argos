@@ -26,7 +26,7 @@ mod tela;
 
 pub use demo::{Cenario, FonteDemo};
 pub use modelo::*;
-pub use supervisor::{FonteSupervisor, OpcoesFonte};
+pub use supervisor::{COORDENADOR_PADRAO, ENV_COORDENADOR, FonteSupervisor, OpcoesFonte};
 pub use tela::{HISTORICO, TelaDoTerminal};
 
 use std::sync::Arc;
@@ -108,6 +108,10 @@ pub enum Comando {
         squad: String,
         tarefa: String,
         dir: String,
+    },
+    /// Settings: the next coordinator starts with this adapter.
+    UseCoordinator {
+        adapter: String,
     },
 }
 

@@ -144,7 +144,9 @@ impl EmCurso {
             .membros
             .iter()
             .find(|m| {
-                self.interrupted.contains_key(&m.papel) && m.recrutar.nome.as_deref() == Some(name)
+                self.interrupted.contains_key(&m.papel)
+                    && !self.entregues.contains(&m.papel)
+                    && m.recrutar.nome.as_deref() == Some(name)
             })
             .map(|m| m.papel.clone())
     }
@@ -152,7 +154,7 @@ impl EmCurso {
 
 /// Completes the request that brings an interrupted role back. Its terminal is long gone, so whoever asks may not
 /// know the folder or the brief: without a session to resume, both come from the summons. A request without a summons
-/// (`argos recrutar --nome`) finds it by the name and the adapter.
+/// (`argos recrutar --nome`) finds it by the name and the adapter, in the latest summons of the squad.
 fn complete(summons: &BTreeMap<String, EmCurso>, r: &mut PedidoRecrutar) {
     let Some(name) = r.nome.clone() else {
         return;
@@ -160,11 +162,13 @@ fn complete(summons: &BTreeMap<String, EmCurso>, r: &mut PedidoRecrutar) {
     let found = summons
         .values()
         .filter(|s| r.convocacao.as_ref().is_none_or(|c| *c == s.c.id))
-        .find_map(|s| {
+        .filter_map(|s| {
             let role = s.role_to_resume(&name)?;
             let m = s.c.membros.iter().find(|m| m.papel == role)?;
-            Some((s.c.id.clone(), &m.recrutar))
-        });
+            Some((s, &m.recrutar))
+        })
+        .max_by_key(|(s, _)| s.inicio_ms)
+        .map(|(s, stored)| (s.c.id.clone(), stored));
     let Some((id, stored)) = found else {
         return;
     };
@@ -357,6 +361,12 @@ mod tests {
 
         // The same name with another adapter is somebody else.
         assert_eq!(ask("codex", None).convocacao, None);
+
+        // A role that delivered after all has nothing to redo.
+        let mut all = all;
+        let s = all.get_mut("c").unwrap();
+        s.entregues.insert("autor".into());
+        assert_eq!(s.role_to_resume("s · autor"), None);
     }
 
     #[test]

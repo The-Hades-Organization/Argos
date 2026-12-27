@@ -132,7 +132,7 @@ impl Default for EstadoDoCanvas {
             prompt: None,
             enquadrado: None,
             toast: None,
-            movimento: std::env::var("ARGOS_MOVIMENTO").as_deref() != Ok("0"),
+            movimento: crate::tema::movimento::on(),
             propostos: Vec::new(),
         }
     }

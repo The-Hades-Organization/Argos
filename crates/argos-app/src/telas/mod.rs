@@ -9,6 +9,7 @@ pub mod foco;
 pub mod historico;
 pub mod ponte;
 pub mod recrutar;
+pub mod settings;
 pub mod squads;
 pub mod vazio_erro;
 
@@ -83,22 +84,23 @@ pub fn iniciar(cx: &mut Context<Argos>) {
 pub fn ligar_acoes(raiz: Stateful<Div>, cx: &mut Context<Argos>) -> Stateful<Div> {
     raiz.on_key_down(
         cx.listener(|a: &mut Argos, ev: &gpui::KeyDownEvent, window, cx| {
-            // Adaptadores: setas andam pela lista; digitar abre o filtro.
-            if a.estado.area != Area::Adaptadores
-                || a.estado.teclado != crate::estado::Teclado::Argos
-            {
+            // Arrows: the list of adapters, the rows and choices of Settings.
+            if a.estado.teclado != crate::estado::Teclado::Argos || a.estado.recrutar.aberto {
                 return;
             }
             let k = &ev.keystroke;
             if k.modifiers.control || k.modifiers.alt || k.modifiers.platform {
                 return;
             }
-            match k.key.as_str() {
-                "up" => adaptadores::mover(a, -1, cx),
-                "down" => adaptadores::mover(a, 1, cx),
+            match (a.estado.area, k.key.as_str()) {
+                (Area::Adaptadores, "up") => adaptadores::mover(a, -1, cx),
+                (Area::Adaptadores, "down") => adaptadores::mover(a, 1, cx),
+                (Area::Settings, "up") => settings::move_row(a, -1, cx),
+                (Area::Settings, "down") => settings::move_row(a, 1, cx),
+                (Area::Settings, "left") => settings::move_choice(a, -1, window, cx),
+                (Area::Settings, "right") => settings::move_choice(a, 1, window, cx),
                 _ => return,
             }
-            let _ = window;
             cx.stop_propagation();
         }),
     )
@@ -202,19 +204,7 @@ pub fn ligar_acoes(raiz: Stateful<Div>, cx: &mut Context<Argos>) -> Stateful<Div
     }))
 }
 
-/// Indicador de espera das telas: gira com o movimento ligado; com `ARGOS_MOVIMENTO=0` vira um ponto parado (o texto
-/// ao lado diz o que espera).
+/// Waiting mark of the screens. See [`crate::componentes::comum::giro`].
 pub fn giro(id: impl Into<gpui::ElementId>, tamanho: f32, cor: gpui::Hsla) -> gpui::AnyElement {
-    use gpui::{IntoElement, ParentElement, Styled};
-    if std::env::var("ARGOS_MOVIMENTO").as_deref() == Ok("0") {
-        let lado = (tamanho / 3.0).max(4.0);
-        return gpui::div()
-            .size(gpui::px(tamanho))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(gpui::div().size(gpui::px(lado)).rounded_full().bg(cor))
-            .into_any_element();
-    }
     crate::componentes::comum::giro(id, tamanho, cor)
 }

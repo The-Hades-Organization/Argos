@@ -485,6 +485,18 @@ pub fn parar() -> Resultado {
             "O coordenador não para o supervisor",
         ));
     }
+    if argos_sessao::vida(&cam) == argos_sessao::Vida::Morto {
+        // With the lock in hand no supervisor starts, so nobody reads the file while it goes away.
+        let lock = hades_core::lock::try_lock(&cam.pidfile());
+        if !matches!(lock, Ok(None)) {
+            match std::fs::remove_file(cam.waits()) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => waits_not_cancelled(&cam, &e),
+                _ => {}
+            }
+            println!("O supervisor não está rodando.");
+            return Ok(());
+        }
+    }
     let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(&cam) else {
         cancel_waits(&cam);
         println!("O supervisor não está rodando.");
@@ -534,11 +546,15 @@ fn cancel_waits(c: &argos_core::caminhos::Caminhos) {
         return;
     }
     if let Err(e) = std::fs::write(c.waits_cancelled(), "") {
-        eprintln!(
-            "argos: as esperas de squad não foram canceladas ({}: {e})",
-            c.waits_cancelled().display()
-        );
+        waits_not_cancelled(c, &e);
     }
+}
+
+fn waits_not_cancelled(c: &argos_core::caminhos::Caminhos, e: &std::io::Error) {
+    eprintln!(
+        "argos: as esperas de squad não foram canceladas ({}: {e})",
+        c.waits().display()
+    );
 }
 
 #[cfg(test)]

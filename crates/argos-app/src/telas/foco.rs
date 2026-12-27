@@ -1020,23 +1020,20 @@ impl RolaSe for gpui::Stateful<gpui::Div> {
 
 /// Grava o lembrado em `preferencias.json`, fora da thread de UI.
 fn lembrar(a: &Argos, cx: &mut Context<Argos>) {
+    // Without a file (the demo and the tests), the choice is of this window only.
+    let Some(caminho) = a.estado.settings.file.clone() else {
+        return;
+    };
     let l = a.estado.foco.lembrado();
     cx.background_executor()
         .spawn(async move {
-            let caminho =
-                argos_core::caminhos::Caminhos::do_ambiente(&hades_core::Env::from_process())
-                    .preferencias();
-            let mut v: serde_json::Value = std::fs::read_to_string(&caminho)
-                .ok()
-                .and_then(|t| serde_json::from_str(&t).ok())
-                .unwrap_or(serde_json::Value::Null);
-            l.no_json(&mut v);
-            if let Some(pai) = caminho.parent() {
-                let _ = std::fs::create_dir_all(pai);
-            }
-            if let Ok(t) = serde_json::to_string_pretty(&v) {
-                let _ = hades_core::atomic::write_file_atomic(&caminho, t.as_bytes());
-            }
+            let _ = argos_core::preferences::update(&caminho, |keys| {
+                let mut v = serde_json::Value::Object(std::mem::take(keys));
+                l.no_json(&mut v);
+                if let serde_json::Value::Object(o) = v {
+                    *keys = o;
+                }
+            });
         })
         .detach();
 }

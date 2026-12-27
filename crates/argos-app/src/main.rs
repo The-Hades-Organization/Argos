@@ -2,11 +2,12 @@
 
 use argos_app::estado::EstadoDoApp;
 use argos_app::fonte::{self, Cenario};
+use argos_app::telas::settings::SettingsState;
 use argos_app::tema::{self, ModoTema};
 use argos_app::{acoes, galeria};
 
 struct Opcoes {
-    tema: ModoTema,
+    tema: Option<ModoTema>,
     galeria: Option<Option<String>>,
     demo: Option<Cenario>,
     tamanho: Option<(f32, f32)>,
@@ -15,7 +16,7 @@ struct Opcoes {
 
 fn ler_opcoes() -> Result<Opcoes, String> {
     let mut o = Opcoes {
-        tema: ModoTema::Sistema,
+        tema: None,
         galeria: None,
         demo: None,
         tamanho: None,
@@ -26,9 +27,9 @@ fn ler_opcoes() -> Result<Opcoes, String> {
         match a.as_str() {
             "--tema" => {
                 let v = args.next().ok_or("--tema pede escuro, claro ou sistema")?;
-                o.tema = ModoTema::de_nome(&v).ok_or_else(|| {
+                o.tema = Some(ModoTema::de_nome(&v).ok_or_else(|| {
                     format!("Tema \"{v}\" não existe: use escuro, claro ou sistema")
-                })?;
+                })?);
             }
             "--galeria" => {
                 let nome = match args.peek() {
@@ -94,16 +95,24 @@ fn main() {
         },
         None => None,
     };
+    // The option of this run wins over the saved theme, and does not change it.
+    let env = argos_core::Env::from_process();
+    let settings = SettingsState::open(&env, opcoes.demo.is_none());
+    let modo = opcoes.tema.or(settings.theme()).unwrap_or_default();
     gpui_platform::application().run(move |cx| {
-        tema::instalar(cx, opcoes.tema);
+        tema::instalar(cx, modo);
         acoes::registrar_teclas(cx);
         match componentes {
             Some(c) => galeria::abrir_galeria(cx, c, opcoes.tamanho, opcoes.rolar),
             None => {
                 // Sem `--demo`, o supervisor de verdade (sobe um se não há).
-                let agora = argos_core::agora_ms(&argos_core::Env::from_process()).unwrap_or(0);
+                let agora = argos_core::agora_ms(&env).unwrap_or(0);
                 let f = fonte::abrir(opcoes.demo, agora);
-                argos_app::abrir_janela(cx, EstadoDoApp::default(), f, opcoes.tamanho)
+                let estado = EstadoDoApp {
+                    settings,
+                    ..Default::default()
+                };
+                argos_app::abrir_janela(cx, estado, f, opcoes.tamanho)
             }
         }
     });

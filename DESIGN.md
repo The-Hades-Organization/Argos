@@ -207,6 +207,12 @@ página pública em 2026-11-28.
   e o agente segue no modelo antigo. Desabilitado com o motivo no tooltip quando o adaptador não declara a parte, o
   agente encerrou ou o supervisor não responde. Por quê: usa só peças que já existem (botão, menu, giro, faixa) e
   a troca nunca muda o modelo sem a confirmação do agente.
+- 2026-12-27: a tela Configuração abre no lugar do canvas, com a coluna do coordenador ao lado, como Adaptadores. Uma
+  linha por escolha (tema, movimento, adaptador do coordenador, limite de custo por dia), com as opções à vista em
+  botões; a escolhida tem fundo e ✓. Trocar vale e grava na hora, sem botão de salvar: `↑ ↓` escolhem a linha, `← →`
+  trocam. O limite de custo só avisa na barra de estado; nenhum agente para. O que o ambiente fixa fica desabilitado
+  com o motivo. No pé, as pastas de config e de estado, com "Abrir a pasta". Por quê: são poucas escolhas, todas já
+  existiam por variável ou opção, e nada nela é irreversível.
 
 ## Perguntas abertas
 

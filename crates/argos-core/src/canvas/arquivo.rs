@@ -167,8 +167,10 @@ impl ArquivoCanvas {
         hades_core::atomic::write_file_atomic(&self.caminho, texto.as_bytes())?;
         // The canvas is saved by now: a copy that fails, or one that a newer Argos left, does not undo that.
         let copy = self.caminho_ultima_boa();
-        if !matches!(ler_canvas(&copy), Err(ReadError::Newer(_))) {
-            let _ = hades_core::atomic::write_file_atomic(&copy, texto.as_bytes());
+        if !matches!(ler_canvas(&copy), Err(ReadError::Newer(_)))
+            && let Err(e) = hades_core::atomic::write_file_atomic(&copy, texto.as_bytes())
+        {
+            eprintln!("argos: could not update {}: {e}", copy.display());
         }
         Ok(())
     }

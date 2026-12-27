@@ -76,7 +76,9 @@ pub enum Reply {
 }
 
 /// How long to wait before a new snapshot for a client whose queue is full.
-const FULL_QUEUE_RETRY: Duration = Duration::from_millis(200);
+const FULL_QUEUE_RETRY: Duration = Duration::from_millis(100);
+/// Each wait is twice the one before, up to this: a snapshot is made under the lock of the whole supervisor.
+const FULL_QUEUE_RETRY_MAX: Duration = Duration::from_secs(2);
 
 /// Um cliente conectado.
 pub struct ClienteReg {
@@ -306,11 +308,15 @@ impl Nucleo {
         let wr = work_root(&env);
         let hades = hades::iniciar(env.clone(), wr.clone());
         let pasta = caminhos.adaptadores();
+        let on_disk = std::fs::read_to_string(caminhos.waits()).ok();
         let summons = if waits::drop_cancelled(&caminhos) {
             BTreeMap::new()
         } else {
             waits::load(&caminhos.waits(), agora(&env))
         };
+        // What the disk says: a member it does not have as born is only born after a save. A file that was not read is
+        // not touched.
+        let waits_saved = on_disk.filter(|_| !summons.is_empty());
         let mut core = Nucleo {
             registro: Registro::carregar(&pasta),
             pasta: assinar_pasta(&pasta),
@@ -332,7 +338,7 @@ impl Nucleo {
             testes: BTreeMap::new(),
             seq_teste: 0,
             convocacoes: summons,
-            waits_saved: None,
+            waits_saved,
             waits_failed: false,
         };
         // The time of the interruption goes to the disk now: it does not start over at the next fall.
@@ -553,6 +559,7 @@ impl Nucleo {
         scroll: u32,
         history: u32,
     ) -> Reply {
+        let mut wait = FULL_QUEUE_RETRY;
         loop {
             {
                 let mut g = travar(n);
@@ -570,7 +577,8 @@ impl Nucleo {
                 }
             }
             // This client is behind on reading: only its own thread waits.
-            std::thread::sleep(FULL_QUEUE_RETRY);
+            std::thread::sleep(wait);
+            wait = (wait * 2).min(FULL_QUEUE_RETRY_MAX);
         }
     }
 

@@ -11,7 +11,7 @@
 //! [`FonteSupervisor::passo`] roda na thread de UI e só drena os canais.
 //!
 //! O coordenador não sobe sozinho: nasce no primeiro pedido ao time, pelo adaptador `claude-code` (ou o de
-//! `ARGOS_COORDENADOR`); sem ele pronto, a coluna diz o motivo.
+//! `ARGOS_COORDENADOR` ou da Configuração); sem ele pronto, a coluna diz o motivo.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -27,6 +27,7 @@ use argos_core::canvas::{
     ler_historico, registrar_historico,
 };
 use argos_core::estado::{Escolha, Estado, EstadoAgente};
+use argos_core::preferences::Preferences;
 use argos_core::proposta::{PedidoRecrutar, Proposta};
 use argos_core::protocolo::{
     Cor, CorpoPedido, CorpoServidor, Estilo, Pedaco, PropostaAberta, ResumoConvocacao,
@@ -68,8 +69,11 @@ impl OpcoesFonte {
         let caminhos = Caminhos::do_ambiente(&env);
         let coordenador = env
             .get(ENV_COORDENADOR)
-            .filter(|s| !s.trim().is_empty())
-            .map_or_else(|| COORDENADOR_PADRAO.to_owned(), str::to_owned);
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| Preferences::load(&caminhos.preferencias()).coordinator)
+            .unwrap_or_else(|| COORDENADOR_PADRAO.to_owned());
         OpcoesFonte {
             caminhos,
             subir: Some(argos_sessao::programa_argos()),
@@ -156,7 +160,7 @@ pub(crate) fn pintar_trecho(t: &TrechoTela) -> Vec<u8> {
         paint_line(&mut s, linha);
     }
     if let Some((l, c)) = t.cursor {
-        s.push_str(&format!("\x1b[{};{}H", l + 1, c + 1));
+        s.push_str(&format!("\x1b[{};{}H\x1b[?25h", l + 1, c + 1));
     }
     s.into_bytes()
 }
@@ -1556,6 +1560,10 @@ impl FonteSupervisor {
                 },
                 Pendente::Testar { adaptador },
             ),
+            Comando::UseCoordinator { adapter } => {
+                self.o.coordenador = adapter;
+                self.coordenador_disponivel();
+            }
             Comando::PararTeste { teste } => {
                 self.pedir(CorpoPedido::PararTeste { teste }, Pendente::Calar)
             }

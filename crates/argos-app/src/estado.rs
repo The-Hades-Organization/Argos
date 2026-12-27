@@ -3,7 +3,7 @@
 
 use crate::componentes::Destino;
 use crate::modelo::{BarraDeEstadoVm, ColunaVm, Estado, EstadoDoAgente, FaixaVm, Supervisor};
-use crate::telas::{adaptadores, canvas, foco, historico, recrutar, squads};
+use crate::telas::{adaptadores, canvas, foco, historico, recrutar, settings, squads};
 
 /// A área principal, à direita da coluna.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -15,6 +15,7 @@ pub enum Area {
     Adaptadores,
     Historico,
     Squads,
+    Settings,
 }
 
 impl Area {
@@ -25,17 +26,18 @@ impl Area {
             Area::Adaptadores => Destino::Adaptadores,
             Area::Historico => Destino::Historico,
             Area::Squads => Destino::Squads,
+            Area::Settings => Destino::Configuracao,
         }
     }
 
-    /// Área de um destino do trilho; Configuração ainda não tem área.
-    pub fn de_destino(d: Destino) -> Option<Area> {
+    /// Area of a destination in the rail.
+    pub fn de_destino(d: Destino) -> Area {
         match d {
-            Destino::Canvas => Some(Area::Canvas),
-            Destino::Squads => Some(Area::Squads),
-            Destino::Historico => Some(Area::Historico),
-            Destino::Adaptadores => Some(Area::Adaptadores),
-            Destino::Configuracao => None,
+            Destino::Canvas => Area::Canvas,
+            Destino::Squads => Area::Squads,
+            Destino::Historico => Area::Historico,
+            Destino::Adaptadores => Area::Adaptadores,
+            Destino::Configuracao => Area::Settings,
         }
     }
 
@@ -47,6 +49,7 @@ impl Area {
             Area::Adaptadores => "Adaptadores",
             Area::Historico => "Historico",
             Area::Squads => "Squads",
+            Area::Settings => "Settings",
         }
     }
 }
@@ -82,6 +85,7 @@ pub struct EstadoDoApp {
     pub historico: historico::EstadoDoHistorico,
     pub squads: squads::EstadoDosSquads,
     pub recrutar: recrutar::EstadoDoRecrutar,
+    pub settings: settings::SettingsState,
     /// Problemas do sistema com faixa (supervisor, canvas salvo, work root).
     pub sistema: crate::telas::vazio_erro::EstadoDoSistema,
 }
@@ -118,6 +122,7 @@ impl Default for EstadoDoApp {
             historico: Default::default(),
             squads: Default::default(),
             recrutar: Default::default(),
+            settings: Default::default(),
             sistema: Default::default(),
         }
     }
@@ -129,17 +134,11 @@ impl EstadoDoApp {
         self.coluna.decisoes.len() as u32
     }
 
-    /// Clique no trilho. Configuração ainda não tem área: devolve `false` e nada muda.
-    pub fn ir_para(&mut self, d: Destino) -> bool {
-        match Area::de_destino(d) {
-            Some(a) => {
-                self.area = a;
-                self.teclado = Teclado::Argos;
-                self.recrutar.aberto = false;
-                true
-            }
-            None => false,
-        }
+    /// A click in the rail.
+    pub fn ir_para(&mut self, d: Destino) {
+        self.area = Area::de_destino(d);
+        self.teclado = Teclado::Argos;
+        self.recrutar.aberto = false;
     }
 
     /// `F`: abre o foco do agente selecionado no canvas.
@@ -169,7 +168,7 @@ impl EstadoDoApp {
                 self.area = Area::Canvas;
                 true
             }
-            Area::Adaptadores | Area::Historico | Area::Squads => {
+            Area::Adaptadores | Area::Historico | Area::Squads | Area::Settings => {
                 self.area = Area::Canvas;
                 true
             }
@@ -243,13 +242,15 @@ mod tests {
     }
 
     #[test]
-    fn trilho_troca_a_area_e_configuracao_ainda_nao() {
+    fn every_destination_of_the_rail_has_its_area() {
         let mut e = EstadoDoApp::default();
-        assert!(e.ir_para(Destino::Squads));
-        assert_eq!(e.area, Area::Squads);
-        assert_eq!(e.area.destino(), Destino::Squads);
-        assert!(!e.ir_para(Destino::Configuracao));
-        assert_eq!(e.area, Area::Squads);
+        for d in Destino::TODOS {
+            e.ir_para(d);
+            assert_eq!(e.area.destino(), d);
+        }
+        assert_eq!(e.area, Area::Settings);
+        assert!(e.voltar());
+        assert_eq!(e.area, Area::Canvas);
     }
 
     #[test]
