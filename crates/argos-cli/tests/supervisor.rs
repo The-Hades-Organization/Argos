@@ -1298,7 +1298,8 @@ fn argos_recrutar_brings_an_interrupted_role_back_by_its_name() {
     let first = std::fs::read_to_string(a.caminhos.waits()).unwrap();
     assert!(!first.contains("interrupted"));
     a.crash_and_restart();
-    // The time of the fall is on disk as soon as the supervisor is back.
+    // The time of the fall is on disk before the supervisor answers. The socket exists a moment earlier, so ask first.
+    a.summons();
     let saved = std::fs::read_to_string(a.caminhos.waits()).unwrap();
     assert!(saved.contains("interrupted"), "{saved}");
 
