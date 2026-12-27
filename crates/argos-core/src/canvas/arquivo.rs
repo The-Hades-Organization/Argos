@@ -165,7 +165,12 @@ impl ArquivoCanvas {
         let mut texto = serde_json::to_string_pretty(c).map_err(io::Error::other)?;
         texto.push('\n');
         hades_core::atomic::write_file_atomic(&self.caminho, texto.as_bytes())?;
-        hades_core::atomic::write_file_atomic(&self.caminho_ultima_boa(), texto.as_bytes())
+        // The canvas is saved by now: a copy that fails, or one that a newer Argos left, does not undo that.
+        let copy = self.caminho_ultima_boa();
+        if !matches!(ler_canvas(&copy), Err(ReadError::Newer(_))) {
+            let _ = hades_core::atomic::write_file_atomic(&copy, texto.as_bytes());
+        }
+        Ok(())
     }
 
     fn com_lock<T>(&self, f: impl FnOnce() -> Result<T, ErroGravacao>) -> Result<T, ErroGravacao> {
@@ -386,6 +391,23 @@ mod tests {
             assert_eq!(a.restaurar_ultima_boa(), Err(refused));
             assert_eq!(std::fs::read_to_string(&a.caminho).unwrap(), newer);
         }
+    }
+
+    #[test]
+    fn the_last_good_copy_never_fails_a_save_nor_replaces_a_newer_one() {
+        let (_d, a) = arquivo();
+        let newer = SAVED_BY_0_2_0.replace("\"versao\": 1", "\"versao\": 9");
+        std::fs::create_dir_all(a.caminho.parent().unwrap()).unwrap();
+        std::fs::write(a.caminho_ultima_boa(), &newer).unwrap();
+        let saved = a.gravar(&Canvas::novo()).unwrap();
+        let kept = std::fs::read_to_string(a.caminho_ultima_boa()).unwrap();
+        assert_eq!(kept, newer);
+
+        // A folder in the way of the copy: the canvas is still saved, and the next save is no conflict.
+        std::fs::remove_file(a.caminho_ultima_boa()).unwrap();
+        std::fs::create_dir(a.caminho_ultima_boa()).unwrap();
+        let saved = a.gravar(&saved).unwrap();
+        assert_eq!(a.gravar(&saved).unwrap().revisao, 3);
     }
 
     #[test]

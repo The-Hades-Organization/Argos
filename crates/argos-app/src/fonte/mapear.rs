@@ -539,7 +539,7 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                 TomDaFaixa::Aviso,
                 format!("O canvas salvo é da versão {versao}, mais nova que este Argos."),
             )
-            .texto("Atualize o Argos para abri-lo. Até lá, os agentes vivos aparecem lado a lado e nada é gravado por cima dele."),
+            .texto("Atualize o Argos para abri-lo. Até lá, nada é gravado por cima dele, nem o que você mudar no canvas desta janela."),
             None,
         ),
         SituacaoCanvas::ErroGravacao { mensagem } => por(
