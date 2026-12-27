@@ -1,7 +1,7 @@
 //! Convocação: um agente por membro, na ordem de `depende_de`, com o brief preenchido como prompt inicial e as
 //! entregas em `<raiz>/.argos/convocacoes/<id>/`.
 
-use crate::lang::tr;
+use crate::lang::{decimal, tr};
 use crate::trf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

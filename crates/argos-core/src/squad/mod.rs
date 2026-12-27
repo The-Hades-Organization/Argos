@@ -33,7 +33,7 @@ pub const SECOES_BRIEF: [&str; 5] = [
     "Objetivo",
     "O que lê",
     "O que entrega",
-    tr("Done when", "Pronto quando"),
+    "Pronto quando",
     "Limites",
 ];
 
