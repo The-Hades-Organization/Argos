@@ -567,7 +567,7 @@ fn the_language_changes_on_the_spot_and_is_saved(cx: &mut TestAppContext) {
     set_for_this_thread(Some(Lang::Portuguese));
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("preferencias.json");
-    let mut j = abrir(cx, Cenario::NinguemEsperando);
+    let j = abrir(cx, Cenario::NinguemEsperando);
     let f = file.clone();
     j.cx.update(|window, cx| {
         j.argos.update(cx, |a, cx| {

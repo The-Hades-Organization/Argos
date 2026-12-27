@@ -102,7 +102,7 @@ impl RenderOnce for PainelDeDetalhes {
                 )
                 .child(v);
             match acao {
-                Some(tr("Copy", "Copiar")) => {
+                Some(a) if a == tr("Copy", "Copiar") => {
                     let mut b = botao_copiar(
                         "detalhes-copiar",
                         self.copiado,

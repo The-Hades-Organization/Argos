@@ -259,7 +259,7 @@ impl Argos {
         self.versao_vista = u64::MAX;
         self.versao_das_telas = u64::MAX;
         for (field, text) in [
-            (&self.campo, team_placeholder()),
+            (&self.campo_do_coordenador, team_placeholder()),
             (&self.campo_livre, answer_placeholder()),
             (&self.campo_do_no, node_placeholder()),
         ] {
