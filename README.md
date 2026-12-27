@@ -87,6 +87,11 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
   choice, applied and saved at once in `<state>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`,
   `ARGOS_MOVIMENTO=0` and `ARGOS_LANG` win over the file.
 
+The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
+`<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default
+`~/.local/state/argos`). The canvas file carries a format number: a file saved by a newer Argos is refused and never
+overwritten.
+
 ### Language
 
 The app and the CLI start in English. For Brazilian Portuguese, pick it in **Settings**, or set `ARGOS_LANG=pt-BR` for
@@ -95,11 +100,6 @@ of the next coordinator. The supervisor answers every client in one language: th
 none, the `ARGOS_LANG` it was started with. Commands and options are the same in both languages, and the Portuguese
 names that 0.2.0 had (`argos listar`, `argos adaptadores testar`, `--texto`) still work. The names inside files
 (`depende_de`, the sections of a squad brief, the keys of `--json`) do not change with the language.
-
-The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
-`<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default
-`~/.local/state/argos`). The canvas file carries a format
-number: a file saved by a newer Argos is refused and never overwritten.
 
 ## Supervisor and CLI
 

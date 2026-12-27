@@ -86,6 +86,11 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
   hora em `<estado>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0` e `ARGOS_LANG` vencem o
   arquivo.
 
+O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
+`<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
+`~/.local/state/argos`). O arquivo do canvas leva o número do formato: o salvo por um Argos mais novo é recusado e nunca
+é gravado por cima.
+
 ### Idioma
 
 O app e a CLI começam em inglês. Para usar em português, escolha **Português (Brasil)** em **Settings** (Configuração),
@@ -97,11 +102,6 @@ aceitos. O que vai dentro dos arquivos (`depende_de`, as seções do brief de sq
 idioma.
 
 Este texto usa os nomes das telas em português.
-
-O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
-`<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
-`~/.local/state/argos`). O arquivo do canvas leva o número do formato: o
-salvo por um Argos mais novo é recusado e nunca é gravado por cima.
 
 ## Supervisor e CLI
 
