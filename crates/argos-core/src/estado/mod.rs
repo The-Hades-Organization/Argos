@@ -25,7 +25,7 @@ use crate::proposta::Proposta;
 pub enum Estado {
     /// The session opened and the agent has not given the first sign of being ready.
     Iniciando,
-    /// Produzindo.
+    /// Producing.
     Trabalhando,
     /// Finished what it had and asked for nothing.
     Ocioso,
@@ -101,7 +101,7 @@ pub struct Pendencia {
     pub desde_ms: i64,
     /// Came only from the screen.
     pub inferida: bool,
-    /// What the coordinator wants to do, when `tipo = proposta`.
+    /// What an agent wants to do, when `tipo = proposta`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposta: Option<Proposta>,
 }
@@ -125,19 +125,19 @@ pub enum Escolha {
     Negar,
     /// Question: option by number (from 1 on), as the agent numbered it.
     Opcao(u32),
-    /// Pergunta: texto livre.
+    /// Question: free text.
     Texto(String),
-    /// Plano: Aprovar plano.
+    /// Plan: approve.
     AprovarPlano,
     /// Plan: ask for changes, with text.
     PedirMudanca(String),
-    /// Plano: Recusar.
+    /// Plan: decline.
     RecusarPlano,
-    /// Proposta: Aceitar.
+    /// Proposal: accept.
     Aceitar,
     /// Proposal: change, with text.
     Mudar(String),
-    /// Proposta: Cancelar.
+    /// Proposal: cancel.
     Cancelar,
 }
 
@@ -250,7 +250,7 @@ pub enum Fonte {
     Tela,
     /// Session file.
     Sessao,
-    /// Evento estruturado.
+    /// Structured event.
     Evento,
     /// Life cycle of the process (born, exited, dismissed) and deadlines: wins over everything.
     Processo,

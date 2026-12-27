@@ -707,7 +707,7 @@ pub fn aprovar(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     true
 }
 
-/// Decline the proposal: leaves the board, and the coordinator is told.
+/// Decline the proposal: it is cancelled and leaves the board.
 pub fn recusar(a: &mut Argos, cx: &mut Context<Argos>) {
     let Fase::Proposta { id, .. } = a.estado.squads.fase().clone() else {
         return;

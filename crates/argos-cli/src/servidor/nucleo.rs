@@ -2,7 +2,8 @@
 //!
 //! Nothing that can block runs with the lock: what is written to the PTY goes through a channel to the thread of the
 //! session, what is written to the socket goes through the limited queue of the client (when full, the message is
-//! dropped and the client gets `ressincronizar`), and Hades-Core (git, journal, registry) has its own thread.
+//! dropped and the client gets `ressincronizar`), and Hades-Core (git, journal, registry) has its own thread. The exception is small
+//! files of our own: the squad waits and a saved squad.
 
 use argos_core::tr;
 use argos_core::trf;
@@ -1204,7 +1205,7 @@ impl Nucleo {
         Ok(CorpoServidor::Ok)
     }
 
-    // ------------------------------------------------------------------ propostas
+    // ------------------------------------------------------------------ proposals
 
     fn propor(&mut self, proposta: Proposta, autor: Option<String>) -> CorpoServidor {
         let a = self.propostas.propor(proposta, autor, self.agora());

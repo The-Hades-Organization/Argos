@@ -1,11 +1,11 @@
-//! Histórico dos agentes encerrados que saíram do canvas: JSONL em `<estado>/historico.jsonl`, só aditivo.
+//! History of the ended agents that left the canvas: JSONL in `<state>/historico.jsonl`, append only.
 
 use std::io::{self, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// Um agente encerrado.
+/// An ended agent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EntradaHistorico {
     pub sessao: String,
@@ -15,7 +15,7 @@ pub struct EntradaHistorico {
     pub projeto: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub convocacao: Option<String>,
-    /// Sessão do agente, para recrutar de novo retomando.
+    /// Session of the agent, to recruit it again and resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sessao_agente: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24,12 +24,12 @@ pub struct EntradaHistorico {
     pub motivo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custo_usd: Option<f64>,
-    /// O que o agente fez, numa linha, quando se sabe.
+    /// What the agent did, in one line, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumo: Option<String>,
 }
 
-/// Acrescenta uma entrada, com o lock do Hades-Core.
+/// Adds an entry, with the lock of Hades-Core.
 pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<()> {
     if let Some(d) = caminho.parent() {
         std::fs::create_dir_all(d)?;
@@ -46,7 +46,7 @@ pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<(
     })?
 }
 
-/// Lê o histórico, do mais antigo ao mais novo; linha ilegível é pulada.
+/// Reads the history, from the oldest to the newest; a line that cannot be read is skipped.
 pub fn ler_historico(caminho: &Path) -> Vec<EntradaHistorico> {
     std::fs::read_to_string(caminho)
         .unwrap_or_default()
@@ -67,7 +67,7 @@ mod tests {
         std::fs::write(
             &p,
             concat!(
-                r#"{"sessao":"s1","nome":"rev","adaptador":"codex","projeto":"p","convocacao":"c","sessao_agente":"abc","inicio_ms":1,"encerrado_em_ms":5,"motivo":"Dispensado","custo_usd":0.5,"resumo":"fez"}"#,
+                r#"{"sessao":"s1","nome":"rev","adaptador":"codex","projeto":"p","convocacao":"c","sessao_agente":"abc","inicio_ms":1,"encerrado_em_ms":5,"motivo":"Dispensado","custo_usd":0.5}"#,
                 "\n",
                 r#"{"sessao":"s2","nome":"shell","adaptador":"shell","encerrado_em_ms":6,"motivo":"Terminou"}"#,
                 "\n"

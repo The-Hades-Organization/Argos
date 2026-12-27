@@ -18,7 +18,7 @@ What to expect:
 
 ## Supported versions
 
-Only the latest release receives security fixes. Until 1.0.0 is out, that is the latest 1.0.0 candidate.
+Only the latest release receives security fixes. A release candidate gets them in the next candidate.
 
 ## What is in scope
 
@@ -65,7 +65,7 @@ O que esperar:
 
 ## Versões suportadas
 
-Só a última release recebe correções de segurança. Até a 1.0.0 sair, ela é a última candidata à 1.0.0.
+Só a última release recebe correções de segurança. Uma candidata as recebe na candidata seguinte.
 
 ## O que está no escopo
 

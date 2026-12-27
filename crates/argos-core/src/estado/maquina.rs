@@ -185,7 +185,7 @@ impl MaquinaEstado {
         self
     }
 
-    /// Retrato atual.
+    /// Current picture.
     pub fn estado(&self) -> &EstadoAgente {
         &self.atual
     }

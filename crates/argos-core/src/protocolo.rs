@@ -27,7 +27,7 @@ pub use crate::caminhos::Caminhos;
 pub const VERSAO_PROTOCOLO: u32 = 1;
 /// Time to undo a dismissal.
 pub const JANELA_DESFAZER_MS: i64 = 5_000;
-/// Maior linha aceita (16 MiB).
+/// Longest line accepted (16 MiB).
 pub const LINHA_MAXIMA: usize = 16 << 20;
 
 /// Raw bytes, in base64 in the JSON.
@@ -145,7 +145,7 @@ pub enum CorpoPedido {
         sessao: String,
         modelo: String,
     },
-    /// The coordinator proposes; becomes a request of the proposal kind.
+    /// An agent proposes; becomes a request of the proposal kind.
     Propor {
         proposta: Proposta,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -286,7 +286,7 @@ pub const PASSOS_DO_TESTE: usize = 5;
 /// A step of the adapter test.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PassoTeste {
-    /// 0 a [`PASSOS_DO_TESTE`] - 1.
+    /// 0 to [`PASSOS_DO_TESTE`] - 1.
     pub indice: u8,
     pub situacao: SituacaoPasso,
     /// How long the step took (done or failed).
@@ -512,7 +512,7 @@ pub enum CorpoServidor {
         custo_usd: Option<f64>,
         mensagem: String,
     },
-    /// Resposta a `ListarConvocacoes`.
+    /// Answer to `ListarConvocacoes`.
     Convocacoes {
         convocacoes: Vec<ResumoConvocacao>,
     },
@@ -520,7 +520,7 @@ pub enum CorpoServidor {
     ConvocacaoMudou {
         convocacao: ResumoConvocacao,
     },
-    /// The summons left the list: everyone was born and ended.
+    /// The summons left the list: nobody else waits to be born, and everyone who was born has ended.
     ConvocacaoTerminou {
         convocacao: String,
     },
@@ -670,7 +670,7 @@ impl Dispensas {
 /// What to do after the owner decides a proposal.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DecisaoProposta {
-    /// Aceita: executar agora.
+    /// Accepted: run it now.
     Executar(Proposta),
     /// Change: the text goes to the author, and the proposal leaves the box.
     Mudar {
