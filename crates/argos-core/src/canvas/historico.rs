@@ -59,6 +59,31 @@ pub fn ler_historico(caminho: &Path) -> Vec<EntradaHistorico> {
 mod tests {
     use super::*;
 
+    /// Lines as 0.2.0 writes them: with everything, and with only what is always there.
+    #[test]
+    fn reads_what_0_2_0_wrote() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("historico.jsonl");
+        std::fs::write(
+            &p,
+            concat!(
+                r#"{"sessao":"s1","nome":"rev","adaptador":"codex","projeto":"p","convocacao":"c","sessao_agente":"abc","inicio_ms":1,"encerrado_em_ms":5,"motivo":"Dispensado","custo_usd":0.5,"resumo":"fez"}"#,
+                "\n",
+                r#"{"sessao":"s2","nome":"shell","adaptador":"shell","encerrado_em_ms":6,"motivo":"Terminou"}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        let read = ler_historico(&p);
+        assert_eq!(read.len(), 2);
+        assert_eq!(read[0].sessao_agente.as_deref(), Some("abc"));
+        assert_eq!(read[0].custo_usd, Some(0.5));
+        assert_eq!(
+            (read[1].encerrado_em_ms, read[1].motivo.as_str()),
+            (6, "Terminou")
+        );
+    }
+
     #[test]
     fn acrescenta_e_le_pulando_linha_ruim() {
         let d = tempfile::tempdir().unwrap();
