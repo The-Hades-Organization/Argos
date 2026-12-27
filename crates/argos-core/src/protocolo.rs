@@ -773,6 +773,7 @@ mod tests {
             contexto: None,
             trocando: None,
             avisos: vec![],
+            ultima_resposta: None,
         }
     }
 

@@ -355,5 +355,6 @@ pub fn estado_agente(estado: Estado, desde_ms: i64) -> EstadoAgente {
         contexto: None,
         trocando: None,
         avisos: Vec::new(),
+        ultima_resposta: None,
     }
 }
