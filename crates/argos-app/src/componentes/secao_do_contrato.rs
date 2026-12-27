@@ -82,7 +82,12 @@ impl RenderOnce for SecaoDoContrato {
                             .text_color(t.text)
                             .child(tr("Not declared.\u{a0}", "Não declarada.\u{a0}")),
                     )
-                    .child(vm.parte.consequencia_se_ausente()),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w_full()
+                            .child(vm.parte.consequencia_se_ausente()),
+                    ),
             );
         }
         if let Some(e) = &vm.erro {

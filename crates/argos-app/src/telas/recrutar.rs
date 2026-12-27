@@ -591,12 +591,18 @@ impl VistaDoLancador {
                         "{programa} not found ·",
                         "{programa} não encontrado ·"
                     )))
-                    .child(link(("configurar", i), "configurar", move |cx| {
-                        if let Some(e) = eu.upgrade() {
-                            let id = id.clone();
-                            e.update(cx, |_, cx| cx.emit(EventoDoLancador::Configurar(Some(id))));
-                        }
-                    }))
+                    .child(link(
+                        ("configurar", i),
+                        tr("set up", "configurar"),
+                        move |cx| {
+                            if let Some(e) = eu.upgrade() {
+                                let id = id.clone();
+                                e.update(cx, |_, cx| {
+                                    cx.emit(EventoDoLancador::Configurar(Some(id)))
+                                });
+                            }
+                        },
+                    ))
                     .into_any_element()
             }
         };

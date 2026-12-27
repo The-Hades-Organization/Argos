@@ -154,6 +154,9 @@ impl RenderOnce for BalaoDeTarefa {
             linha(8.0)
                 .child(
                     div()
+                        .flex_shrink_1()
+                        .min_w_0()
+                        .truncate()
                         .px(px(6.0))
                         .border_1()
                         .border_color(t.border)
@@ -164,13 +167,14 @@ impl RenderOnce for BalaoDeTarefa {
                 )
                 .child(
                     div()
+                        .flex_none()
                         .estilo(tipo::BODY)
                         .text_color(t.text_muted)
                         .child(SharedString::from(vm.custo_estimado.clone())),
                 )
                 .child(div().flex_1())
-                .child(tirar)
-                .child(convocar),
+                .child(div().flex_none().child(tirar))
+                .child(div().flex_none().child(convocar)),
         )
     }
 }

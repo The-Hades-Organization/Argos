@@ -213,7 +213,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
                     manifesto,
                     EstadoDoPapel::Proposta,
                     anterior.as_ref(),
-                    &resumo_da_planta(s, id, manifesto, "proposta"),
+                    &resumo_da_planta(s, id, manifesto, tr("proposal", "proposta")),
                 )))
                 .child(pronto_quando(manifesto, &t));
         }
@@ -303,8 +303,8 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             &m.nome,
             m.membros.len() as u32,
             &trf!(
-                "worktree: {} (new)",
-                "worktree: {} (nova)",
+                "{} (new)",
+                "{} (nova)",
                 worktree_da_tarefa(match fase {
                     Fase::Solto { tarefa, .. }
                     | Fase::Convocando { tarefa, .. }

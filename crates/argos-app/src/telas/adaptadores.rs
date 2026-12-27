@@ -796,11 +796,15 @@ fn painel_do_teste(te: &TesteVista, t: &Tema) -> AnyElement {
                             .estilo(tipo::CAPTION)
                             .peso(400.0)
                             .text_color(t.text_muted)
-                            .child(SharedString::from(trf!(
-                                "Trial terminal · in {}",
-                                "Terminal de prova · em {}",
-                                te.pasta
-                            ))),
+                            .child(SharedString::from(if te.pasta.is_empty() {
+                                tr("Trial terminal", "Terminal de prova").to_owned()
+                            } else {
+                                trf!(
+                                    "Trial terminal · in {}",
+                                    "Terminal de prova · em {}",
+                                    te.pasta
+                                )
+                            })),
                     ),
                 ),
         )

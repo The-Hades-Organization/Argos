@@ -301,8 +301,8 @@ fn cabecalho(
         )
         .child(
             div()
-                .when(largo, |d| d.flex_none())
-                .when(!largo, |d| d.flex_shrink_1().min_w_0())
+                .flex_shrink_1()
+                .min_w_0()
                 .truncate()
                 .mono(11.0, 14.0)
                 .text_color(if encerrado {
@@ -315,6 +315,10 @@ fn cabecalho(
     let mut estado_ag = a.estado.clone();
     if let Some((motivo, _)) = &a.encerrado {
         estado_ag = crate::modelo::EstadoDoAgente::new(Estado::Encerrado).com(motivo.clone());
+    }
+    // A narrow window has no room for the complement: the word alone is better than a cut sentence.
+    if !largo {
+        estado_ag.complemento = None;
     }
     if a.reconectando {
         esq = esq.child(
@@ -345,13 +349,11 @@ fn cabecalho(
     {
         esq = esq.child(
             linha(6.0)
-                .flex_shrink_1()
-                .min_w_0()
-                .overflow_hidden()
+                .flex_none()
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child(div().truncate().child(SharedString::from(p)))
+                .child(SharedString::from(p))
                 .child(Tecla::new("J"))
                 .child(Tecla::new("K")),
         );
@@ -387,7 +389,7 @@ fn cabecalho(
             Botao::new("recrutar-de-novo", rotulo)
                 .fantasma()
                 .com_icone(IconName::RotateCw)
-                .largura_maxima(220.0)
+                .largura_maxima(270.0)
                 .vao_do_foco(t.node_header)
                 .ao_clicar(cx.listener(move |ar: &mut Argos, _, _, cx| {
                     crate::telas::ponte::recrutar_de_novo(ar, &id, cx);

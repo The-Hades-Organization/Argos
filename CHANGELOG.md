@@ -12,6 +12,12 @@ The candidate for 1.0. What 1.x keeps is in [COMPATIBILITY.md](https://github.co
 
 - `--json` has codes in English that do not change with the language: `state`, `reason`, `source`, `kind`, `choice`, `action`, `target` and `scope`. The keys and values that were there stay.
 
+### Fixed
+
+- Words that stayed in Portuguese in the English screens: the link to set up a program in Recruit, the state of a squad proposal and the source of an adapter signal.
+- In Squads, the button to summon left the task panel, the worktree label was repeated and the frame line crossed the title.
+- Texts that were cut in the focus header, in the search of History and in the parts an adapter does not declare.
+
 ## [0.3.1] - 2026-12-27
 
 A security release. Versions 0.1.0, 0.2.0 and 0.3.0 are affected: update, and run `argos stop` when your agents can end, because a supervisor that is already running stays on the old version until then.

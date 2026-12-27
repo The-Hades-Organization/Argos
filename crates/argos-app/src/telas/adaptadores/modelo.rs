@@ -332,7 +332,10 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
                     [init @ .., ult] => trf!("{} and {ult}", "{} e {ult}", init.join(", ")),
                     [] => String::new(),
                 };
-                com_fonte(texto(r, format!("{palavra} {lista}")), "eventos")
+                com_fonte(
+                    texto(r, format!("{palavra} {lista}")),
+                    tr("events", "eventos"),
+                )
             })
         };
         let esperando: Vec<String> = ev

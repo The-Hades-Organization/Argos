@@ -512,10 +512,14 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     )
                     .to_owned(),
                     (r, z) => trf!(
-                        "{} {} where it stopped; {} from scratch. ",
-                        "{} {} a sessão onde parou; {} do zero. ",
+                        "{} {}; {} from scratch. ",
+                        "{} {}; {} do zero. ",
                         numero_por_extenso(r),
-                        plural(r, tr("resumes", "retoma"), tr("resume", "retomam")),
+                        plural(
+                            r,
+                            tr("resumes where it stopped", "retoma a sessão onde parou"),
+                            tr("resume where they stopped", "retomam a sessão onde pararam")
+                        ),
                         plural(
                             z,
                             tr("one starts", "um começa"),
