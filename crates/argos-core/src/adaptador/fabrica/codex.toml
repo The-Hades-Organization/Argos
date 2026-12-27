@@ -100,7 +100,7 @@ opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "pergunta"
-regex = '''^\s*Question \d+/\d+(?P<resumo>)'''
+regex = '''^\s*Question \d+/\d+(?: \(\d+ unanswered\))?(?: · [^\n]*)?[ \t]*$(?P<resumo>)'''
 opcoes = '''(?P<n>[^\s\S])(?P<rotulo>)'''
 
 [[ler_estado.tela]]

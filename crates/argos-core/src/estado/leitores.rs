@@ -1062,6 +1062,10 @@ mod tests {
                 CODEX,
                 "  Would you like to run the following command?\n\n  $ ls\n",
             ),
+            (
+                CODEX,
+                "Question 1/3: what does it do?\n\n  Would you like to run the following command?\n",
+            ),
             (GEMINI, "│ Allow execution of: 'ls'?  │\n"),
         ] {
             let c = casar_tela(&builtin(adapter), screen).unwrap();
