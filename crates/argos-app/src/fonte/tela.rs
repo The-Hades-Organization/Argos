@@ -71,6 +71,9 @@ impl TelaDoTerminal {
         let offset = g.screen().scrollback();
         let mut fresh = vt100::Parser::new(nz(rows), nz(columns), HISTORICO);
         fresh.process(g.screen().input_mode_formatted().as_bytes());
+        if g.screen().hide_cursor() {
+            fresh.process(b"\x1b[?25l");
+        }
         fresh.process(bytes);
         fresh.screen_mut().set_scrollback(offset);
         *g = fresh;
@@ -194,6 +197,17 @@ mod tests {
         t.ir_ao_fim();
         assert_eq!(t.linhas_novas(), 0);
         assert_eq!(t.rolagem(), 0);
+    }
+
+    #[test]
+    fn a_repaint_keeps_the_cursor_hidden() {
+        let t = TelaDoTerminal::nova(3, 10);
+        t.alimentar(b"\x1b[?25l");
+        t.repaint(3, 10, b"text");
+        assert!(t.com(|s| s.hide_cursor()));
+        t.alimentar(b"\x1b[?25h");
+        t.repaint(3, 10, b"text");
+        assert!(!t.com(|s| s.hide_cursor()));
     }
 
     #[test]

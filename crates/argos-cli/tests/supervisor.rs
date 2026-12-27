@@ -618,6 +618,68 @@ fn evento(c: &mut Conexao, o_que: &str, pred: impl Fn(&CorpoServidor) -> bool) -
     panic!("esperava {o_que}; vieram {vistos:?}");
 }
 
+/// The highest N of the `nN` in a text.
+fn highest(text: &str) -> u64 {
+    text.split('n')
+        .skip(1)
+        .filter_map(|t| {
+            let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().ok()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// A client drops the output that arrives before the snapshot it asked for, so none of it may be newer.
+#[test]
+fn no_output_newer_than_the_snapshot_arrives_before_it() {
+    use argos_core::protocolo::{MensagemServidor, Pedido, escrever, ler};
+    let a = Ambiente::novo();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&["recrutar", "shell", "--dir", &proj, "--quieto"]);
+    let mut writer = std::os::unix::net::UnixStream::connect(a.caminhos.socket()).unwrap();
+    writer
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let mut reader = std::io::BufReader::new(writer.try_clone().unwrap());
+    let subscribe = CorpoPedido::Assinar {
+        sessao: id.clone(),
+        saida: true,
+        estado: false,
+    };
+    escrever(&mut writer, &Pedido::novo(1, subscribe)).unwrap();
+    a.ok(&["prompt", &id, "seq -f n%.0f 200000"]);
+    for i in 2..30 {
+        let section = CorpoPedido::Trecho {
+            sessao: id.clone(),
+            rolagem: 0,
+            historico: 200,
+        };
+        escrever(&mut writer, &Pedido::novo(i, section)).unwrap();
+        let mut seen: u64 = 0;
+        loop {
+            let m: MensagemServidor = ler(&mut reader).unwrap().unwrap();
+            match m.corpo {
+                CorpoServidor::Saida { bytes, .. } => {
+                    seen = seen.max(highest(&String::from_utf8_lossy(&bytes.0)));
+                }
+                CorpoServidor::Trecho { trecho } if m.id == Some(i) => {
+                    let text: String = trecho
+                        .historico
+                        .iter()
+                        .chain(&trecho.linhas)
+                        .flat_map(|l| l.iter().map(|p| p.texto.as_str()).chain(["\n"]))
+                        .collect();
+                    let last = highest(&text);
+                    assert!(seen <= last, "n{seen} came before a snapshot of n{last}");
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 #[test]
 fn saida_por_assinatura_e_recarga_de_adaptador() {
     let a = Ambiente::novo().com_falso();

@@ -28,7 +28,7 @@ use argos_core::protocolo::{
     self, CodigoErro, CorpoServidor, ErroProtocolo, MensagemServidor, Pedido,
 };
 
-use nucleo::{Compartilhado, FILA_CLIENTE, Nucleo, travar};
+use nucleo::{Compartilhado, FILA_CLIENTE, Nucleo, Reply, travar};
 
 pub use nucleo::agora;
 pub use processo::raiz_projeto;
@@ -219,14 +219,20 @@ fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
         let r = match protocolo::ler::<_, Pedido>(&mut leitor) {
             Ok(Some(p)) => Nucleo::tratar(&n, id, p),
             Ok(None) | Err(ErroProtocolo::Io(_) | ErroProtocolo::LinhaGrande) => break,
-            Err(ErroProtocolo::Json(e)) => Some(MensagemServidor::evento(CorpoServidor::Erro {
-                codigo: CodigoErro::PedidoInvalido,
-                mensagem: format!("Linha fora do protocolo: {e}"),
-            })),
+            Err(ErroProtocolo::Json(e)) => {
+                Reply::Send(Box::new(MensagemServidor::evento(CorpoServidor::Erro {
+                    codigo: CodigoErro::PedidoInvalido,
+                    mensagem: format!("Linha fora do protocolo: {e}"),
+                })))
+            }
         };
-        let Some(m) = r else { break };
+        let m = match r {
+            Reply::Send(m) => m,
+            Reply::Sent => continue,
+            Reply::Close => break,
+        };
         // fora do lock: se este cliente não lê, só ele espera
-        if tx.send(Arc::from(protocolo::codificar(&m))).is_err() {
+        if tx.send(Arc::from(protocolo::codificar(&*m))).is_err() {
             break;
         }
     }
