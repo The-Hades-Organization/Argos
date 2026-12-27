@@ -10,7 +10,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.3.1] - 2026-12-27
 
-Updating is recommended. Replace both binaries and run `argos stop`: a supervisor that is already running stays on the old version until then.
+A security release. Versions 0.1.0, 0.2.0 and 0.3.0 are affected: update, and run `argos stop` when your agents can end, because a supervisor that is already running stays on the old version until then.
+
+### Security
+
+- A program inside an agent could act as the owner, and approve its own proposals. The supervisor took a client for the coordinator only while the client was a descendant of the coordinator's process. A command started apart from it (`setsid -f`, `nohup`, a double fork), or sent with `argos prompt` to the terminal of another agent, was taken for the owner: it could accept proposals, recruit and dismiss agents, answer permission requests and write in terminals without your approval. Now whatever runs below the supervisor is inside, also after its parent ends, and a client whose origin cannot be determined is not the owner. No use of it is known. It was found in our own audit.
+- What remains: every agent has your user account, so a program that acts through something outside Argos (the user's systemd, for example), or that ends the supervisor by force, is not covered. See [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits).
+- Ending an agent checks that the process is still the same one before the forced end.
 
 ### Changed
 
