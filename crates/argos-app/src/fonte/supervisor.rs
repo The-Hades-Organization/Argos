@@ -1232,6 +1232,9 @@ impl FonteSupervisor {
                             ultima_boa: ultima_boa.map(Box::new),
                         };
                     }
+                    LeituraCanvas::VersaoMaior { versao } => {
+                        self.m.situacao_canvas = SituacaoCanvas::VersaoMaior { versao };
+                    }
                 }
                 self.reconciliar_canvas();
             }

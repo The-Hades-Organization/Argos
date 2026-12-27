@@ -539,7 +539,7 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                 TomDaFaixa::Aviso,
                 format!("O canvas salvo é da versão {versao}, mais nova que este Argos."),
             )
-            .texto("Ele mostra o que entende e não grava por cima até ser atualizado."),
+            .texto("Atualize o Argos para abri-lo. Até lá, nada é gravado por cima dele, nem o que você mudar no canvas desta janela."),
             None,
         ),
         SituacaoCanvas::ErroGravacao { mensagem } => por(

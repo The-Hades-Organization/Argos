@@ -84,7 +84,8 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
 
 The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
 `<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default
-`~/.local/state/argos`).
+`~/.local/state/argos`). The canvas file carries a format
+number: a file saved by a newer Argos is refused and never overwritten.
 
 ## Supervisor and CLI
 
