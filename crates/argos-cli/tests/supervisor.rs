@@ -427,6 +427,30 @@ fn shell_supervisor_sobrevive_ao_cliente_e_erros_tem_codigo() {
     assert!(t.starts_with("SESSÃO") && t.contains(&id), "{t}");
     let j: serde_json::Value = serde_json::from_str(&a.ok(&["listar", "--json"])).unwrap();
     assert_eq!(j[0]["sessao"], serde_json::json!(id));
+    // The codes do not follow the language, unlike the texts next to them.
+    for lang in ["en", "pt-BR"] {
+        let json = |args: &[&str]| -> serde_json::Value {
+            let o = a.cmd(args).env("ARGOS_LANG", lang).output().unwrap();
+            serde_json::from_slice(&o.stdout).unwrap()
+        };
+        let state = &json(&["list", "--json"])[0]["estado"];
+        assert!(
+            ["working", "idle"].contains(&state["state"].as_str().unwrap()),
+            "{state}"
+        );
+        assert_eq!(state["source"], "output");
+        let adapters = json(&["adapters", "list", "--json"]);
+        let shell = adapters
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == "shell")
+            .unwrap();
+        assert_eq!(
+            (&shell["source"], &shell["state"]),
+            (&"built_in".into(), &"ready".into())
+        );
+    }
 
     // erros com código: agente inexistente (4), adaptador inexistente (5), troca sem declarar (5)
     assert_eq!(a.argos(&["estado", "nao-existe"]).status.code(), Some(4));

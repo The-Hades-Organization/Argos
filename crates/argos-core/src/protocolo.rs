@@ -762,6 +762,7 @@ mod tests {
     fn estado() -> EstadoAgente {
         EstadoAgente {
             estado: Estado::Trabalhando,
+            reason: None,
             fonte: Fonte::Evento,
             inferido: false,
             desde_ms: 1,

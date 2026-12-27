@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `--json` has codes in English that do not change with the language: `state`, `reason`, `source`, `kind`, `choice`, `action` and `scope`. The keys and values that were there stay.
+
 ## [0.3.1] - 2026-12-27
 
 Updating is recommended. Replace both binaries and run `argos stop`: a supervisor that is already running stays on the old version until then.

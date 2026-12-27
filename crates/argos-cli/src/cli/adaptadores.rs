@@ -47,10 +47,21 @@ fn registro() -> Registro {
     Registro::carregar(&c.adaptadores())
 }
 
+struct Row {
+    id: String,
+    nome: String,
+    origem: String,
+    /// The same as `origem`, for programs.
+    source: &'static str,
+    /// Ready, or the reason.
+    estado: Result<String, String>,
+    state: &'static str,
+}
+
 fn listar(json: bool) -> Resultado {
     let r = registro();
     let path = std::env::var("PATH").ok();
-    let linhas: Vec<(String, String, String, Result<String, String>)> = r
+    let linhas: Vec<Row> = r
         .entradas()
         .map(|e| {
             let origem = match &e.origem {
@@ -63,6 +74,11 @@ fn listar(json: bool) -> Resultado {
                     )
                 }
                 Origem::Usuario(p) => trf!("yours ({})", "seu ({})", p.display()),
+            };
+            let source = match &e.origem {
+                Origem::Fabrica => "built_in",
+                Origem::Usuario(_) if e.tem_fabrica => "user_override",
+                Origem::Usuario(_) => "user",
             };
             let (nome, estado) = match (&e.adaptador, &e.erro) {
                 (Some(a), _) => (
@@ -81,23 +97,37 @@ fn listar(json: bool) -> Resultado {
                     Err(tr("does not load", "não carrega").to_owned()),
                 ),
             };
-            (e.id.clone(), nome, origem, estado)
+            let state = match (&e.adaptador, &estado) {
+                (None, _) => "invalid",
+                (_, Ok(_)) => "ready",
+                (_, Err(_)) => "unavailable",
+            };
+            Row {
+                id: e.id.clone(),
+                nome,
+                origem,
+                source,
+                estado,
+                state,
+            }
         })
         .collect();
     if json {
         let v: Vec<serde_json::Value> = linhas
             .iter()
-            .map(|(id, nome, origem, estado)| {
+            .map(|row| {
                 let troca = r
-                    .adaptador(id)
+                    .adaptador(&row.id)
                     .map(|a| a.motivo_sem_troca().is_none())
                     .unwrap_or(false);
                 serde_json::json!({
-                    "id": id,
-                    "nome": nome,
-                    "origem": origem,
-                    "pronto": estado.is_ok(),
-                    "motivo": estado.as_ref().err(),
+                    "id": row.id,
+                    "nome": row.nome,
+                    "origem": row.origem,
+                    "source": row.source,
+                    "pronto": row.estado.is_ok(),
+                    "state": row.state,
+                    "motivo": row.estado.as_ref().err(),
                     "trocar_modelo": troca,
                 })
             })
@@ -106,12 +136,12 @@ fn listar(json: bool) -> Resultado {
     }
     let t: Vec<Vec<String>> = linhas
         .into_iter()
-        .map(|(id, nome, origem, estado)| {
+        .map(|row| {
             vec![
-                id,
-                nome,
-                origem,
-                match estado {
+                row.id,
+                row.nome,
+                row.origem,
+                match row.estado {
                     Ok(s) => s,
                     Err(m) => trf!("unavailable: {m}", "indisponível: {m}"),
                 },

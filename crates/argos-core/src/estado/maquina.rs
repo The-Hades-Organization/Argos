@@ -11,7 +11,9 @@ use crate::trf;
 use serde::{Deserialize, Serialize};
 
 use super::leitores::{LeituraSessao, OpiniaoSessao, casar_tela};
-use super::{Contexto, Escolha, Estado, EstadoAgente, Fonte, Opcao, Pendencia, TipoPendencia};
+use super::{
+    Contexto, Escolha, Estado, EstadoAgente, Fonte, Opcao, Pendencia, Reason, TipoPendencia,
+};
 use crate::adaptador::{Adaptador, ConfirmarTroca, EstadoTela, LerEstado, ProntoPor};
 
 /// Sinal vindo de um evento estruturado (diário), já traduzido pelo `ler_estado.eventos` do adaptador.
@@ -95,6 +97,8 @@ pub struct MaquinaEstado {
     ultimo_sinal_ms: i64,
     votos: [Option<Voto>; 3],
     fim: Option<Estado>,
+    /// Goes with `fim`.
+    end_reason: Option<Reason>,
     erro_prazo: bool,
     seq: u64,
     modelo: Option<String>,
@@ -131,6 +135,7 @@ impl MaquinaEstado {
             ultimo_sinal_ms: agora_ms,
             votos: [None, None, None],
             fim: None,
+            end_reason: None,
             erro_prazo: false,
             seq: 0,
             modelo: None,
@@ -140,6 +145,7 @@ impl MaquinaEstado {
             avisos: Vec::new(),
             atual: EstadoAgente {
                 estado: Estado::Iniciando,
+                reason: None,
                 fonte: Fonte::Processo,
                 inferido: false,
                 desde_ms: agora_ms,
@@ -314,6 +320,11 @@ impl MaquinaEstado {
                 }
             }
             Sinal::ProcessoSaiu { codigo } => {
+                self.end_reason = Some(match codigo {
+                    Some(0) => Reason::Finished,
+                    Some(_) => Reason::ExitCode,
+                    None => Reason::Signal,
+                });
                 self.fim = Some(match codigo {
                     Some(0) => Estado::Encerrado {
                         motivo: tr("Finished", "Terminou").into(),
@@ -334,11 +345,13 @@ impl MaquinaEstado {
                 });
             }
             Sinal::Dispensado => {
+                self.end_reason = Some(Reason::Dismissed);
                 self.fim = Some(Estado::Encerrado {
                     motivo: tr("Dismissed", "Dispensado").into(),
                 });
             }
             Sinal::SupervisorMorreu => {
+                self.end_reason = Some(Reason::SupervisorStopped);
                 self.fim = Some(Estado::Encerrado {
                     motivo: tr("The supervisor stopped", "O supervisor parou").into(),
                 });
@@ -472,8 +485,23 @@ impl MaquinaEstado {
         }
     }
 
+    /// The code of the reason that [`Self::efetivo`] gave.
+    fn reason(&self, state: &Estado) -> Option<Reason> {
+        match state {
+            Estado::Encerrado { .. } | Estado::Erro { .. } => {
+                Some(match (&self.end_reason, self.erro_prazo) {
+                    (Some(r), _) => *r,
+                    (None, true) => Reason::NotReady,
+                    (None, false) => Reason::Agent,
+                })
+            }
+            _ => None,
+        }
+    }
+
     fn recalcular(&mut self, agora_ms: i64) -> bool {
         let (estado, fonte) = self.efetivo(agora_ms);
+        let reason = self.reason(&estado);
         let novo_estado = estado != self.atual.estado;
         let novo = EstadoAgente {
             desde_ms: if novo_estado {
@@ -483,6 +511,7 @@ impl MaquinaEstado {
             },
             inferido: fonte == Fonte::Tela,
             estado,
+            reason,
             fonte,
             ultimo_sinal_ms: self.ultimo_sinal_ms,
             modelo: self.modelo.clone(),
@@ -537,6 +566,7 @@ mod tests {
                 motivo: "Não deu sinal de pronto em 10 s".into()
             }
         );
+        assert_eq!(m.estado().reason, Some(Reason::NotReady));
         m.aplicar(Sinal::Saida, 11_000);
         assert_eq!(m.estado().estado, Estado::Trabalhando);
     }
@@ -613,6 +643,7 @@ mod tests {
                 motivo: "O processo saiu com código 2".into()
             }
         );
+        assert_eq!(m.estado().reason, Some(Reason::ExitCode));
         assert!(!m.aplicar(Sinal::Saida, 6));
         let mut m = MaquinaEstado::nova(&adaptador(""), 0);
         m.aplicar(Sinal::ProcessoSaiu { codigo: Some(0) }, 5);
@@ -625,6 +656,7 @@ mod tests {
                 motivo: "Dispensado".into()
             }
         );
+        assert_eq!(m.estado().reason, Some(Reason::Dismissed));
     }
 
     #[test]
