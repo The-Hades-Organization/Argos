@@ -1427,3 +1427,111 @@ fn testar_adaptador_pelo_supervisor_com_passos_e_fim() {
     assert!(!ok);
     assert_eq!(mensagem, "Parado");
 }
+
+/// Writes a Codex rollout when told to, and says which conversation it was told to resume.
+const ROLLOUT_SH: &str = r#"#!/bin/sh
+echo "ready $1 $2"
+while IFS= read -r cmd; do
+  case "$cmd" in
+    talk)
+      D="$HOME/.codex/sessions/2026/12/27"
+      mkdir -p "$D"
+      ID=$(cat /proc/sys/kernel/random/uuid)
+      F="$D/rollout-$ID.jsonl"
+      printf '{"type":"session_meta","payload":{"id":"%s","cwd":"%s","timestamp":"%s","source":"cli"}}\n' \
+        "$ID" "$PWD" "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" > "$F"
+      echo "wrote $ID"
+      ;;
+    bye)
+      printf '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"All\\ndone."}}\n' >> "$F"
+      exit 3
+      ;;
+  esac
+done
+"#;
+
+const ROLLOUT_TOML: &str = r#"contrato = 1
+[identidade]
+id = "rollout"
+nome = "Rollout"
+[iniciar]
+programa = "PROGRAM"
+[iniciar.sessao]
+retomar = ["resume", "{sessao}"]
+[mandar_prompt]
+modo = "digitar"
+enviar = "<enter>"
+[ler_estado.sessao]
+arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
+leitor = "codex-jsonl"
+"#;
+
+#[test]
+fn the_conversation_of_a_codex_agent_is_read_and_can_be_resumed() {
+    let a = Ambiente::novo();
+    let script = a.raiz.join("rollout.sh");
+    std::fs::write(&script, ROLLOUT_SH).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir_all(a.caminhos.adaptadores()).unwrap();
+    std::fs::write(
+        a.caminhos.adaptadores().join("rollout.toml"),
+        ROLLOUT_TOML.replace("PROGRAM", &script.to_string_lossy()),
+    )
+    .unwrap();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let recruit = || {
+        let id = a.ok(&["recruit", "rollout", "--dir", &proj, "--quiet"]);
+        a.esperar(&id, "ready", |s| s.estado.estado != Estado::Iniciando);
+        id
+    };
+    let known = |s: &ResumoSessao| s.sessao_agente.is_some();
+
+    let first = recruit();
+    assert_eq!(a.sessao(&first).sessao_agente, None);
+    a.ok(&["prompt", &first, "talk"]);
+    let conversation = a
+        .esperar(&first, "the conversation", known)
+        .sessao_agente
+        .unwrap();
+    assert!(a.ok(&["screen", &first]).contains(&conversation));
+    // What it writes just before it ends is read too.
+    a.ok(&["prompt", &first, "bye"]);
+    let ended = a.esperar(&first, "the end", |s| s.pid.is_none());
+    assert_eq!(ended.sessao_agente.as_ref(), Some(&conversation));
+    assert_eq!(ended.estado.ultima_resposta.as_deref(), Some("All done."));
+
+    // What "Recruit again" asks for.
+    let asked = a
+        .conexao()
+        .pedir(CorpoPedido::Recrutar {
+            pedido: argos_core::proposta::PedidoRecrutar {
+                adaptador: "rollout".into(),
+                dir: proj.clone(),
+                retomar_sessao: Some(conversation.clone()),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    let CorpoServidor::Recrutado { sessao: again } = asked else {
+        panic!("{asked:?}")
+    };
+    a.esperar(&again, "ready", |s| s.estado.estado != Estado::Iniciando);
+    assert!(
+        a.ok(&["screen", &again])
+            .contains(&format!("ready resume {conversation}"))
+    );
+    a.ok(&["prompt", &again, "bye"]);
+    a.esperar(&again, "the end", |s| s.pid.is_none());
+
+    // Two in the same folder at the same time: nobody can say whose conversation it is.
+    let one = recruit();
+    a.ok(&["prompt", &one, "talk"]);
+    a.esperar(&one, "the conversation", known);
+    let two = recruit();
+    assert_eq!(a.sessao(&one).sessao_agente, None);
+    a.ok(&["prompt", &two, "talk"]);
+    a.ok(&["prompt", &two, "bye"]);
+    let ended = a.esperar(&two, "the end", |s| s.pid.is_none());
+    assert_eq!(ended.sessao_agente, None);
+    assert_eq!(ended.estado.ultima_resposta, None);
+}

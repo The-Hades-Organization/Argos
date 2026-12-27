@@ -10,8 +10,8 @@ mod maquina;
 use crate::lang::tr;
 use crate::trf;
 pub use leitores::{
-    CasamentoTela, LeitorDiario, LeitorSessao, LeituraSessao, OpcaoTela, OpiniaoSessao,
-    arquivo_diario, casar_tela, dir_slug, resolver_arquivo_sessao, ultimas_linhas,
+    CasamentoTela, CodexAgent, LeitorDiario, LeitorSessao, LeituraSessao, OpcaoTela, OpiniaoSessao,
+    arquivo_diario, casar_tela, dir_slug, session_files, ultimas_linhas,
 };
 pub use maquina::{AvisoTroca, MaquinaEstado, Sinal, SinalEvento, TrocaEmCurso};
 
@@ -324,6 +324,9 @@ pub struct EstadoAgente {
     /// Warnings (a switch that was not confirmed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub avisos: Vec<AvisoTroca>,
+    /// The last text the agent wrote, in one line, when its session file is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ultima_resposta: Option<String>,
 }
 
 #[cfg(test)]

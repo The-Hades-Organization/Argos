@@ -20,14 +20,14 @@ See it at [argos-hades.vercel.app](https://argos-hades.vercel.app).
 The [releases](https://github.com/The-Hades-Organization/Argos/releases) carry both binaries for Linux x86_64:
 
 ```sh
-V=1.0.0
+V=1.0.1
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # any folder on the PATH
-argos --version     # argos 1.0.0
+argos --version     # argos 1.0.1
 ```
 
 If the shell does not find `argos`, `~/.local/bin` is not on your `PATH` yet: add it, or log in again on Ubuntu.
@@ -84,12 +84,12 @@ does not find one alive.
 - **F** opens the agent in focus, in the place of the canvas; **Esc** goes back to the canvas with the same framing.
   In focus, **D** dismisses the agent (5 s to undo).
 - An agent that ended stays on the canvas for 10 minutes and then goes to **History**, with the reason it ended, how
-  long it ran and, when Argos knows it, the cost.
+  long it ran and, when Argos knows them, the cost and the start of its last answer (Claude Code and Codex).
 - The bar at the bottom of the canvas adds notes. Dragging the background pans; **Ctrl** + wheel (or pinch) zooms;
   dragging a node's header moves the node.
 - "Ask the team", at the top of the column, goes to the coordinator. It is created on the first request (`claude-code`
   adapter, or the one chosen in Settings or in `ARGOS_COORDENADOR`), and not before: opening the app does not start a
-  paid agent. Its cost appears separately in the bar.
+  paid agent. Its cost is part of the cost of the day, and also appears separately in the bar.
 - **Adapters** (in the rail) shows the contract of each adapter, reloads when the file changes and tests it (**T**): a
   trial agent starts separately, the contract steps appear one by one and the cost comes at the end; **Esc** stops the
   test.
@@ -124,17 +124,24 @@ An adapter is a TOML file that says how to start an agent, read its state and an
 | Adapter | Requests it recognizes | Cost and context |
 | --- | --- | --- |
 | `claude-code` | permission, plan, and whether to trust the folder | context, and the cost for the models in its price table |
-| `codex` | permission | context only |
-| `gemini`, `opencode` | permission | neither |
+| `codex` | permission, and questions with options | context only |
+| `gemini` | permission, and a single question with options that takes one answer | neither |
+| `opencode` | permission | neither |
 | `agy` | permission, only with the Hades hook writing to the Hades-Core journal | neither |
 | `shell` | none: starting, working, idle and ended | neither |
 
-- A request that Argos does not recognize does not reach the queue. Answer it in the agent's terminal.
+- A request that Argos does not recognize does not reach the queue. Answer it in the agent's terminal. That includes the
+  questions with options of Claude Code and OpenCode, and an answer of your own to a question of Codex or Gemini CLI.
 - Most requests are read from the text on the screen. They are marked "(inferred)", with a button to open the terminal
   and check first. A new version of an agent can change that text.
 - The `codex`, `gemini` and `opencode` adapters were written from the documentation and the code of those programs,
-  without running them. `argos adapters test <id>` checks an adapter with a real agent, which can cost money.
+  without running them. What they read of a question was checked only against the sample screens in the code of Codex
+  0.180.0 and Gemini CLI 0.74.1. `argos adapters test <id>` checks an adapter with a real agent, which can cost money.
   The automated tests use the shell and a fake agent, not the real programs.
+- "Recruit again" goes on with the same conversation in Claude Code and Gemini CLI, and in Codex when Argos can tell
+  which one it was: only one conversation started in that folder while the agent ran, and no other Codex of Argos was
+  there. Otherwise, Codex starts a new one. While a Codex agent has no conversation yet, one that you start outside Argos
+  in the same folder can be taken for its own. OpenCode always starts a new one.
 - To change an adapter or add one, put `<id>.toml` in `<config>/adapters`. A file with the id of a built-in adapter is
   used instead of it. The [built-in files](crates/argos-core/src/adaptador/fabrica) are the examples to start from.
 
@@ -219,8 +226,9 @@ Supervisor rules:
 - Linux x86_64 only: there are no binaries for other systems or architectures, and Argos is not tested on them.
 - The budget of a squad (`orcamento`) is only a reference: Argos does not stop or warn above it.
 - The cost, and the daily limit that warns about it, only count the agents whose adapter has prices. Of the built-in ones,
-  that is Claude Code. The coordinator's cost is shown apart and does not count towards the daily limit while it runs.
-- The app uses versions of zbus with [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): another
+  that is Claude Code. The cost of a coordinator that ended counts until you close the app.
+- The app still uses one version of zbus (5.19.0) with
+  [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), which has no fix for zbus 5: another
   program on your session bus can cut the app off from the bus. The CLI and the supervisor do not use zbus
   ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
 - The coordinator needs the `claude-code` adapter to be available (or another one chosen in Settings or in
@@ -230,7 +238,7 @@ Supervisor rules:
 
 ## Status
 
-Version 1.0.0, stable, with binaries for Linux x86_64. Every 1.x keeps your commands, `--json` keys, adapters, squads and
+Version 1.0.1, stable, with binaries for Linux x86_64. Every 1.x keeps your commands, `--json` keys, adapters, squads and
 saved state working, except for a security fix that cannot be done otherwise. Going back to an older version is not
 promised. The details are in [COMPATIBILITY.md](COMPATIBILITY.md).
 

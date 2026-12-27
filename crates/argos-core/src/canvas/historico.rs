@@ -1,6 +1,7 @@
 //! History of the ended agents that left the canvas: JSONL in `<state>/historico.jsonl`, append only.
 
 use std::io::{self, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,7 @@ pub struct EntradaHistorico {
     pub motivo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custo_usd: Option<f64>,
-    /// What the agent did, in one line, when it is known.
+    /// The last text the agent wrote, in one line, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumo: Option<String>,
 }
@@ -38,11 +39,15 @@ pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<(
     lock.push(".lock");
     let linha = format!("{}\n", serde_json::to_string(e).map_err(io::Error::other)?);
     hades_core::lock::with_flock(Path::new(&lock), || {
-        std::fs::OpenOptions::new()
+        // Only for the owner: it has what the agents wrote. The mode is for a new file; 1.0.0 left one that others can read.
+        let mut f = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(caminho)?
-            .write_all(linha.as_bytes())
+            .mode(0o600)
+            .open(caminho)?;
+        // A file system without permissions is no reason to lose the entry.
+        let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+        f.write_all(linha.as_bytes())
     })?
 }
 
@@ -101,7 +106,11 @@ mod tests {
             custo_usd: Some(0.5),
             resumo: None,
         };
+        let mode = || std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
         registrar_historico(&p, &e).unwrap();
+        assert_eq!(mode(), 0o600);
+        // As 1.0.0 left it.
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
         std::fs::OpenOptions::new()
             .append(true)
             .open(&p)
@@ -109,6 +118,7 @@ mod tests {
             .write_all(b"lixo\n")
             .unwrap();
         registrar_historico(&p, &e).unwrap();
+        assert_eq!(mode(), 0o600);
         assert_eq!(ler_historico(&p), vec![e.clone(), e]);
     }
 }

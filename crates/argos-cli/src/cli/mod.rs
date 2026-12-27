@@ -314,6 +314,7 @@ mod tests {
                 contexto: None,
                 trocando: None,
                 avisos: vec![],
+                ultima_resposta: None,
             },
             dispensando_ate_ms: None,
             coordenador: false,

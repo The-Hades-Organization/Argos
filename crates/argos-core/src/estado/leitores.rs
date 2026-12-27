@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -47,7 +47,7 @@ pub struct OpcaoTela {
 pub struct CasamentoTela {
     pub estado: EstadoTela,
     pub pendencia: Option<TipoPendencia>,
-    /// A linha em que o padrão casou, aparada.
+    /// The line where the pattern matched, trimmed, or what its group `resumo` caught, in one line.
     pub trecho: String,
     pub opcoes: Vec<OpcaoTela>,
 }
@@ -56,19 +56,25 @@ pub struct CasamentoTela {
 pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
     for p in padroes {
         let janela = ultimas_linhas(tela, p.linhas);
-        let Some(m) = p.regex.0.find(janela) else {
+        let Some(c) = p.regex.0.captures(janela) else {
             continue;
         };
-        let ini = janela[..m.start()].rfind('\n').map_or(0, |i| i + 1);
-        let fim = janela[m.end()..]
-            .find('\n')
-            .map_or(janela.len(), |i| m.end() + i);
-        let trecho = janela[ini..fim].trim().to_owned();
+        let m = c.get(0).expect("the whole match");
+        let (trecho, options_from) = match c.name("resumo") {
+            Some(r) => (one_line(r.as_str()), r.end()),
+            None => {
+                let ini = janela[..m.start()].rfind('\n').map_or(0, |i| i + 1);
+                let fim = janela[m.end()..]
+                    .find('\n')
+                    .map_or(janela.len(), |i| m.end() + i);
+                (janela[ini..fim].trim().to_owned(), 0)
+            }
+        };
         let opcoes = p
             .opcoes
             .as_ref()
             .map(|o| {
-                o.0.captures_iter(janela)
+                o.0.captures_iter(&janela[options_from..])
                     .filter_map(|c| {
                         Some(OpcaoTela {
                             n: c.name("n")?.as_str().parse().ok()?,
@@ -76,9 +82,17 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
                             marcada: c.name("marca").is_some(),
                         })
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        // The options come after the text. Numbers out of order mean that a list of the text was read with them, and the
+        // answer could be another one. No other pattern may take the screen either.
+        if c.name("resumo").is_some()
+            && p.opcoes.is_some()
+            && (opcoes.is_empty() || opcoes.windows(2).any(|w| w[0].n >= w[1].n))
+        {
+            return None;
+        }
         return Some(CasamentoTela {
             estado: p.estado,
             pendencia: p.pendencia,
@@ -87,6 +101,15 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
         });
     }
     None
+}
+
+/// Lines of a box on the screen as one line, without its borders.
+fn one_line(text: &str) -> String {
+    text.lines()
+        .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '│'))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Diretório em forma de pasta do Claude Code: `/` e `.` viram `-`.
@@ -261,19 +284,30 @@ pub struct LeituraSessao {
     pub modelo: Option<String>,
     pub custo_usd: Option<f64>,
     pub contexto: Option<Contexto>,
+    /// The last text the agent wrote, in one line.
+    pub last_answer: Option<String>,
 }
 
-/// Resolve o caminho do arquivo de sessão. `*` num trecho do caminho casa qualquer nome e vale o arquivo mais
-/// novo modificado desde `desde` (início do agente); sem `*`, o caminho expandido, se existir.
-pub fn resolver_arquivo_sessao(
+/// Longest answer kept.
+const ANSWER_MAX: usize = 300;
+
+/// The answer in one line, cut, and without what looks like a secret.
+fn answer(text: &str) -> Option<String> {
+    let t = hades_core::journal::clip(&hades_core::journal::mask_secrets(text), ANSWER_MAX);
+    (!t.is_empty()).then_some(t)
+}
+
+/// The session files of an agent, the newest first. A `*` in a part of the path matches any name, and only files changed
+/// since `desde` (the start of the agent) count; without `*`, the expanded path, if it exists.
+pub fn session_files(
     molde: &Molde,
     valores: &Valores<'_>,
     desde: std::time::SystemTime,
-) -> Option<PathBuf> {
+) -> Vec<PathBuf> {
     let texto = molde.expandir(valores);
     if !texto.contains('*') {
         let p = PathBuf::from(texto);
-        return p.is_file().then_some(p);
+        return if p.is_file() { vec![p] } else { Vec::new() };
     }
     let mut candidatos = vec![PathBuf::from("/")];
     for parte in Path::new(&texto).components().skip(1) {
@@ -295,14 +329,119 @@ pub fn resolver_arquivo_sessao(
         }
         candidatos = proximos;
     }
-    candidatos
+    let mut found: Vec<_> = candidatos
         .into_iter()
         .filter_map(|p| {
             let m = std::fs::metadata(&p).ok()?.modified().ok()?;
             (p.is_file() && m >= desde).then_some((m, p))
         })
-        .max_by_key(|(m, _)| *m)
-        .map(|(_, p)| p)
+        .collect();
+    found.sort_by_key(|(m, _)| std::cmp::Reverse(*m));
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
+/// What the first line of a Codex rollout (`session_meta`) says about its conversation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RolloutHead {
+    id: String,
+    cwd: PathBuf,
+    started_ms: i64,
+    /// Opened by a person: not a subagent, `codex exec` or the MCP server.
+    interactive: bool,
+}
+
+enum FirstLine {
+    Head(RolloutHead),
+    /// A whole line that is something else.
+    Other,
+    /// Missing, or still being written.
+    Unfinished,
+}
+
+fn first_line(rollout: &Path) -> FirstLine {
+    // The line carries the instructions of the session, so it can be long.
+    let mut line = Vec::new();
+    let read = File::open(rollout)
+        .and_then(|f| BufReader::new(f.take(16 << 20)).read_until(b'\n', &mut line));
+    if read.is_err() || line.last() != Some(&b'\n') {
+        return FirstLine::Unfinished;
+    }
+    serde_json::from_slice::<Value>(&line)
+        .ok()
+        .and_then(|v| rollout_head(&v))
+        .map_or(FirstLine::Other, FirstLine::Head)
+}
+
+fn rollout_head(v: &Value) -> Option<RolloutHead> {
+    if v.get("type")?.as_str()? != "session_meta" {
+        return None;
+    }
+    let p = v.get("payload")?;
+    let text = |k: &str| p.get(k).and_then(Value::as_str);
+    let source = p.get("source").unwrap_or(&Value::Null);
+    Some(RolloutHead {
+        // It goes to the command line of the next Codex.
+        id: uuid::Uuid::parse_str(text("id")?).ok()?.to_string(),
+        cwd: PathBuf::from(text("cwd")?),
+        started_ms: hades_core::journal::parse_iso(text("timestamp")?)?,
+        interactive: text("parent_thread_id").is_none()
+            && !source.is_object()
+            && !matches!(source.as_str(), Some("exec" | "mcp")),
+    })
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    a == b || real(a) == real(b)
+}
+
+/// A Codex agent, as its rollouts can tell it from the others.
+#[derive(Clone, Copy, Debug)]
+pub struct CodexAgent<'a> {
+    /// The conversation, when the agent was started to resume it.
+    pub id: Option<&'a str>,
+    pub dir: &'a Path,
+    pub since_ms: i64,
+}
+
+impl CodexAgent<'_> {
+    fn owns(&self, h: &RolloutHead) -> bool {
+        match self.id {
+            Some(id) => h.id == id,
+            None => h.interactive && h.started_ms >= self.since_ms && same_dir(&h.cwd, self.dir),
+        }
+    }
+
+    /// The newest rollout of the agent among `files` (from [`session_files`]). When none of them starts with
+    /// `session_meta`, the newest one.
+    pub fn rollout(&self, files: &[PathBuf]) -> Option<PathBuf> {
+        let mut fallback = None;
+        let mut only_others = true;
+        for f in files {
+            match first_line(f) {
+                FirstLine::Head(h) if self.owns(&h) => return Some(f.clone()),
+                FirstLine::Other => fallback = fallback.or(Some(f)),
+                _ => only_others = false,
+            }
+        }
+        fallback.filter(|_| only_others).cloned()
+    }
+
+    /// The id of the conversation, when only one of `files` can be the agent's.
+    pub fn conversation(&self, files: &[PathBuf]) -> Option<String> {
+        let mut found: Option<String> = None;
+        for f in files {
+            if let FirstLine::Head(h) = first_line(f)
+                && self.owns(&h)
+            {
+                if found.as_ref().is_some_and(|id| *id != h.id) {
+                    return None;
+                }
+                found = Some(h.id);
+            }
+        }
+        found
+    }
 }
 
 fn curinga(padrao: &str, nome: &str) -> bool {
@@ -345,6 +484,17 @@ fn custo(p: &Preco, entrada: u64, saida: u64, leitura: u64, escrita: u64) -> f64
 
 fn num(v: Option<&Value>) -> u64 {
     v.and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// The text blocks of a message of the model.
+fn claude_text(msg: &Value) -> Option<String> {
+    let blocks = msg.get("content")?.as_array()?;
+    let texts: Vec<&str> = blocks
+        .iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|b| b.get("text").and_then(Value::as_str))
+        .collect();
+    answer(&texts.join(" "))
 }
 
 /// Leitor incremental de arquivo de sessão (Claude Code ou Codex).
@@ -419,9 +569,15 @@ impl LeitorSessao {
             Some("assistant") => {
                 let msg = v.get("message").unwrap_or(&Value::Null);
                 let modelo = msg.get("model").and_then(Value::as_str).unwrap_or("");
-                if !modelo.is_empty() && !modelo.starts_with('<') {
-                    self.modelo = Some(modelo.to_owned());
-                    l.modelo = Some(modelo.to_owned());
+                // `<synthetic>`: written by Claude Code itself, not by the model.
+                if !modelo.starts_with('<') {
+                    if !modelo.is_empty() {
+                        self.modelo = Some(modelo.to_owned());
+                        l.modelo = Some(modelo.to_owned());
+                    }
+                    if let Some(t) = claude_text(msg) {
+                        l.last_answer = Some(t);
+                    }
                 }
                 match msg.get("stop_reason").and_then(Value::as_str) {
                     Some("end_turn") | Some("stop_sequence") => {
@@ -468,7 +624,13 @@ impl LeitorSessao {
                 Some("task_started") | Some("user_message") => {
                     l.estado = Some(OpiniaoSessao::Trabalhando)
                 }
-                Some("task_complete") => l.estado = Some(OpiniaoSessao::Ocioso),
+                Some("task_complete") => {
+                    l.estado = Some(OpiniaoSessao::Ocioso);
+                    let last = p.get("last_agent_message").and_then(Value::as_str);
+                    if let Some(t) = last.and_then(answer) {
+                        l.last_answer = Some(t);
+                    }
+                }
                 Some("token_count") => {
                     let info = p.get("info").unwrap_or(&Value::Null);
                     let modelo = self.modelo.clone().unwrap_or_default();
@@ -699,10 +861,448 @@ mod tests {
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(sub.join("rollout-a.jsonl"), "").unwrap();
         let molde = Molde::novo(&format!("{}/*/*/rollout-*.jsonl", dir.path().display())).unwrap();
-        let achado =
-            resolver_arquivo_sessao(&molde, &Valores::new(), std::time::UNIX_EPOCH).unwrap();
-        assert!(achado.ends_with("rollout-a.jsonl"));
+        let achado = session_files(&molde, &Valores::new(), std::time::UNIX_EPOCH);
+        assert!(achado[0].ends_with("rollout-a.jsonl"));
         let futuro = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
-        assert!(resolver_arquivo_sessao(&molde, &Valores::new(), futuro).is_none());
+        assert!(session_files(&molde, &Valores::new(), futuro).is_empty());
+    }
+
+    fn builtin(toml: &str) -> Vec<PadraoTela> {
+        carregar(toml).unwrap().ler_estado.tela
+    }
+
+    fn options(c: &CasamentoTela) -> Vec<(u32, &str, bool)> {
+        c.opcoes
+            .iter()
+            .map(|o| (o.n, o.rotulo.as_str(), o.marcada))
+            .collect()
+    }
+
+    const CODEX: &str = include_str!("../adaptador/fabrica/codex.toml");
+    const GEMINI: &str = include_str!("../adaptador/fabrica/gemini.toml");
+
+    /// The screens are the snapshots of openai/codex, rust-v0.180.0 (Apache-2.0),
+    /// `codex-rs/tui/src/bottom_pane/request_user_input/snapshots`.
+    #[test]
+    fn codex_question_with_options() {
+        let p = builtin(CODEX);
+        let screen = "\
+• I found three ways:
+  1. not an option
+
+  Question 1/2 (2 unanswered) · auto-resolves in 1m 00s
+  What would you like
+  to do next?
+
+    1. Discuss a code change (Recommended)  Walk through a plan and edit code together.
+  › 2. Run tests                            Pick a crate and run its tests.
+    3. None of the above                    Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | ←/→ to navigate questions | esc to interrupt
+";
+        let c = casar_tela(&p, screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(c.trecho, "What would you like to do next?");
+        assert_eq!(
+            options(&c),
+            [
+                (1, "Discuss a code change (Recommended)", false),
+                (2, "Run tests", true),
+                (3, "None of the above", false),
+            ]
+        );
+        // Lower than the options: Codex shows some of them, with their own numbers.
+        let hidden = "
+  Question 1/1 (1 unanswered)
+  What would you like to do next?
+
+    2. Run tests      Pick a crate and run its tests.
+    3. Review a diff  Summarize or review current changes.
+  › 4. Refactor       Tighten structure and remove dead code.
+
+  option 4/5 | tab to add notes | enter to submit answer | esc to interrupt
+";
+        let c = casar_tela(&p, hidden).unwrap();
+        assert_eq!(
+            options(&c),
+            [
+                (2, "Run tests", false),
+                (3, "Review a diff", false),
+                (4, "Refactor", true),
+            ]
+        );
+    }
+
+    /// Written by hand from the layout of the snapshots, to have a list and the words of a permission in the question.
+    #[test]
+    fn the_text_of_a_question_is_not_an_option_nor_a_permission() {
+        let screen = "
+  Question 1/1 (1 unanswered)
+  Two plans exist.
+
+    1. Drop the table
+    2. Keep the table
+
+  Would you like to run the following command?
+
+  › 1. Keep the table  Nothing changes.
+    2. Drop the table  The data is lost.
+
+  tab to add notes | enter to submit answer | esc to interrupt
+";
+        let c = casar_tela(&builtin(CODEX), screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(
+            c.trecho,
+            "Two plans exist. 1. Drop the table 2. Keep the table Would you like to run the following command?"
+        );
+        assert_eq!(
+            options(&c),
+            [(1, "Keep the table", true), (2, "Drop the table", false)]
+        );
+        // Without the blank line, the list cannot be told from the options.
+        let mixed = "
+  Question 1/1 (1 unanswered)
+  Would you like to run the following command?
+
+    1. Drop the table
+    2. Keep the table
+  › 1. Keep the table  Nothing changes.
+    2. Drop the table  The data is lost.
+
+  tab to add notes | enter to submit answer | esc to interrupt
+";
+        assert_eq!(casar_tela(&builtin(CODEX), mixed), None);
+
+        let screen = "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ The tests fail.                                                              │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│ ● 1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│   2.  Proceed                                                                │
+│       Ignores the tests                                                      │
+│   3.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+";
+        let c = casar_tela(&builtin(GEMINI), screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(c.trecho, "The tests fail. Do you want to proceed?");
+        assert_eq!(options(&c), [(1, "Abort", true), (2, "Proceed", false)]);
+    }
+
+    /// Written by hand from the layout of the snapshots: Allow would answer the highlighted option, or type a letter.
+    #[test]
+    fn a_question_that_is_not_read_is_not_a_permission_either() {
+        for screen in [
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ ← □ Tests │ □ Styling │ ≡ Review →                                           │
+│                                                                              │
+│ The tests fail. Do you want to proceed?                                      │
+│                                                                              │
+│ ● 1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│   2.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ←/→ to switch questions · Esc to cancel                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│   1.  Yes                                                                    │
+│ ● 2.  No                                                                     │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│   1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│ ● 2.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+        ] {
+            assert_eq!(casar_tela(&builtin(GEMINI), screen), None, "{screen}");
+        }
+        let notes = "
+  Question 1/1 (1 unanswered)
+  Would you like to run the following command?
+
+  › 1. Yes  First choice.
+    2. No   Second choice.
+
+  › Add notes
+
+  tab or esc to clear notes | enter to submit answer
+";
+        assert_eq!(casar_tela(&builtin(CODEX), notes), None);
+        // The permissions themselves are still read.
+        for (adapter, screen) in [
+            (
+                CODEX,
+                "  Would you like to run the following command?\n\n  $ ls\n",
+            ),
+            (
+                CODEX,
+                "Question 1/3: what does it do?\n\n  Would you like to run the following command?\n",
+            ),
+            (GEMINI, "│ Allow execution of: 'ls'?  │\n"),
+        ] {
+            let c = casar_tela(&builtin(adapter), screen).unwrap();
+            assert_eq!(c.pendencia, Some(TipoPendencia::Permissao));
+        }
+    }
+
+    /// Where a digit would be typed as text, or means something else.
+    #[test]
+    fn codex_screens_that_a_digit_does_not_answer() {
+        let p = builtin(CODEX);
+        for screen in [
+            "
+  Question 1/1 (1 unanswered)
+  Share details.
+
+  › Type your answer (optional)
+
+  enter to submit answer | esc to interrupt
+",
+            "
+  Question 1/1 (1 unanswered)
+  Choose an option.
+
+  › 1. Option 1  First choice.
+    2. Option 2  Second choice.
+
+  › Add notes
+
+  tab or esc to clear notes | enter to submit answer
+",
+            "
+  Submit with unanswered questions?
+  2 unanswered questions
+
+  › 1. Proceed  Submit with 2 unanswered questions
+    2. Go back  Return to the first unanswered question
+
+  Press enter to confirm or esc to go back
+",
+        ] {
+            assert_eq!(casar_tela(&p, screen), None, "{screen}");
+        }
+    }
+
+    /// The layout is the one of the snapshots of google-gemini/gemini-cli, v0.74.1 (Apache-2.0):
+    /// `ToolConfirmationQueue.test.tsx.snap` and `AskUserDialog.test.tsx.snap`.
+    #[test]
+    fn gemini_question_with_options() {
+        let p = builtin(GEMINI);
+        let screen = "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Which authentication method                                                  │
+│ should we use?                                                               │
+│                                                                              │
+│ ● 1.  OAuth 2.0                                                              │
+│       Industry standard, supports SSO                                        │
+│   2.  JWT tokens                                                             │
+│       Stateless, good for APIs                                               │
+│   3.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+";
+        let c = casar_tela(&p, screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(c.trecho, "Which authentication method should we use?");
+        // The last one opens a text field: it is not an answer.
+        assert_eq!(
+            options(&c),
+            [(1, "OAuth 2.0", true), (2, "JWT tokens", false)]
+        );
+    }
+
+    #[test]
+    fn gemini_screens_that_a_digit_does_not_answer() {
+        let p = builtin(GEMINI);
+        // Several options at once, and several questions with a review at the end.
+        for screen in [
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Which features?                                                              │
+│ (Select all that apply)                                                      │
+│                                                                              │
+│ ● 1. [ ] TypeScript                                                          │
+│          Types                                                               │
+│   2. [ ] Enter a custom value                                                │
+│    Done                                                                      │
+│    Finish selection                                                          │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ ← □ Framework │ □ Styling │ ≡ Review →                                       │
+│                                                                              │
+│ Which framework?                                                             │
+│                                                                              │
+│ ● 1.  React                                                                  │
+│       Component library                                                      │
+│   2.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ←/→ to switch questions · Esc to cancel                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+        ] {
+            assert_eq!(casar_tela(&p, screen), None, "{screen}");
+        }
+    }
+
+    #[test]
+    fn last_answer_of_claude_in_one_line_without_secrets() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("s.jsonl");
+        let line = |model: &str, side: bool, content: &str| {
+            format!(
+                "{{\"type\":\"assistant\",\"isSidechain\":{side},\"message\":{{\"model\":\"{model}\",\"content\":{content}}}}}\n"
+            )
+        };
+        std::fs::write(
+            &file,
+            [
+                line("claude-opus-5-5", false, r#"[{"type":"text","text":"Looking."}]"#),
+                line(
+                    "claude-opus-5-5",
+                    false,
+                    r#"[{"type":"thinking","thinking":"hm"},{"type":"text","text":"Fixed\n\nthe API_TOKEN=abcdef123456 leak."}]"#,
+                ),
+                line("claude-opus-5-5", false, r#"[{"type":"tool_use","name":"Bash"}]"#),
+                line("claude-opus-5-5", true, r#"[{"type":"text","text":"subagent"}]"#),
+                line("<synthetic>", false, r#"[{"type":"text","text":"API Error"}]"#),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        let mut l = LeitorSessao::novo(file.clone(), Leitor::ClaudeJsonl, None);
+        assert_eq!(
+            l.ler().unwrap().last_answer.as_deref(),
+            Some("Fixed the API_TOKEN=*** leak.")
+        );
+        let long = format!(r#"[{{"type":"text","text":"{}"}}]"#, "a".repeat(1000));
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&file)
+            .unwrap();
+        f.write_all(line("claude-opus-5-5", false, &long).as_bytes())
+            .unwrap();
+        let cut = l.ler().unwrap().last_answer.unwrap();
+        assert_eq!(cut.chars().count(), ANSWER_MAX);
+    }
+
+    #[test]
+    fn last_answer_of_codex() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("r.jsonl");
+        std::fs::write(
+            &file,
+            concat!(
+                r#"{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"Tests pass."}}"#,
+                "\n",
+                r#"{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":null}}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        let r = LeitorSessao::novo(file, Leitor::CodexJsonl, None)
+            .ler()
+            .unwrap();
+        assert_eq!(r.last_answer.as_deref(), Some("Tests pass."));
+        assert_eq!(r.estado, Some(OpiniaoSessao::Ocioso));
+    }
+
+    #[test]
+    fn a_codex_conversation_is_known_only_when_it_can_be_no_other() {
+        const A: &str = "5973b6c0-94b8-487b-a530-2aeb6098ae0e";
+        const B: &str = "5973b6c0-94b8-487b-a530-2aeb6098ae0f";
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, id: &str, cwd: &Path, time: &str, source: &str| {
+            let f = tmp.path().join(name);
+            std::fs::write(
+                &f,
+                format!(
+                    "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{id}\",\"cwd\":\"{}\",\"timestamp\":\"2026-12-27T{time}Z\",\"source\":{source}}}}}\n",
+                    cwd.display()
+                ),
+            )
+            .unwrap();
+            f
+        };
+        let since_ms = hades_core::journal::parse_iso("2026-12-27T10:00:00.000Z").unwrap();
+        let agent = CodexAgent {
+            id: None,
+            dir: &dir,
+            since_ms,
+        };
+        let cli = "\"cli\"";
+        let mine = write("mine", A, &dir, "10:00:05.000", cli);
+        let others = [
+            write("elsewhere", B, tmp.path(), "10:00:05.000", cli),
+            write("older", B, &dir, "09:59:59.000", cli),
+            write("exec", B, &dir, "10:00:05.000", "\"exec\""),
+            write("child", B, &dir, "10:00:05.000", r#"{"subagent":"review"}"#),
+            write("bad", "--last", &dir, "10:00:05.000", cli),
+        ];
+        for o in &others[..4] {
+            assert_eq!(agent.conversation(std::slice::from_ref(o)), None, "{o:?}");
+            assert_eq!(agent.rollout(std::slice::from_ref(o)), None, "{o:?}");
+        }
+        assert_eq!(agent.conversation(&others[4..]), None);
+        let mut all = others[..4].to_vec();
+        all.push(mine.clone());
+        assert_eq!(agent.conversation(&all).as_deref(), Some(A));
+        assert_eq!(agent.rollout(&all).as_ref(), Some(&mine));
+        // Two that could be: neither.
+        all.push(write("second", B, &dir, "10:07:00.000", cli));
+        assert_eq!(agent.conversation(&all), None);
+        // Started to resume a conversation: its file, however old.
+        let resumed = CodexAgent {
+            id: Some(B),
+            ..agent
+        };
+        assert_eq!(resumed.rollout(&all).as_ref(), Some(&others[0]));
+        // A first line still being written says nothing, and one that is not `session_meta` is taken as before.
+        let half = tmp.path().join("half");
+        std::fs::write(&half, "{\"type\":\"session_meta\"").unwrap();
+        assert_eq!(agent.rollout(std::slice::from_ref(&half)), None);
+        let old = tmp.path().join("old");
+        std::fs::write(&old, "{\"type\":\"turn_context\",\"payload\":{}}\n").unwrap();
+        assert_eq!(agent.rollout(std::slice::from_ref(&old)), Some(old));
     }
 }

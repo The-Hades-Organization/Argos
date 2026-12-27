@@ -20,7 +20,8 @@ prazo_pronto_s = 120
 modo = "argumento"
 argumentos = ["{prompt_inicial}"]
 
-# Codex does not let the id be chosen at the start; it resumes by the id read from the name of the rollout.
+# Codex does not let the id be chosen at the start. Argos reads it from the first line of the rollout, when only one
+# conversation started in the folder of the agent since it was born and no other Codex of Argos ran there.
 [iniciar.sessao]
 retomar = ["resume", "{sessao}"]
 
@@ -79,10 +80,28 @@ descricao = "Leaves Codex"
 [ler_estado]
 saida_trabalhando_s = 3
 
-# Without a fixed id, the newest rollout since the agent started is used.
+# Without a fixed id, the newest rollout that started in the folder of the agent since it was born is used.
 [ler_estado.sessao]
 arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
 leitor = "codex-jsonl"
+
+# A question with options (`request_user_input`), as in the snapshots of rust-v0.180.0. The hint about the notes is only
+# there while a digit picks an option. A question without options is answered in the terminal.
+# Before the permission: the text of a question can have the words of one. The options are the last block, the one with
+# the highlight; a list in the text of the question is part of it.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^\s*Question \d+/\d+[^\n]*\n(?P<resumo>[\s\S]*\S[^\n]*)\n\s*\n(?:[^\n]*\S[^\n]*\n)*? {2}› [1-9]\. [\s\S]*?^ *(?:option \d+/\d+ \| )?tab to add notes'''
+opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*)?$'''
+
+# Every other screen of a question: nothing reads as an option, so it is no request, not even a permission whose words are
+# in the question.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^\s*Question \d+/\d+(?: \(\d+ unanswered\))?(?: · [^\n]*)?[ \t]*$(?P<resumo>)'''
+opcoes = '''(?P<n>[^\s\S])(?P<rotulo>)'''
 
 [[ler_estado.tela]]
 estado = "esperando"
@@ -94,8 +113,10 @@ permitir = "y"
 sempre = "a"
 negar = "<esc>"
 
+# Text would go as a note to the highlighted option, and not as the answer.
 [responder.pergunta]
-texto = true
+opcao = "{n}"
+texto = false
 
 # No checked price table: Argos shows the context and makes up no cost.
 [custo_contexto]

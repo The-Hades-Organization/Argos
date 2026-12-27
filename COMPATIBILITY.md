@@ -40,11 +40,11 @@ What stays the same from 1.0.0 to the last 1.x, so that scripts, adapters, squad
 | `source` | adapters | `built_in`, `user`, `user_override` |
 | `state` | squads | `active`, `retired`, `invalid` |
 
-`reason` is absent when the supervisor is older than 1.0.0. These are texts for people, not codes: `motivo`, `resumo`, `rotulo`, `mensagem`, `erro`, and `origem` of an adapter.
+`reason` is absent when the supervisor is older than 1.0.0. These are texts for people, not codes: `motivo`, `resumo`, `rotulo`, `mensagem`, `erro`, `ultima_resposta`, and `origem` of an adapter.
 
 ## How it is checked
 
-CI leaves state with the released binaries of 0.2.0, 0.3.0, 0.3.1 and the three candidates of 1.0.0 and goes on with the new one: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). It covers the CLI and the supervisor. The canvas, the history and the preferences are checked by unit tests with files in the format of 0.2.0.
+CI leaves state with the released binaries of 0.2.0, 0.3.0, 0.3.1, the three candidates of 1.0.0 and 1.0.0, and goes on with the new one: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). It covers the CLI and the supervisor. The canvas, the history and the preferences are checked by unit tests with files in the format of 0.2.0.
 
 ---
 
@@ -72,8 +72,8 @@ O que fica igual da 1.0.0 até a última 1.x, para que scripts, adaptadores, squ
 
 ## Códigos do `--json`
 
-Vale em `argos list`, `argos state`, `argos proposal list`, `argos adapters list` e `argos squad list`. As primeiras chaves eram em português e ficam. Os códigos em inglês vão ao lado delas e são os que se deve usar: a [tabela em inglês](#--json) lista todos. `reason` não aparece quando o supervisor é anterior à 1.0.0. São textos para pessoas, e não códigos: `motivo`, `resumo`, `rotulo`, `mensagem`, `erro` e a `origem` de um adaptador.
+Vale em `argos list`, `argos state`, `argos proposal list`, `argos adapters list` e `argos squad list`. As primeiras chaves eram em português e ficam. Os códigos em inglês vão ao lado delas e são os que se deve usar: a [tabela em inglês](#--json) lista todos. `reason` não aparece quando o supervisor é anterior à 1.0.0. São textos para pessoas, e não códigos: `motivo`, `resumo`, `rotulo`, `mensagem`, `erro`, `ultima_resposta` e a `origem` de um adaptador.
 
 ## Como é conferido
 
-A CI deixa estado com os binários publicados da 0.2.0, da 0.3.0, da 0.3.1 e das três candidatas da 1.0.0 e segue com o novo: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). Ele cobre a CLI e o supervisor. O canvas, o histórico e as preferências são conferidos por testes de unidade com arquivos no formato da 0.2.0.
+A CI deixa estado com os binários publicados da 0.2.0, da 0.3.0, da 0.3.1, das três candidatas da 1.0.0 e da 1.0.0, e segue com o novo: [`scripts/upgrade-test.sh`](scripts/upgrade-test.sh). Ele cobre a CLI e o supervisor. O canvas, o histórico e as preferências são conferidos por testes de unidade com arquivos no formato da 0.2.0.

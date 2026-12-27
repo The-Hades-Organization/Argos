@@ -328,6 +328,7 @@ impl FonteDemo {
             }),
             trocando: None,
             avisos: Vec::new(),
+            ultima_resposta: None,
         };
         let resumo = ResumoSessao {
             sessao: sessao.clone(),
