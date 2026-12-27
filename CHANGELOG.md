@@ -32,7 +32,7 @@ The app and the CLI are now in English, with Brazilian Portuguese to choose. See
 2. Run `argos stop` when your agents can end, and open the app again. A supervisor of 0.2.0 that is still running keeps working, but in Portuguese and without the fixes for the waits and the scrollback.
 3. For Portuguese, pick it in Settings or set `ARGOS_LANG=pt-BR`.
 
-- **Scripts.** The old commands, options and values still work. The keys of `--json` are the same, but texts inside the values (a reason, for example) follow the language, and so do the messages. A script that reads them needs `ARGOS_LANG=pt-BR` to see what 0.2.0 printed. Exit codes are the same.
+- **Scripts.** The old commands, options and values still work. The keys of `--json` are the same, but texts inside the values follow the language, and so do the messages: for example, `origem` in `argos adapters list --json` is now `built-in` instead of `de fábrica`. A script that reads these texts needs Portuguese chosen in Settings (`"language": "pt-BR"` in `<state>/preferencias.json`) to see what 0.2.0 printed. `ARGOS_LANG=pt-BR` does it for the command alone, not for what a supervisor that is already running writes. Exit codes are the same.
 - **Files.** Everything 0.2.0 saved is read: canvas, history, preferences, squads and your adapters. What was written in Portuguese, such as an old reason in the history, stays as it is.
 - **Going back.** 0.2.0 opens the canvas saved by this version.
 

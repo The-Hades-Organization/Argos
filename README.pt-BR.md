@@ -88,11 +88,13 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
 
 ### Idioma
 
-O app e a CLI começam em inglês. Para usar em português, escolha **Português (Brasil)** em **Settings** (Configuração), no pé do
-trilho, ou ponha `ARGOS_LANG=pt-BR` num comando ou na sessão inteira. A escolha da Configuração vale também para a CLI,
-para o supervisor e para o brief do próximo coordenador. Os comandos e as opções são os mesmos nos dois idiomas, e os nomes em
-português da 0.2.0 (`argos listar`, `argos adaptadores testar`, `--texto`) seguem aceitos. O que vai dentro dos arquivos
-(`depende_de`, as seções do brief de squad, as chaves do `--json`) não muda com o idioma.
+O app e a CLI começam em inglês. Para usar em português, escolha **Português (Brasil)** em **Settings** (Configuração),
+no pé do trilho, ou ponha `ARGOS_LANG=pt-BR` num comando ou na sessão inteira. A escolha da Configuração vale também
+para a CLI, para o supervisor e para o brief do próximo coordenador. O supervisor responde a todos num idioma só: o
+escolhido na Configuração ou, sem escolha, o do `ARGOS_LANG` com que ele subiu. Os comandos e as opções são os mesmos
+nos dois idiomas, e os nomes em português da 0.2.0 (`argos listar`, `argos adaptadores testar`, `--texto`) seguem
+aceitos. O que vai dentro dos arquivos (`depende_de`, as seções do brief de squad, as chaves do `--json`) não muda com o
+idioma.
 
 Este texto usa os nomes das telas em português.
 

@@ -1578,7 +1578,7 @@ impl Nucleo {
             self.recarregar_adaptadores();
             self.andar_convocacoes(n);
             // The owner may have changed the language in Settings.
-            argos_core::lang::load(&self.env, &self.caminhos.preferencias());
+            argos_core::lang::load_shared(&self.env, &self.caminhos.preferencias());
             let wr = work_root(&self.env);
             if wr != self.work_root {
                 self.work_root = wr.clone();

@@ -90,10 +90,11 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
 ### Language
 
 The app and the CLI start in English. For Brazilian Portuguese, pick it in **Settings**, or set `ARGOS_LANG=pt-BR` for
-one command or for the whole session. The choice in Settings also applies to the CLI, to the supervisor and to the
-brief of the next coordinator. Commands and options are the same in both languages, and the Portuguese names that 0.2.0
-had (`argos listar`, `argos adaptadores testar`, `--texto`) still work. The names inside files (`depende_de`, the
-sections of a squad brief, the keys of `--json`) do not change with the language.
+one command or for the whole session. The choice in Settings also applies to the CLI, to the supervisor and to the brief
+of the next coordinator. The supervisor answers every client in one language: the one chosen in Settings or, if there is
+none, the `ARGOS_LANG` it was started with. Commands and options are the same in both languages, and the Portuguese
+names that 0.2.0 had (`argos listar`, `argos adaptadores testar`, `--texto`) still work. The names inside files
+(`depende_de`, the sections of a squad brief, the keys of `--json`) do not change with the language.
 
 The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
 `<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default

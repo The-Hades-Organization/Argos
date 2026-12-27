@@ -506,7 +506,7 @@ fn paleta_flutuante(s: &EstadoDosSquads, t: &Tema, cx: &mut Context<Argos>) -> A
             a.estado.squads.paleta_aberta = false;
             crate::telas::ponte::pedir_ao_coordenador(
                 a,
-                tr("Put together a squad to", "Monte um squad para "),
+                tr("Put together a squad to ", "Monte um squad para "),
                 window,
                 cx,
             );
@@ -730,7 +730,7 @@ pub fn editar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
         .unwrap_or(id);
     crate::telas::ponte::pedir_ao_coordenador(
         a,
-        &trf!("Edit the squad {nome}:", "Edite o squad {nome}: "),
+        &trf!("Edit the squad {nome}: ", "Edite o squad {nome}: "),
         window,
         cx,
     );

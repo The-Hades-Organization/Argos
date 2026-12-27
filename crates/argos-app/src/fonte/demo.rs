@@ -1836,7 +1836,7 @@ impl FonteDemo {
         let agora = self.agora();
         match g {
             Agenda::Pronto(s) => {
-                self.escrever_na_tela(&s, tr("Done.\r\n$", "Pronto.\r\n$ "));
+                self.escrever_na_tela(&s, tr("Done.\r\n$ ", "Pronto.\r\n$ "));
                 self.mudar_estado(&s, Estado::Trabalhando);
                 self.agenda.push((agora + 5_000, Agenda::Terminou(s)));
             }

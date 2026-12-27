@@ -468,7 +468,7 @@ impl RenderOnce for ColunaDoCoordenador {
                 let aceita = if self.largura < medida::COLUNA {
                     tr("accepts", "aceita")
                 } else {
-                    "accept the recommended option"
+                    tr("accepts the recommended", "aceita a recomendada")
                 };
                 pe.child(Tecla::new("Enter"))
                     .child(aceita)

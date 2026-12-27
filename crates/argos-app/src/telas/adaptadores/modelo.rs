@@ -460,9 +460,10 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
                     mono(tr("Ask", "Pedir"), comando.fonte()),
                     tr("command in the session", "comando na sessão"),
                 ),
-                PedirTroca::Teclas { teclas } => {
-                    com_fonte(mono(tr("Ask", "Pedir"), teclas.fonte()), "teclas")
-                }
+                PedirTroca::Teclas { teclas } => com_fonte(
+                    mono(tr("Ask", "Pedir"), teclas.fonte()),
+                    tr("keys", "teclas"),
+                ),
                 PedirTroca::Retomar => com_fonte(
                     texto(
                         tr("Ask", "Pedir"),

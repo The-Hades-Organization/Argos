@@ -158,15 +158,15 @@ impl Escolha {
         match self {
             Escolha::Permitir => tr("allow once", "permitir uma vez").into(),
             Escolha::Sempre => tr("always in this project", "sempre neste projeto").into(),
-            Escolha::Negar => "negar".into(),
+            Escolha::Negar => tr("deny", "negar").into(),
             Escolha::Opcao(n) => trf!("option {n}", "opção {n}"),
             Escolha::Texto(t) => trf!("text: {t}", "texto: {t}"),
             Escolha::AprovarPlano => tr("approve plan", "aprovar plano").into(),
             Escolha::PedirMudanca(t) => trf!("ask for changes: {t}", "pedir mudança: {t}"),
             Escolha::RecusarPlano => tr("decline plan", "recusar plano").into(),
-            Escolha::Aceitar => "aceitar".into(),
+            Escolha::Aceitar => tr("accept", "aceitar").into(),
             Escolha::Mudar(t) => trf!("change: {t}", "mudar: {t}"),
-            Escolha::Cancelar => "cancelar".into(),
+            Escolha::Cancelar => tr("cancel", "cancelar").into(),
         }
     }
 }

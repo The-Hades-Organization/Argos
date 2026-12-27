@@ -424,19 +424,27 @@ pub fn testar_adaptador(
             (
                 tr("Started the process", "Iniciou o processo"),
                 400,
-                "0,4 s",
+                tr("0.4 s", "0,4 s"),
             ),
-            (tr("Ready signal", "Sinal de pronto"), 1200, "1,2 s"),
+            (
+                tr("Ready signal", "Sinal de pronto"),
+                1200,
+                tr("1.2 s", "1,2 s"),
+            ),
             (
                 tr("Sent the trial prompt", "Mandou o prompt de prova"),
                 500,
-                "0,5 s",
+                tr("0.5 s", "0,5 s"),
             ),
-            (tr("Read the state", "Leu o estado"), 900, "0,9 s"),
+            (
+                tr("Read the state", "Leu o estado"),
+                900,
+                tr("0.9 s", "0,9 s"),
+            ),
             (
                 tr("Read cost and context", "Leu custo e contexto"),
                 400,
-                "0,4 s",
+                tr("0.4 s", "0,4 s"),
             ),
         ];
         for (i, (_, ms, tempo)) in passos.iter().enumerate() {

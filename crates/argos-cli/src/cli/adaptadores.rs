@@ -213,7 +213,7 @@ fn declarado(a: &Adaptador) {
         None,
         tr("Cost and context", "Custo e contexto"),
         if a.custo_contexto.is_some() {
-            "declara"
+            tr("declared", "declara")
         } else {
             tr("not declared", "não declara")
         },
@@ -221,7 +221,7 @@ fn declarado(a: &Adaptador) {
     passo(
         None,
         tr("Switch model", "Trocar modelo"),
-        a.motivo_sem_troca().unwrap_or("declara"),
+        a.motivo_sem_troca().unwrap_or(tr("declared", "declara")),
     );
 }
 

@@ -155,8 +155,8 @@ fn traduzir(msg: &str) -> String {
         return trf!("the field {r} is missing", "falta o campo {r}");
     }
     if let Some(r) = msg.strip_prefix("unknown variant ") {
-        let r = r.replacen(", expected one of ", tr("; accepted:", "; aceitos: "), 1);
-        let r = r.replacen(", expected ", tr("; accepted:", "; aceito: "), 1);
+        let r = r.replacen(", expected one of ", tr("; accepted: ", "; aceitos: "), 1);
+        let r = r.replacen(", expected ", tr("; accepted: ", "; aceito: "), 1);
         return trf!("value not accepted: {r}", "valor não aceito: {r}");
     }
     if let Some(r) = msg.strip_prefix("unknown field ") {
@@ -164,11 +164,11 @@ fn traduzir(msg: &str) -> String {
         return trf!("unknown field {r}", "campo desconhecido {r}");
     }
     if let Some(r) = msg.strip_prefix("invalid type: ") {
-        let r = r.replacen(", expected ", tr("; expected", "; esperava "), 1);
+        let r = r.replacen(", expected ", tr("; expected ", "; esperava "), 1);
         return trf!("invalid type: {r}", "tipo inválido: {r}");
     }
     if let Some(r) = msg.strip_prefix("invalid value: ") {
-        let r = r.replacen(", expected ", tr("; expected", "; esperava "), 1);
+        let r = r.replacen(", expected ", tr("; expected ", "; esperava "), 1);
         return trf!("invalid value: {r}", "valor inválido: {r}");
     }
     msg.to_owned()

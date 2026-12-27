@@ -1,8 +1,9 @@
 //! The language of what Argos shows: English, or Brazilian Portuguese when the owner picks it.
 //!
 //! `ARGOS_LANG` (`en` or `pt-BR`) wins; then the `language` key of `preferencias.json`, which the Settings screen
-//! writes; then English. The language is one per process. What goes to files and to the protocol does not depend on
-//! it: names, keys and states keep their spelling.
+//! writes; then English. In the supervisor, which is shared, the preferences win ([`load_shared`]). The language is
+//! one per process. What goes to files and to the protocol does not depend on it: names, keys and states keep their
+//! spelling.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -70,6 +71,16 @@ pub fn from_env(env: &Env) -> Option<Lang> {
 pub fn load(env: &Env, preferences: &Path) {
     let picked = from_env(env)
         .or_else(|| Preferences::load(preferences).language())
+        .unwrap_or(START);
+    set(picked);
+}
+
+/// The language of the supervisor. It serves the app and every command, and may have been started by a command that had
+/// [`ENV_LANG`] only for itself, so here the choice made in Settings wins.
+pub fn load_shared(env: &Env, preferences: &Path) {
+    let picked = Preferences::load(preferences)
+        .language()
+        .or_else(|| from_env(env))
         .unwrap_or(START);
     set(picked);
 }
@@ -144,6 +155,26 @@ mod tests {
         for l in [Lang::English, Lang::Portuguese] {
             assert_eq!(Lang::from_code(l.code()), Some(l));
         }
+    }
+
+    #[test]
+    fn the_variable_wins_except_in_the_supervisor() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs = dir.path().join("preferencias.json");
+        let env = Env::empty().with(ENV_LANG, "pt-BR");
+        set_for_this_thread(Some(Lang::English));
+        load_shared(&env, &prefs);
+        assert_eq!(
+            current(),
+            Lang::Portuguese,
+            "without a choice, the variable"
+        );
+        std::fs::write(&prefs, r#"{"language": "en"}"#).unwrap();
+        load_shared(&env, &prefs);
+        assert_eq!(current(), Lang::English);
+        load(&env, &prefs);
+        assert_eq!(current(), Lang::Portuguese);
+        set_for_this_thread(None);
     }
 
     #[test]

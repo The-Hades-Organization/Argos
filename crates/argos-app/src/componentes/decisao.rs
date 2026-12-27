@@ -677,7 +677,7 @@ pub fn dica_da_caixa(t: &Tema) -> impl IntoElement {
         .text_color(t.text_muted)
         .whitespace_nowrap()
         .child(Tecla::new("Enter"))
-        .child("accept the recommended option")
+        .child(tr("accepts the recommended", "aceita a recomendada"))
         .child(div().w(px(8.0)))
         .child(Tecla::new("1"))
         .child(Tecla::new("2"))

@@ -493,7 +493,7 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     }
                 ),
             )
-            .texto(tr("It is already back.", "Ele já voltou. "));
+            .texto(tr("It is already back. ", "Ele já voltou. "));
             if n > 0 {
                 f = f.texto(match (retomam, n - retomam) {
                     (1, 0) => tr(
@@ -507,7 +507,7 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     )
                     .to_owned(),
                     (0, _) => tr(
-                        "None resumes its session; they start from scratch.",
+                        "None resumes its session; they start from scratch. ",
                         "Nenhum retoma a sessão; começam do zero. ",
                     )
                     .to_owned(),
