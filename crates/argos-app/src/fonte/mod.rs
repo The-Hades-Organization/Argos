@@ -24,6 +24,7 @@ mod modelo;
 mod supervisor;
 mod tela;
 
+pub(crate) use demo::papel;
 pub use demo::{Cenario, FonteDemo};
 pub use modelo::*;
 pub use supervisor::{COORDENADOR_PADRAO, ENV_COORDENADOR, FonteSupervisor, OpcoesFonte};

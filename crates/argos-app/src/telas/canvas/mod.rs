@@ -92,6 +92,8 @@ pub struct EstadoDoCanvas {
     /// Sessão com o campo de prompt aberto (`P`).
     pub prompt: Option<String>,
     /// O que a câmera enquadrou por último ("diario-v2 · Hades-Core"); some com pan ou zoom à mão.
+    /// Height covered by the banner over the top of the area: framing keeps out of it.
+    pub coberto_no_topo: f32,
     pub enquadrado: Option<String>,
     pub toast: Option<Toast>,
     /// Movimento ligado (transição de câmera e pulso). `ARGOS_MOVIMENTO=0` desliga.
@@ -132,6 +134,7 @@ impl Default for EstadoDoCanvas {
             arrasto: None,
             espaco: false,
             prompt: None,
+            coberto_no_topo: 0.0,
             enquadrado: None,
             toast: None,
             movimento: crate::tema::movimento::on(),
@@ -155,6 +158,18 @@ impl EstadoDoCanvas {
             self.camera = para;
             self.transicao = None;
         }
+    }
+
+    /// The camera that frames `caixa` in what the banner leaves free.
+    pub fn camera_para(&self, caixa: Retangulo) -> Camera {
+        let topo = self.coberto_no_topo;
+        let livre = Tamanho {
+            w: self.area.w,
+            h: (self.area.h - topo).max(1.0),
+        };
+        let mut c = camera::enquadrar(caixa, livre);
+        c.centro.y -= topo / (2.0 * c.zoom);
+        c
     }
 
     /// Avança a transição; `true` enquanto anda.
@@ -231,7 +246,7 @@ impl EstadoDoCanvas {
             })
             .reduce(|a, b| a.uniao(&b));
         if let Some(c) = caixa {
-            let para = camera::enquadrar(c, self.area);
+            let para = self.camera_para(c);
             self.ir_para(para, agora_ms);
             self.enquadrado = Some(rotulo);
         }
@@ -255,7 +270,7 @@ impl EstadoDoCanvas {
             if let Some(conv) = conv {
                 let e = self.exibicao();
                 if let Some(f) = e.faixas.iter().find(|f| f.convocacao == conv) {
-                    let para = camera::enquadrar(layout::quadro_da_faixa(f), self.area);
+                    let para = self.camera_para(layout::quadro_da_faixa(f));
                     self.ir_para(para, agora_ms);
                     self.enquadrado = Some(rotulo);
                     return true;
@@ -266,7 +281,7 @@ impl EstadoDoCanvas {
         // Com o grupo junto quando ele cabe com o terminal legível; senão só o nó.
         let para = self
             .camera_do_grupo(sessao)
-            .unwrap_or_else(|| camera::enquadrar(c, self.area));
+            .unwrap_or_else(|| self.camera_para(c));
         self.ir_para(para, agora_ms);
         self.enquadrado = Some(rotulo);
         true
@@ -280,7 +295,7 @@ impl EstadoDoCanvas {
             .quadros
             .into_iter()
             .find(|q| q.nos.contains(&id))?;
-        Some(camera::enquadrar(q.caixa, self.area)).filter(|cam| cam.zoom >= ZOOM_DO_GRUPO)
+        Some(self.camera_para(q.caixa)).filter(|cam| cam.zoom >= ZOOM_DO_GRUPO)
     }
 
     /// Na abertura: enquadra o grupo do agente se ele cabe legível; senão o próprio agente; com muitos agentes
@@ -300,7 +315,7 @@ impl EstadoDoCanvas {
     /// Mostra tudo (no zoom que cabe, até 100%).
     pub fn enquadrar_tudo(&mut self, agora_ms: i64) {
         if let Some(c) = self.exibicao().caixa() {
-            let para = camera::enquadrar(c, self.area);
+            let para = self.camera_para(c);
             self.ir_para(para, agora_ms);
         }
         self.enquadrado = None;
@@ -1554,6 +1569,23 @@ mod tests {
         let mut e = estado_da_demo(Cenario::NinguemEsperando, larga);
         e.enquadrar_na_abertura(None, String::new(), 0);
         assert!(e.enquadrado.is_none());
+    }
+
+    #[test]
+    fn framing_keeps_out_of_the_banner() {
+        use crate::fonte::Cenario;
+        let mut e = estado_da_demo(Cenario::Muitos, Tamanho { w: 990.0, h: 875.0 });
+        let caixa = e.exibicao().caixa().unwrap();
+        for topo in [0.0, 54.0] {
+            e.coberto_no_topo = topo;
+            e.enquadrar_tudo(0);
+            let na_tela = camera::retangulo_na_tela(&e.camera, e.area, &caixa);
+            assert!(na_tela.y >= topo + camera::MARGEM - 0.5, "{na_tela:?}");
+            assert!(
+                na_tela.baixo() <= e.area.h - camera::MARGEM + 0.5,
+                "{na_tela:?}"
+            );
+        }
     }
 
     #[test]

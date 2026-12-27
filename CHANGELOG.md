@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- The canvas is framed below the banner: the group selector no longer covers the title of the first group.
+- In a narrow window, the focus header shows the whole state of an ended agent and of one that waits for you.
+- The coordinator and the roles of the demo have English names in the English screens.
+
 ## [1.0.0-rc.1] - 2026-12-27
 
 The candidate for 1.0. What 1.x keeps is in [COMPATIBILITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/COMPATIBILITY.md). To update, replace both binaries and run `argos stop` when your agents can end. Files saved by 0.2.0 and later are read as they are.

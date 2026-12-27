@@ -317,6 +317,15 @@ impl Argos {
             self.evento(ev, cx);
             redesenhar = true;
         }
+        // The banner covers the top of the canvas. A passing one does not move the camera.
+        let altura = self.altura_da_faixa.get();
+        let mut faixa_mudou = false;
+        if (altura - self.altura_da_faixa_vista).abs() > 0.5 {
+            self.altura_da_faixa_vista = altura;
+            self.estado.canvas.coberto_no_topo = altura;
+            faixa_mudou = self.faixa_passageira.is_none();
+            redesenhar = true;
+        }
         // A área mudou de tamanho.
         if let Some(b) = self.medida_area.get() {
             let area = argos_core::canvas::Tamanho {
@@ -333,17 +342,22 @@ impl Argos {
             // Enquadra na abertura e, enquanto ninguém mexeu na câmera, de novo quando a janela muda de tamanho
             // (a primeira medida pode vir antes do tamanho final da janela).
             let intocada = self.camera_da_abertura == Some(self.estado.canvas.camera);
-            if area.w > 0.0 && area.h > 0.0 && (!self.enquadrou_no_inicio || (mudou && intocada)) {
+            if area.w > 0.0
+                && area.h > 0.0
+                && (!self.enquadrou_no_inicio || ((mudou || faixa_mudou) && intocada))
+            {
+                let escolhido = self
+                    .enquadrou_no_inicio
+                    .then(|| self.estado.canvas.selecionado.clone());
                 self.enquadrou_no_inicio = true;
                 self.enquadrar_no_inicio();
+                // Framing again does not take the selection you made.
+                if let Some(s) = escolhido {
+                    self.estado.canvas.selecionado = s;
+                }
                 self.camera_da_abertura = Some(self.estado.canvas.camera);
                 redesenhar = true;
             }
-        }
-        let altura = self.altura_da_faixa.get();
-        if (altura - self.altura_da_faixa_vista).abs() > 0.5 {
-            self.altura_da_faixa_vista = altura;
-            redesenhar = true;
         }
         let m_agora = self.fonte.modelo().agora_ms;
         if self.estado.canvas.animar(m_agora.max(agora)) {
@@ -639,7 +653,7 @@ impl Argos {
                 };
                 let c = &mut self.estado.canvas;
                 if let Some(caixa) = c.canvas.caixa(&alvo) {
-                    let para = camera::enquadrar(caixa, c.area);
+                    let para = c.camera_para(caixa);
                     c.ir_para(para, m_agora);
                     c.enquadrado = Some(rotulo);
                 }
