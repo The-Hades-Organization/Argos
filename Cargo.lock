@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "argos-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argos-core",
  "argos-sessao",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "argos-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argos-core",
  "argos-sessao",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "argos-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "hades-core",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "argos-sessao"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argos-core",
  "hades-core",

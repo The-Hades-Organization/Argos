@@ -25,6 +25,14 @@ CI does not run the app's tests. If you change `crates/argos-app`, run `cargo bu
 
 To try a change without touching your own canvas and agents, set `ARGOS_CONFIG_DIR`, `ARGOS_STATE_DIR` and `HADES_WORK_ROOT` (the Hades-Core journal) to temporary folders, or open the app with `argos-app --demo`. An adapter test (`argos adaptadores testar`) starts the real agent and can cost money; the `shell` adapter does not.
 
+## Releases
+
+A release is its own pull request, made by a maintainer:
+
+1. Move `Unreleased` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD`, leave an empty `Unreleased` and update the links at the end of the file.
+2. Set the version under `[workspace.package]` in `Cargo.toml` and in `Cargo.lock`, and in both READMEs (install commands and Status).
+3. After the merge, tag `vx.y.z` on `main`. The release workflow checks the tag, builds and tries the binaries, and publishes the GitHub release with that changelog section.
+
 ## Pull requests
 
 - Keep each pull request to one change, with tests for the behavior it adds or fixes.
@@ -47,6 +55,7 @@ Issues e pull requests são bem-vindos em português ou inglês.
 - **Desenvolvimento:** o `rust-toolchain.toml` fixa a versão do Rust. Só o app precisa das bibliotecas de sistema que o `scripts/linux-deps.sh` instala no Debian e no Ubuntu. Os comandos que a CI roda estão na seção em inglês acima. A CI não roda os testes do app: se mexer em `crates/argos-app`, rode também `cargo build -p argos-cli --locked` e depois `cargo test -p argos-app --locked`: os testes do app iniciam o binário `argos` de `target/`.
 - **Testar sem tocar no seu canvas:** aponte `ARGOS_CONFIG_DIR`, `ARGOS_STATE_DIR` e `HADES_WORK_ROOT` (o diário do Hades-Core) para pastas temporárias ou abra o app com `argos-app --demo`. O teste de adaptador (`argos adaptadores testar`) inicia o agente de verdade e pode custar dinheiro; o adaptador `shell` não custa.
 - **Pull request:** uma mudança por PR, com testes. Mudança no arquivo do canvas, no contrato de adaptador, nos arquivos de squad ou no protocolo do supervisor precisa continuar lendo o que a versão anterior gravou. Atualize os dois READMEs quando mexer no que eles descrevem e acrescente uma linha ao `CHANGELOG.md` em `Unreleased`. A interface, a CLI e os comentários do código ficam em português.
+- **Release:** uma PR só dela, feita por quem mantém: `Unreleased` do `CHANGELOG.md` vira `## [x.y.z] - AAAA-MM-DD`, com os links do fim do arquivo atualizados, e a versão sobe no `Cargo.toml`, no `Cargo.lock` e nos dois READMEs (comandos de instalação e Estado). Depois do merge, a tag `vx.y.z` na `main` dispara o workflow que compila, confere e publica.
 - **Commits:** `<tipo>(<escopo>): <descrição>`, com tipo `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci` ou `perf`.
 
 Ao contribuir, você concorda que sua contribuição fica sob a GPL-3.0-or-later (veja [LICENSE](LICENSE)).
