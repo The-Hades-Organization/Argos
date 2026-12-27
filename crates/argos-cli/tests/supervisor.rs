@@ -923,6 +923,45 @@ fn argos_parar_drops_the_waits() {
     assert!(a.summons().is_empty() && a.sessoes().is_empty());
 }
 
+/// What an open app does: a new supervisor as soon as the socket is gone, before `argos parar` has returned.
+#[test]
+fn argos_parar_drops_the_waits_even_if_another_supervisor_starts_at_once() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while argos_sessao::vida(&a.caminhos) != Vida::Morto {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            a.ok(&["serve"]);
+        });
+        a.ok(&["parar"]);
+    });
+    std::fs::write(&before.membros[0].entrega, "done\n").unwrap();
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(a.summons().is_empty() && a.sessoes().is_empty());
+    assert!(!a.caminhos.waits().exists() && !a.caminhos.waits_cancelled().exists());
+}
+
+#[test]
+fn argos_recrutar_brings_an_interrupted_role_back_by_its_name() {
+    let a = Ambiente::novo().com_falso();
+    a.summon_pair();
+    let first = std::fs::read_to_string(a.caminhos.waits()).unwrap();
+    assert!(!first.contains("interrupted"));
+    a.crash_and_restart();
+    // The time of the fall is on disk as soon as the supervisor is back.
+    let saved = std::fs::read_to_string(a.caminhos.waits()).unwrap();
+    assert!(saved.contains("interrupted"), "{saved}");
+
+    a.ok(&["recrutar", "falso", "--nome", "dupla · autor"]);
+    let author = a.wait_for_agent("dupla · autor");
+    assert_eq!(author.dir, a.proj.to_string_lossy());
+    let s = a.summons().remove(0);
+    assert_eq!(s.membros[0].sessao, Some(author.sessao));
+    assert_eq!(s.membros[1].bloqueio, None);
+}
+
 #[test]
 fn testar_adaptador_pelo_supervisor_com_passos_e_fim() {
     let a = Ambiente::novo();

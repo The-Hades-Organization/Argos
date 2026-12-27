@@ -39,7 +39,7 @@ use super::tela;
 
 mod convocar;
 mod teste;
-mod waits;
+pub(super) mod waits;
 
 /// Fila de mensagens por cliente; cheia, as mensagens são descartadas e o cliente é avisado para ressincronizar.
 pub const FILA_CLIENTE: usize = 1024;
@@ -294,9 +294,12 @@ impl Nucleo {
         let wr = work_root(&env);
         let hades = hades::iniciar(env.clone(), wr.clone());
         let pasta = caminhos.adaptadores();
-        let summons = waits::load(&caminhos.waits(), agora(&env));
-        let waits_saved = waits::to_text(&summons);
-        Nucleo {
+        let summons = if waits::drop_cancelled(&caminhos) {
+            BTreeMap::new()
+        } else {
+            waits::load(&caminhos.waits(), agora(&env))
+        };
+        let mut core = Nucleo {
             registro: Registro::carregar(&pasta),
             pasta: assinar_pasta(&pasta),
             ultima_varredura: Instant::now(),
@@ -317,9 +320,12 @@ impl Nucleo {
             testes: BTreeMap::new(),
             seq_teste: 0,
             convocacoes: summons,
-            waits_saved,
+            waits_saved: None,
             waits_failed: false,
-        }
+        };
+        // The time of the interruption goes to the disk now: it does not start over at the next fall.
+        core.save_waits();
+        core
     }
 
     fn agora(&self) -> i64 {
@@ -673,6 +679,9 @@ impl Nucleo {
             return Err(falha(CodigoErro::AdaptadorIndisponivel, motivo));
         }
         let mut pedido = pedido;
+        if !coordenador && !teste {
+            self.fill_interrupted(&mut pedido);
+        }
         if pedido.dir.trim().is_empty() {
             return Err(falha(
                 CodigoErro::PedidoInvalido,

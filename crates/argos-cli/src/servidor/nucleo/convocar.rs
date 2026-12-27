@@ -78,8 +78,12 @@ impl EmCurso {
                 .deps(role)
                 .into_iter()
                 .find(|d| !self.entregues.contains(d) && self.is_interrupted(d, now_ms))?;
-            (!self.sessoes.contains_key(role))
-                .then(|| format!("espera {d}, que parou com o supervisor; recrute de novo"))
+            let name = self.agent_name(&d);
+            (!self.sessoes.contains_key(role)).then(|| {
+                format!(
+                    "espera {d}, que parou com o supervisor; recrute de novo com o nome \"{name}\""
+                )
+            })
         };
         ResumoConvocacao {
             convocacao: self.c.id.clone(),
@@ -130,6 +134,11 @@ impl Nucleo {
                     .find(|m| m.papel == papel)
                     .map(|m| m.recrutar.clone())
                     .expect("papel liberado existe");
+            // On disk before the agent exists: after a crash in between, the role is interrupted and waits for the
+            // owner, instead of being recruited twice.
+            if !self.save_birth(conv, &papel) {
+                break;
+            }
             match self.recrutar(n, pedido, false) {
                 Ok(s) => {
                     nasceram.push(s.clone());
@@ -139,6 +148,7 @@ impl Nucleo {
                 }
                 Err((_, m)) => {
                     if let Some(ec) = self.convocacoes.get_mut(conv) {
+                        ec.sessoes.remove(&papel);
                         ec.bloqueios.insert(papel, format!("não nasceu: {m}"));
                     }
                 }
