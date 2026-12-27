@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The READMEs open with what Argos is and the first steps, and say what each built-in adapter recognizes, which ones report the cost, and what was not tested.
+
 ## [1.0.0] - 2026-12-27
 
 The first stable version, with the code of 1.0.0-rc.3. From here on, every 1.x keeps your scripts, adapters, squads and saved state working, as [COMPATIBILITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/COMPATIBILITY.md) says. The items below are what changed since 0.3.1.
