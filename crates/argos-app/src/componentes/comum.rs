@@ -7,7 +7,7 @@ use gpui::{
 use hades_ui::components::Spinner;
 
 use crate::tema::medidas::Estilo;
-use crate::tema::{Tema, fonte, medida, tema, tipo};
+use crate::tema::{Tema, fonte, medida, movimento, tema, tipo};
 
 /// Aplica um estilo de texto (família, tamanho, linha e peso).
 pub trait ComEstilo: Styled + Sized {
@@ -172,8 +172,19 @@ pub fn colchetes(t: &Tema) -> AnyElement {
         .into_any_element()
 }
 
-/// Giro de carregamento do Hades-UI, no tamanho e na cor dados (parado com movimento reduzido).
+/// Spinner of the Hades-UI in the given size and colour. With motion off it is a still dot: the text beside it says
+/// what is being waited for.
 pub fn giro(id: impl Into<gpui::ElementId>, tamanho: f32, cor: Hsla) -> AnyElement {
+    if !movimento::on() {
+        let side = (tamanho / 3.0).max(4.0);
+        return div()
+            .size(px(tamanho))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().size(px(side)).rounded_full().bg(cor))
+            .into_any_element();
+    }
     Spinner::new(id).size(tamanho).color(cor).into_any_element()
 }
 

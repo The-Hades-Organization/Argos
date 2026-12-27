@@ -67,7 +67,7 @@ pub fn forma(id: impl Into<ElementId>, estado: Estado, pulso: bool, t: &Tema) ->
             let sombra = move |raio: f32, opac: f32| {
                 vec![BoxShadow::new(px(0.0), px(0.0), halo.opacity(opac)).spread_radius(px(raio))]
             };
-            if pulso {
+            if pulso && movimento::on() {
                 ponto
                     .with_animation(
                         id,

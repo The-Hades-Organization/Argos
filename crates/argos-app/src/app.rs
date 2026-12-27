@@ -192,6 +192,10 @@ impl Argos {
             estado.canvas.camera = m.canvas.camera;
             estado.canvas.detalhe = detalhe(m.canvas.camera.zoom);
         }
+        if let Some(on) = estado.settings.prefs.motion {
+            tema::movimento::set(on);
+            estado.canvas.movimento = tema::movimento::on();
+        }
         let tique = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(QUADRO).await;
@@ -388,7 +392,10 @@ impl Argos {
                 .unwrap_or_default()
         };
         let coluna = mapear::coluna(m, &esperas, aberta, &ultimas);
-        let barra = mapear::barra(m, mapear::esperando(&esperas));
+        let mut barra = mapear::barra(m, mapear::esperando(&esperas));
+        barra.limite_usd = barra
+            .limite_usd
+            .or(self.estado.settings.prefs.daily_limit_usd);
         self.faixas_do_sistema = mapear::faixas_com_acao(m);
         let toast_vale = self
             .estado
@@ -1314,10 +1321,9 @@ impl Argos {
     }
 
     fn ir(&mut self, d: Destino, window: &mut Window, cx: &mut Context<Self>) {
-        if self.estado.ir_para(d) {
-            window.focus(&self.foco, cx);
-            cx.notify();
-        }
+        self.estado.ir_para(d);
+        window.focus(&self.foco, cx);
+        cx.notify();
     }
 
     fn contexto_de_teclas(&self) -> KeyContext {
@@ -1492,6 +1498,7 @@ impl Render for Argos {
             Area::Adaptadores => telas::adaptadores::render(&self.estado, window, cx),
             Area::Historico => telas::historico::render(&self.estado, window, cx),
             Area::Squads => telas::squads::render(&self.estado, window, cx),
+            Area::Settings => telas::settings::render(&self.estado, cx),
         };
         let mut area = div()
             .id("area")
@@ -1577,6 +1584,11 @@ impl Render for Argos {
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &AceitarRecomendada, w, cx| {
+                // In Settings, Enter on a button the Tab reached is of the button, never an answer to an agent.
+                if a.estado.area == Area::Settings && !a.foco.is_focused(w) {
+                    cx.propagate();
+                    return;
+                }
                 a.aceitar_recomendada(w, cx);
                 cx.notify();
             }))
@@ -1635,9 +1647,9 @@ impl Render for Argos {
                 a.estado.foco.detalhes_abertos = !a.estado.foco.detalhes_abertos;
                 cx.notify();
             }))
-            .on_action(cx.listener(|_, _: &AlternarTema, window, cx| {
-                tema::alternar(cx, window);
-                cx.notify();
+            .on_action(cx.listener(|a, _: &AlternarTema, window, cx| {
+                let next = tema::toggled(cx);
+                telas::settings::apply(a, telas::settings::Set::Theme(next), window, cx);
             }))
             .child(trilho)
             .child(
