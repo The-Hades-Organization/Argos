@@ -305,6 +305,7 @@ fn listar(d: Option<PathBuf>, json: bool) -> Resultado {
                     "escopo": escopo_nome(e.escopo),
                     "pasta": e.pasta,
                     "erro": err.to_string(),
+                    "state": "invalid",
                 }),
             })
             .collect();

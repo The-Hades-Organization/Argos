@@ -4,9 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `--json` has codes in English that do not change with the language: `state`, `reason`, `source`, `kind`, `choice`, `action`, `target` and `scope`. The keys and values that were there stay.
+
 ## [0.3.1] - 2026-12-27
 
-Updating is recommended. Replace both binaries and run `argos stop`: a supervisor that is already running stays on the old version until then.
+A security release. Versions 0.1.0, 0.2.0 and 0.3.0 are affected: update, and run `argos stop` when your agents can end, because a supervisor that is already running stays on the old version until then.
+
+### Security
+
+- A program inside an agent could act as the owner: accept proposals, recruit and dismiss agents, answer permission requests and write in terminals without your approval. Only the coordinator was held to proposals. Any other agent, and a terminal opened in Argos, was the owner just by running `argos`. The coordinator could get there too, with a command started apart from it (`setsid -f`, `nohup`, a double fork) or sent with `argos prompt` to another agent. Now whatever runs below the supervisor is inside, also after its parent ends, and a client whose origin cannot be determined is not the owner. No use of it is known. It was found in our own audit.
+- What remains: every agent has your user account, so a program that acts through something outside Argos (the user's systemd, for example), or that ends the supervisor by force, is not covered. See [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits).
+- Ending an agent checks that the process is still the same one before the forced end.
 
 ### Changed
 

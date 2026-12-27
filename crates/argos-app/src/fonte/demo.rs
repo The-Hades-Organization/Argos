@@ -297,6 +297,7 @@ impl FonteDemo {
         let desde = agora - d.desde;
         let estado = EstadoAgente {
             estado: d.estado,
+            reason: None,
             fonte: if d.inferido {
                 argos_core::estado::Fonte::Tela
             } else {

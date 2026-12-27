@@ -140,6 +140,7 @@ argos proposal recruit <tipo> --count 3 --cost 2.5 | dismiss … | frame … | s
 
 `<agente>` aceita o id da sessão, o nome do nó ou o começo de um deles. Códigos de saída: 0 ok, 1 falha, 2 uso
 inválido, 3 supervisor fora, 4 não achou, 5 recusado (o adaptador não declara, a janela venceu, só o dono pode).
+Com o que um script pode contar, e os códigos do `--json`: [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).
 
 Regras do supervisor:
 
@@ -151,8 +152,11 @@ Regras do supervisor:
 - **Quem propõe.** O supervisor confere o processo de quem conecta (`SO_PEERCRED`). Se ele roda dentro de um agente (o
   coordenador, outro agente, um terminal aberto no Argos), tudo o que muda o canvas ou o disco (recrutar, dispensar,
   enquadrar, salvar ou convocar squad) vira proposta na caixa de decisões e só executa depois de **Aceitar**. Responder
-  pendências, escrever no terminal de outro agente, mandar prompt a um agente que espera você, trocar modelo e decidir
-  propostas são recusados. Para um comando agir na hora, rode num terminal fora do Argos.
+  pendências, escrever no terminal de outro agente, mandar prompt a um agente que está iniciando ou espera você,
+  aposentar squad, `argos stop`, trocar modelo e decidir propostas são recusados. Para um comando agir na hora, rode num
+  terminal fora do Argos. Isso pede a sua aprovação; não segura um programa que queira dar a volta. Há caminhos
+  conhecidos que continuam abertos, como rodar o comando pelo seu systemd (`systemd-run --user`) e matar o supervisor
+  (`kill -9`) para agir com o próximo. Mais em [os limites](SECURITY.md#limites).
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos

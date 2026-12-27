@@ -276,11 +276,34 @@ impl Contexto {
     }
 }
 
+/// Why an agent is in error or ended, for programs: the text of the state follows the language, this does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// The process ended by itself, without an error.
+    Finished,
+    Dismissed,
+    SupervisorStopped,
+    /// The process ended with a code other than zero.
+    ExitCode,
+    /// A signal ended the process.
+    Signal,
+    /// No sign of being ready within the time its adapter gives.
+    NotReady,
+    /// The agent itself reported it.
+    Agent,
+    /// From a newer supervisor.
+    #[serde(other)]
+    Other,
+}
+
 /// Retrato do estado de um agente, o que o app e a CLI mostram.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EstadoAgente {
     #[serde(flatten)]
     pub estado: Estado,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
     pub fonte: Fonte,
     /// Só a tela sustenta o estado: mostrar "(inferido)".
     pub inferido: bool,

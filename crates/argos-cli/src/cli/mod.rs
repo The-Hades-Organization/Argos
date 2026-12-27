@@ -4,11 +4,13 @@
 pub mod adaptadores;
 pub mod agentes;
 pub mod help;
+mod json;
 pub mod propostas;
 pub mod squads;
 
 use argos_core::tr;
 use argos_core::trf;
+pub use json::imprimir_json;
 use std::io::Read;
 use std::time::Duration;
 
@@ -279,14 +281,6 @@ pub fn tabela(cabecalho: &[&str], linhas: &[Vec<String>]) -> String {
     out
 }
 
-/// JSON bonito na saída.
-pub fn imprimir_json<T: serde::Serialize>(v: &T) -> Resultado {
-    let t = serde_json::to_string_pretty(v)
-        .map_err(|e| Falha::nova(codigo::FALHA, format!("JSON: {e}")))?;
-    println!("{t}");
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,6 +303,7 @@ mod tests {
                 } else {
                     Estado::Encerrado { motivo: "x".into() }
                 },
+                reason: None,
                 fonte: Fonte::Saida,
                 inferido: false,
                 desde_ms: 0,

@@ -344,6 +344,7 @@ impl ModeloDoApp {
 pub fn estado_agente(estado: Estado, desde_ms: i64) -> EstadoAgente {
     EstadoAgente {
         estado,
+        reason: None,
         fonte: argos_core::estado::Fonte::Evento,
         inferido: false,
         desde_ms,

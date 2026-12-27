@@ -139,7 +139,7 @@ argos proposal recruit <type> --count 3 --cost 2.5 | dismiss … | frame … | s
 
 `<agent>` accepts the session id, the node name or the beginning of either. Exit codes: 0 ok, 1 failure, 2 invalid
 usage, 3 supervisor down, 4 not found, 5 refused (the adapter does not declare it, the window expired, only the owner
-can do it).
+can do it). What scripts can count on, with the codes in `--json`: [COMPATIBILITY.md](COMPATIBILITY.md).
 
 Supervisor rules:
 
@@ -153,8 +153,10 @@ Supervisor rules:
   (the coordinator, another agent, a terminal opened in Argos), everything that changes the canvas or the disk
   (recruiting, dismissing, framing, saving or summoning a squad) becomes a proposal in the decision box and only runs
   after **Accept**. Answering pending requests, writing to another agent's terminal, sending a prompt to an agent that
-  waits for you, switching models and deciding proposals are refused. For a command to act at once, run it in a terminal
-  outside Argos.
+  is starting or waits for you, retiring a squad, `argos stop`, switching models and deciding proposals are refused. For
+  a command to act at once, run it in a terminal outside Argos. This asks for your approval; it does not hold a program
+  that wants to go around it. Known ways stay open, for example running the command through your systemd (`systemd-run
+  --user`), and killing the supervisor (`kill -9`) to act with the next one. More in [the limits](SECURITY.md#limits).
 - **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
   context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
