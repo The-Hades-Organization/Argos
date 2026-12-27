@@ -8,8 +8,11 @@ mkdir -p shots
 HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d)
 export HOME XDG_RUNTIME_DIR DISPLAY=:9 ARGOS_MOVIMENTO=0 ZED_ALLOW_EMULATED_GPU=1
 unset WAYLAND_DISPLAY
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
 Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+xvfb=$!
 sleep 2
+kill -0 $xvfb 2>/dev/null || { echo "Xvfb did not start: is display :9 in use?" >&2; exit 1; }
 openbox >/dev/null 2>&1 &
 sleep 1
 shot() { # name lang size screen args...
@@ -26,14 +29,16 @@ shot() { # name lang size screen args...
     sleep 2
     id=$(xdotool search --name Argos | tail -1)
     [ -n "$id" ] && import -window "$id" "$file" 2>/dev/null || continue
-    colors=$(identify -format %k "$file")
+    colors=$(identify -format %k "$file" 2>/dev/null)
+    colors=${colors:-0}
     [ "$colors" -gt 64 ] && break
   done
   # One more, with what arrives after the first frame.
   if [ "$colors" -gt 64 ]; then
     sleep 2
     import -window "$id" "$file"
-    colors=$(identify -format %k "$file")
+    colors=$(identify -format %k "$file" 2>/dev/null)
+    colors=${colors:-0}
   fi
   if [ "$colors" -le 64 ]; then
     echo "$file: no content ($colors colors)" >&2

@@ -323,7 +323,7 @@ fn cabecalho(
     if !largo {
         estado_ag.complemento = None;
         // The decision box below says it too.
-        if esperando {
+        if a.pendencia.is_some() && a.erro.is_none() {
             estado_ag.inferido = false;
         }
     }

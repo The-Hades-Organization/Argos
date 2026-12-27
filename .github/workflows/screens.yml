@@ -13,16 +13,19 @@ jobs:
   screens:
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN: ${{ inputs.run }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends xvfb openbox xdotool imagemagick \
             mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libwayland-client0 fonts-dejavu-core
-      - run: |
+      # The token stays out of the step that runs the downloaded binary.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
           gh run download "$RUN" -n argos -D dist
           cd dist && find . -name '*.tar.gz' -exec tar -xzf {} \;
       - run: ./scripts/screens.sh "$(find dist -name argos-app -type f | head -1)"

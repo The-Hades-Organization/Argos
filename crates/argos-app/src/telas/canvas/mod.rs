@@ -91,9 +91,9 @@ pub struct EstadoDoCanvas {
     pub espaco: bool,
     /// Sessão com o campo de prompt aberto (`P`).
     pub prompt: Option<String>,
-    /// O que a câmera enquadrou por último ("diario-v2 · Hades-Core"); some com pan ou zoom à mão.
     /// Height covered by the banner over the top of the area: framing keeps out of it.
     pub coberto_no_topo: f32,
+    /// O que a câmera enquadrou por último ("diario-v2 · Hades-Core"); some com pan ou zoom à mão.
     pub enquadrado: Option<String>,
     pub toast: Option<Toast>,
     /// Movimento ligado (transição de câmera e pulso). `ARGOS_MOVIMENTO=0` desliga.

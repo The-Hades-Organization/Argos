@@ -68,6 +68,8 @@ pub struct Argos {
     /// Altura da faixa no topo da área, medida no desenho (os controles flutuantes do canvas descem abaixo dela).
     pub altura_da_faixa: Rc<Cell<f32>>,
     altura_da_faixa_vista: f32,
+    /// Height of the banner when the canvas was last framed on its own.
+    altura_enquadrada: f32,
     enquadrou_no_inicio: bool,
     /// A câmera que a abertura escolheu; se ainda é a atual, ninguém mexeu nela.
     camera_da_abertura: Option<argos_core::canvas::Camera>,
@@ -232,6 +234,7 @@ impl Argos {
             medida_area: Rc::new(Cell::new(None)),
             altura_da_faixa: Rc::new(Cell::new(0.0)),
             altura_da_faixa_vista: 0.0,
+            altura_enquadrada: 0.0,
             enquadrou_no_inicio: false,
             camera_da_abertura: None,
             rotulo_da_proposta: None,
@@ -319,13 +322,13 @@ impl Argos {
         }
         // The banner covers the top of the canvas. A passing one does not move the camera.
         let altura = self.altura_da_faixa.get();
-        let mut faixa_mudou = false;
         if (altura - self.altura_da_faixa_vista).abs() > 0.5 {
             self.altura_da_faixa_vista = altura;
             self.estado.canvas.coberto_no_topo = altura;
-            faixa_mudou = self.faixa_passageira.is_none();
             redesenhar = true;
         }
+        let faixa_mudou =
+            self.faixa_passageira.is_none() && (altura - self.altura_enquadrada).abs() > 0.5;
         // A área mudou de tamanho.
         if let Some(b) = self.medida_area.get() {
             let area = argos_core::canvas::Tamanho {
@@ -350,6 +353,7 @@ impl Argos {
                     .enquadrou_no_inicio
                     .then(|| self.estado.canvas.selecionado.clone());
                 self.enquadrou_no_inicio = true;
+                self.altura_enquadrada = altura;
                 self.enquadrar_no_inicio();
                 // Framing again does not take the selection you made.
                 if let Some(s) = escolhido {
