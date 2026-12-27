@@ -1,12 +1,12 @@
-# Adaptador de fábrica: Claude Code (Anthropic). Conferido contra `claude --help` 2.1.353.
-# Para mudar, copie para <config do Argos>/adapters/claude-code.toml: o seu vale no lugar deste.
+# Built-in adapter: Claude Code (Anthropic). Checked against `claude --help` 2.1.353.
+# To change it, copy it to <Argos config>/adapters/claude-code.toml: yours is used instead of this one.
 contrato = 1
 
 [identidade]
 id = "claude-code"
 nome = "Claude Code"
 icone = "claude"
-descricao = "Agente de código da Anthropic"
+descricao = "Anthropic's coding agent"
 
 [iniciar]
 programa = "claude"
@@ -30,78 +30,78 @@ enviar = "<enter>"
 
 [[comandos.nativos]]
 nome = "add-dir"
-descricao = "Dá acesso a mais um diretório"
-argumento = { nome = "diretório", obrigatorio = true }
+descricao = "Gives access to one more directory"
+argumento = { nome = "directory", obrigatorio = true }
 
 [[comandos.nativos]]
 nome = "agents"
-descricao = "Gerencia os subagentes"
+descricao = "Manages the subagents"
 
 [[comandos.nativos]]
 nome = "clear"
-descricao = "Limpa a conversa"
+descricao = "Clears the conversation"
 
 [[comandos.nativos]]
 nome = "compact"
-descricao = "Resume a conversa para liberar contexto"
-argumento = { nome = "instruções" }
+descricao = "Summarizes the conversation to free context"
+argumento = { nome = "instructions" }
 
 [[comandos.nativos]]
 nome = "config"
-descricao = "Abre as configurações"
+descricao = "Opens the settings"
 
 [[comandos.nativos]]
 nome = "context"
-descricao = "Mostra o uso de contexto"
+descricao = "Shows the context in use"
 
 [[comandos.nativos]]
 nome = "cost"
-descricao = "Mostra o custo da sessão"
+descricao = "Shows the cost of the session"
 
 [[comandos.nativos]]
 nome = "doctor"
-descricao = "Confere a instalação"
+descricao = "Checks the installation"
 
 [[comandos.nativos]]
 nome = "help"
-descricao = "Ajuda"
+descricao = "Help"
 
 [[comandos.nativos]]
 nome = "hooks"
-descricao = "Gerencia os hooks"
+descricao = "Manages the hooks"
 
 [[comandos.nativos]]
 nome = "init"
-descricao = "Cria o CLAUDE.md do projeto"
+descricao = "Creates the project's CLAUDE.md"
 
 [[comandos.nativos]]
 nome = "mcp"
-descricao = "Gerencia os servidores MCP"
+descricao = "Manages the MCP servers"
 
 [[comandos.nativos]]
 nome = "memory"
-descricao = "Edita a memória (CLAUDE.md)"
+descricao = "Edits the memory (CLAUDE.md)"
 
 [[comandos.nativos]]
 nome = "model"
-descricao = "Troca o modelo"
-argumento = { nome = "modelo", valores = ["opus", "sonnet", "haiku"] }
+descricao = "Switches the model"
+argumento = { nome = "model", valores = ["opus", "sonnet", "haiku"] }
 
 [[comandos.nativos]]
 nome = "permissions"
-descricao = "Gerencia as permissões"
+descricao = "Manages the permissions"
 
 [[comandos.nativos]]
 nome = "resume"
-descricao = "Retoma outra conversa"
+descricao = "Resumes another conversation"
 
 [[comandos.nativos]]
 nome = "review"
-descricao = "Revisa uma PR"
+descricao = "Reviews a PR"
 
 [[comandos.nativos]]
 nome = "status"
-descricao = "Mostra versão, modelo e conta"
+descricao = "Shows version, model and account"
 
 [comandos.projeto]
 pasta = ".claude/commands"
@@ -111,18 +111,18 @@ formato = "markdown"
 pronto_por = "primeira_saida"
 saida_trabalhando_s = 3
 
-# Fonte 1: o hook do Hades (Notification, PreToolUse, PostToolUse, Stop, UserPromptSubmit) grava no diário.
+# Source 1: the Hades hook (Notification, PreToolUse, PostToolUse, Stop, UserPromptSubmit) writes to the journal.
 [ler_estado.eventos]
 trabalhando = ["tool_pre", "tool_post", "tool_blocked", "prompt"]
 ocioso = ["stop"]
 permissao = ["permission"]
 
-# Fonte 2: o transcript da sessão (o Argos fixa o id com --session-id).
+# Source 2: the transcript of the session (Argos sets the id with --session-id).
 [ler_estado.sessao]
 arquivo = "{casa}/.claude/projects/{dir_slug}/{sessao}.jsonl"
 leitor = "claude-jsonl"
 
-# Fonte 3 (inferido): padrões de tela, conservadores.
+# Source 3 (inferred): screen patterns, conservative.
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "pergunta"
@@ -157,7 +157,7 @@ mudar = "3"
 leitor = "claude-jsonl"
 janela = 200000
 
-# US$ por milhão de tokens (tabela de preço do Hades, src/lib/price.ts).
+# US$ per million tokens (price table of Hades, src/lib/price.ts).
 [custo_contexto.precos]
 "opus-5-5" = { entrada = 4, saida = 20, leitura_cache = 0.2 }
 "sonnet-5-5" = { entrada = 2, saida = 10, leitura_cache = 0.2 }

@@ -4,6 +4,8 @@
 
 pub mod modelo;
 
+use argos_core::tr;
+use argos_core::trf;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     HighlightStyle, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
@@ -67,13 +69,27 @@ impl Focusable for VistaDoLancador {
 
 impl VistaDoLancador {
     pub fn new(dados: DadosDoLancador, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filtro = cx.new(|cx| InputState::new(window, cx).placeholder("Filtrar tipo de agente"));
+        let filtro = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(tr("Filter agent types", "Filtrar tipo de agente"))
+        });
         let diretorio = cx.new(|cx| InputState::new(window, cx));
-        let modelo_do_agente =
-            cx.new(|cx| InputState::new(window, cx).placeholder("modelo padrão do agente"));
+        let modelo_do_agente = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(tr("the agent's default model", "modelo padrão do agente"))
+        });
         let nome = cx.new(|cx| InputState::new(window, cx));
-        let prompt =
-            cx.new(|cx| CampoDePrompt::new("Sem prompt: o agente abre ocioso", 6, window, cx));
+        let prompt = cx.new(|cx| {
+            CampoDePrompt::new(
+                tr(
+                    "No prompt: the agent opens idle",
+                    "Sem prompt: o agente abre ocioso",
+                ),
+                6,
+                window,
+                cx,
+            )
+        });
         let mut subs = Vec::new();
         subs.push(
             cx.subscribe_in(&filtro, window, |this, e, ev: &InputEvent, _, cx| {
@@ -235,8 +251,8 @@ impl Render for VistaDoLancador {
             .dados
             .projeto
             .clone()
-            .map(|p| format!("em {p}"))
-            .unwrap_or_else(|| "avulso".to_owned());
+            .map(|p| trf!("in {p}", "em {p}"))
+            .unwrap_or_else(|| tr("no project", "avulso").to_owned());
         let cabeca = linha(8.0)
             .px(px(12.0))
             .pt(px(10.0))
@@ -248,7 +264,7 @@ impl Render for VistaDoLancador {
                     .text_size(px(15.0))
                     .line_height(px(20.0))
                     .text_color(t.text)
-                    .child("Recrutar"),
+                    .child(tr("Recruit", "Recrutar")),
             )
             .child(div().flex_1())
             .child(
@@ -271,7 +287,7 @@ impl Render for VistaDoLancador {
                     Input::new(&self.filtro)
                         .appearance(false)
                         .small()
-                        .aria_label("Filtrar tipo de agente"),
+                        .aria_label(tr("Filter agent types", "Filtrar tipo de agente")),
                 ),
             );
         if let Some(n) = m.contagem() {
@@ -289,7 +305,7 @@ impl Render for VistaDoLancador {
             .max_h(px(36.0 * LINHAS_VISIVEIS as f32 + 260.0))
             .overflow_y_scroll()
             .role(Role::List)
-            .aria_label("Tipos de agente");
+            .aria_label(tr("Agent types", "Tipos de agente"));
         if linhas.is_empty() {
             lista = lista.child(self.sem_resultado(&t, cx));
         }
@@ -306,24 +322,30 @@ impl Render for VistaDoLancador {
                     .estilo(tipo::SMALL)
                     .line_height(px(17.0))
                     .text_color(t.text_muted)
-                    .child("Adicione o adaptador do seu agente em Configurar adaptadores."),
+                    .child(tr(
+                        "Add your agent's adapter in Configure adapters.",
+                        "Adicione o adaptador do seu agente em Configurar adaptadores.",
+                    )),
             );
         }
         let eu = cx.entity().downgrade();
-        let configurar = Botao::new("configurar-adaptadores", "Configurar adaptadores")
-            .fantasma()
-            .tamanho(Tamanho::Xs)
-            .com_icone(IconName::Plug)
-            .vao_do_foco(t.surface)
-            .ao_clicar(move |_, _, cx| {
-                if let Some(e) = eu.upgrade() {
-                    e.update(cx, |_, cx| cx.emit(EventoDoLancador::Configurar(None)));
-                }
-            });
+        let configurar = Botao::new(
+            "configurar-adaptadores",
+            tr("Configure adapters", "Configurar adaptadores"),
+        )
+        .fantasma()
+        .tamanho(Tamanho::Xs)
+        .com_icone(IconName::Plug)
+        .vao_do_foco(t.surface)
+        .ao_clicar(move |_, _, cx| {
+            if let Some(e) = eu.upgrade() {
+                e.update(cx, |_, cx| cx.emit(EventoDoLancador::Configurar(None)));
+            }
+        });
         let dica_pe = if linhas.len() > LINHAS_VISIVEIS && m.filtro.is_empty() {
-            dica(&[("↑", ""), ("↓", "passam")], &t)
+            dica(&[("↑", ""), ("↓", tr("move", "passam"))], &t)
         } else {
-            dica(&[("Esc", "fecha")], &t)
+            dica(&[("Esc", tr("closes", "fecha"))], &t)
         };
         let pe = linha(8.0)
             .pl(px(4.0))
@@ -345,7 +367,7 @@ impl Render for VistaDoLancador {
             .border_color(t.border)
             .shadow(t.elev_float())
             .role(Role::Dialog)
-            .aria_label("Recrutar")
+            .aria_label(tr("Recruit", "Recrutar"))
             .estilo(tipo::SMALL)
             .line_height(px(17.0))
             .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
@@ -438,31 +460,35 @@ impl VistaDoLancador {
                 div()
                     .estilo(tipo::BODY_STRONG)
                     .text_color(t.text)
-                    .child(SharedString::from(format!(
+                    .child(SharedString::from(trf!(
+                        "No type with \"{}\"",
                         "Nenhum tipo com \"{}\"",
                         self.modelo.filtro.trim()
                     ))),
             )
-            .child(
-                div()
-                    .text_color(t.text_muted)
-                    .child("Procure pelo nome do agente, como codex ou claude-code."),
-            )
+            .child(div().text_color(t.text_muted).child(tr(
+                "Search by the agent's name, such as codex or claude-code.",
+                "Procure pelo nome do agente, como codex ou claude-code.",
+            )))
             .child(
                 linha(10.0)
                     .mt(px(4.0))
                     .child(
-                        Botao::new("configurar-vazio", "Configurar adaptadores")
-                            .com_icone(IconName::Plug)
-                            .ao_clicar(move |_, _, cx| {
-                                if let Some(e) = eu.upgrade() {
-                                    e.update(cx, |_, cx| {
-                                        cx.emit(EventoDoLancador::Configurar(None))
-                                    });
-                                }
-                            }),
+                        Botao::new(
+                            "configurar-vazio",
+                            tr("Configure adapters", "Configurar adaptadores"),
+                        )
+                        .com_icone(IconName::Plug)
+                        .ao_clicar(move |_, _, cx| {
+                            if let Some(e) = eu.upgrade() {
+                                e.update(cx, |_, cx| cx.emit(EventoDoLancador::Configurar(None)));
+                            }
+                        }),
                     )
-                    .child(dica(&[("Esc", "limpa o filtro")], t)),
+                    .child(dica(
+                        &[("Esc", tr("clears the filter", "limpa o filtro"))],
+                        t,
+                    )),
             )
             .into_any_element()
     }
@@ -538,13 +564,19 @@ impl VistaDoLancador {
                             .size(px(12.0))
                             .color(t.danger),
                     )
-                    .child("Adaptador com erro ·")
-                    .child(link(("ver-config", i), "ver configuração", move |cx| {
-                        if let Some(e) = eu.upgrade() {
-                            let id = id.clone();
-                            e.update(cx, |_, cx| cx.emit(EventoDoLancador::Configurar(Some(id))));
-                        }
-                    }))
+                    .child(tr("Adapter with an error ·", "Adaptador com erro ·"))
+                    .child(link(
+                        ("ver-config", i),
+                        tr("see the configuration", "ver configuração"),
+                        move |cx| {
+                            if let Some(e) = eu.upgrade() {
+                                let id = id.clone();
+                                e.update(cx, |_, cx| {
+                                    cx.emit(EventoDoLancador::Configurar(Some(id)))
+                                });
+                            }
+                        },
+                    ))
                     .into_any_element()
             }
             Disponivel::NaoEncontrado { programa } => {
@@ -555,7 +587,10 @@ impl VistaDoLancador {
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
                     .text_color(t.text_muted)
-                    .child(SharedString::from(format!("{programa} não encontrado ·")))
+                    .child(SharedString::from(trf!(
+                        "{programa} not found ·",
+                        "{programa} não encontrado ·"
+                    )))
                     .child(link(("configurar", i), "configurar", move |cx| {
                         if let Some(e) = eu.upgrade() {
                             let id = id.clone();
@@ -597,7 +632,7 @@ impl VistaDoLancador {
                 if pronto {
                     m.quando_do_tipo(tipo_)
                 } else {
-                    "indisponível".to_owned()
+                    tr("unavailable", "indisponível").to_owned()
                 }
             )))
             .aria_selected(realcado)
@@ -695,7 +730,7 @@ impl VistaDoLancador {
             if editando == Some(CampoDoLancador::Diretorio) {
                 c2 = c2.child(
                     fio_de_campo(m.diretorio_inexistente, window.last_input_was_keyboard())
-                        .child(entrada(&self.diretorio, "Diretório")),
+                        .child(entrada(&self.diretorio, tr("Directory", "Diretório"))),
                 );
             } else {
                 c2 = c2.child(
@@ -710,7 +745,10 @@ impl VistaDoLancador {
                         .estilo(tipo::CAPTION)
                         .peso(400.0)
                         .text_color(t.danger)
-                        .child("Essa pasta não existe mais. Escolha outra para recrutar."),
+                        .child(tr(
+                            "This folder no longer exists. Choose another one to recruit.",
+                            "Essa pasta não existe mais. Escolha outra para recrutar.",
+                        )),
                 );
             }
             c2.into_any_element()
@@ -718,25 +756,25 @@ impl VistaDoLancador {
             // O fim do caminho é o que distingue uma pasta da outra: a reticência vai no começo.
             let mut c2 = coluna(2.0).child(mono(c.diretorio.clone(), t.text).text_ellipsis_start());
             if matches!(c.origem, Origem::PrimeiraVez) {
-                c2 = c2.child(nota("pasta do projeto"));
+                c2 = c2.child(nota(tr("project folder", "pasta do projeto")));
             }
             c2.into_any_element()
         };
-        kv = kv.child(par(rotulo("Diretório"), dir));
+        kv = kv.child(par(rotulo(tr("Directory", "Diretório")), dir));
         // Modelo (o shell não declara: some)
         let tipo_ = m.tipo_realcado();
         let declara_modelo = tipo_.is_some_and(|t| !t.modelos.is_empty());
         if declara_modelo || c.modelo.is_some() || !tipo_.is_some_and(|t| t.generico) {
             let v: AnyElement = if editando == Some(CampoDoLancador::Modelo) {
                 fio_de_campo(false, window.last_input_was_keyboard())
-                    .child(entrada(&self.modelo_do_agente, "Modelo"))
+                    .child(entrada(&self.modelo_do_agente, tr("Model", "Modelo")))
                     .into_any_element()
             } else {
                 match &c.modelo {
                     Some(mo) => {
                         let mut c2 = coluna(2.0).child(mono(mo.clone(), t.text));
                         if c.modelo_padrao && matches!(c.origem, Origem::PrimeiraVez) {
-                            c2 = c2.child(nota("padrão do adaptador"));
+                            c2 = c2.child(nota(tr("adapter default", "padrão do adaptador")));
                         }
                         c2.into_any_element()
                     }
@@ -744,11 +782,11 @@ impl VistaDoLancador {
                         .text_size(px(12.0))
                         .line_height(px(17.0))
                         .text_color(t.text_muted)
-                        .child("modelo padrão do agente")
+                        .child(tr("the agent's default model", "modelo padrão do agente"))
                         .into_any_element(),
                 }
             };
-            kv = kv.child(par(rotulo("Modelo"), v));
+            kv = kv.child(par(rotulo(tr("Model", "Modelo")), v));
         }
         // Prompt
         let pr: AnyElement = if editando == Some(CampoDoLancador::Prompt) {
@@ -782,7 +820,7 @@ impl VistaDoLancador {
         // Nome
         let nome: AnyElement = if editando == Some(CampoDoLancador::Nome) {
             fio_de_campo(false, window.last_input_was_keyboard())
-                .child(entrada(&self.nome, "Nome"))
+                .child(entrada(&self.nome, tr("Name", "Nome")))
                 .into_any_element()
         } else {
             let mut n = div().flex().child(mono(c.nome.clone(), t.text));
@@ -797,7 +835,7 @@ impl VistaDoLancador {
             }
             n.into_any_element()
         };
-        kv = kv.child(par(rotulo("Nome"), nome));
+        kv = kv.child(par(rotulo(tr("Name", "Nome")), nome));
 
         // Botão (ou o motivo de não recrutar)
         let mut go = linha(10.0).pl(px(28.0)).min_w_0();
@@ -809,7 +847,10 @@ impl VistaDoLancador {
                         .estilo(tipo::LABEL)
                         .text_color(t.text_muted)
                         .child(giro("giro-supervisor", 14.0, t.text_muted))
-                        .child("Supervisor desligado · reconectando"),
+                        .child(tr(
+                            "Supervisor off · reconnecting",
+                            "Supervisor desligado · reconectando",
+                        )),
                 );
             }
             b => {
@@ -825,15 +866,17 @@ impl VistaDoLancador {
                     });
                 if let Some(b) = b {
                     botao = botao.desativado(match b {
-                        Bloqueio::DiretorioInexistente => "A pasta não existe mais",
-                        Bloqueio::NomeVazio => "Dê um nome ao agente",
-                        _ => "Escolha um tipo pronto",
+                        Bloqueio::DiretorioInexistente => {
+                            tr("The folder no longer exists", "A pasta não existe mais")
+                        }
+                        Bloqueio::NomeVazio => tr("Give the agent a name", "Dê um nome ao agente"),
+                        _ => tr("Choose a type that is ready", "Escolha um tipo pronto"),
                     });
                 }
                 let ajuda = match (m.diretorio_inexistente, editando) {
-                    (true, _) => "vai ao diretório",
-                    (false, None) => "edita antes",
-                    (false, Some(_)) => "próximo campo",
+                    (true, _) => tr("goes to the directory", "vai ao diretório"),
+                    (false, None) => tr("edits first", "edita antes"),
+                    (false, Some(_)) => tr("next field", "próximo campo"),
                 };
                 go = go.child(botao).child(dica(&[("Tab", ajuda)], t));
             }

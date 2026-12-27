@@ -6,6 +6,8 @@
 
 pub mod modelo;
 
+use argos_core::tr;
+use argos_core::trf;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -181,10 +183,10 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
                         Vazio::new(
                             "squads-vazio",
                             &VazioVm::Lista {
-                                titulo: "Nenhum squad no quadro".into(),
-                                texto: "S abre a paleta com a sua biblioteca. Para um time novo, peça ao coordenador."
+                                titulo: tr("No squad on the board", "Nenhum squad no quadro").into(),
+                                texto: tr("S opens the palette with your library. For a new team, ask the coordinator.", "S abre a paleta com a sua biblioteca. Para um time novo, peça ao coordenador.")
                                     .into(),
-                                acao: Some("Abrir a paleta".into()),
+                                acao: Some(tr("Open the palette", "Abrir a paleta").into()),
                             },
                         )
                         .ao_agir(cx.listener(|a: &mut Argos, _, window, cx| {
@@ -223,7 +225,15 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
                         m,
                         EstadoDoPapel::ARecrutar,
                         None,
-                        &resumo_da_planta(s, id, m, "solto · esperando a tarefa"),
+                        &resumo_da_planta(
+                            s,
+                            id,
+                            m,
+                            tr(
+                                "dropped · waiting for the task",
+                                "solto · esperando a tarefa",
+                            ),
+                        ),
                     )));
             }
         }
@@ -239,7 +249,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
                 if *desdobrado {
                     conteudo = conteudo
                         .child(
-                            Botao::new("recolher-squad", "Recolher")
+                            Botao::new("recolher-squad", tr("Collapse", "Recolher"))
                                 .fantasma()
                                 .tamanho(Tamanho::Xs)
                                 .com_icone(IconName::Minimize2)
@@ -250,7 +260,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
                             m,
                             EstadoDoPapel::Proposta,
                             None,
-                            &format!("convocado {hora}"),
+                            &trf!("summoned {hora}", "convocado {hora}"),
                         )));
                 } else {
                     conteudo = conteudo.child(
@@ -292,7 +302,8 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             fase,
             &m.nome,
             m.membros.len() as u32,
-            &format!(
+            &trf!(
+                "worktree: {} (new)",
                 "worktree: {} (nova)",
                 worktree_da_tarefa(match fase {
                     Fase::Solto { tarefa, .. }
@@ -313,10 +324,12 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             }));
         if let Some(e) = &s.entrada_tarefa {
             b = b.campo(
-                div()
-                    .flex_1()
-                    .font_family(crate::tema::fonte::SANS)
-                    .child(Input::new(e).appearance(false).small().aria_label("Tarefa")),
+                div().flex_1().font_family(crate::tema::fonte::SANS).child(
+                    Input::new(e)
+                        .appearance(false)
+                        .small()
+                        .aria_label(tr("Task", "Tarefa")),
+                ),
             );
         }
         area = area.child(
@@ -344,7 +357,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
 }
 
 fn resumo_da_planta(s: &EstadoDosSquads, id: &str, m: &Manifesto, fase: &str) -> String {
-    let mut r = format!("{fase} · {} agentes", m.membros.len());
+    let mut r = trf!("{fase} · {} agents", "{fase} · {} agentes", m.membros.len());
     if let Some(c) = custo_estimado(m, id, &s.passadas) {
         r.push_str(&format!(" · {c}"));
     }
@@ -357,7 +370,10 @@ fn barra_da_proposta(
     t: &Tema,
     cx: &mut Context<Argos>,
 ) -> AnyElement {
-    let mut texto = format!("Proposta do coordenador · versão {versao}");
+    let mut texto = trf!(
+        "Proposal of the coordinator · version {versao}",
+        "Proposta do coordenador · versão {versao}"
+    );
     if let Some(n) = mudancas {
         texto.push_str(&format!(" · {}", texto_de_mudancas(n)));
     }
@@ -377,24 +393,27 @@ fn barra_da_proposta(
                 .child(SharedString::from(texto)),
         )
         .child(
-            Botao::new("proposta-recusar", "Recusar")
+            Botao::new("proposta-recusar", tr("Decline", "Recusar"))
                 .fantasma()
                 .tamanho(Tamanho::Xs)
                 .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| recusar(a, cx))),
         )
         .child(
-            Botao::new("proposta-editar", "Editar")
+            Botao::new("proposta-editar", tr("Edit", "Editar"))
                 .tamanho(Tamanho::Xs)
                 .ao_clicar(cx.listener(|a: &mut Argos, _, window, cx| editar(a, window, cx))),
         )
         .child(
-            Botao::new("proposta-aprovar", "Aprovar e convocar")
-                .primaria()
-                .tamanho(Tamanho::Xs)
-                .tecla("Enter")
-                .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-                    aprovar(a, cx);
-                })),
+            Botao::new(
+                "proposta-aprovar",
+                tr("Approve and summon", "Aprovar e convocar"),
+            )
+            .primaria()
+            .tamanho(Tamanho::Xs)
+            .tecla("Enter")
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+                aprovar(a, cx);
+            })),
         )
         .into_any_element()
 }
@@ -414,17 +433,20 @@ fn barra_do_solto(id: &str, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child("Solto no quadro · os nós viram agentes ao convocar"),
+                .child(tr(
+                    "Dropped on the board · the nodes become agents when you summon",
+                    "Solto no quadro · os nós viram agentes ao convocar",
+                )),
         )
         .child(
-            Botao::new("solto-editar", "Editar")
+            Botao::new("solto-editar", tr("Edit", "Editar"))
                 .fantasma()
                 .tamanho(Tamanho::Xs)
                 .com_icone(IconName::Pencil)
                 .ao_clicar(cx.listener(|a: &mut Argos, _, window, cx| editar(a, window, cx))),
         )
         .child(
-            Botao::new("solto-aposentar", "Aposentar")
+            Botao::new("solto-aposentar", tr("Retire", "Aposentar"))
                 .fantasma()
                 .tamanho(Tamanho::Xs)
                 .com_icone(IconName::Package)
@@ -456,8 +478,8 @@ fn pronto_quando(m: &Manifesto, t: &Tema) -> AnyElement {
         .bg(t.surface)
         .border_1()
         .border_color(t.border)
-        .child(bloco("Pronto quando", &m.pronto_quando))
-        .child(bloco("Tarefa", &m.entrada.tarefa))
+        .child(bloco(tr("Done when", "Pronto quando"), &m.pronto_quando))
+        .child(bloco(tr("Task", "Tarefa"), &m.entrada.tarefa))
         .into_any_element()
 }
 
@@ -482,7 +504,12 @@ fn paleta_flutuante(s: &EstadoDosSquads, t: &Tema, cx: &mut Context<Argos>) -> A
         })
         .ao_novo(cx.listener(|a: &mut Argos, _, window, cx| {
             a.estado.squads.paleta_aberta = false;
-            crate::telas::ponte::pedir_ao_coordenador(a, "Monte um squad para ", window, cx);
+            crate::telas::ponte::pedir_ao_coordenador(
+                a,
+                tr("Put together a squad to ", "Monte um squad para "),
+                window,
+                cx,
+            );
         }))
         .ao_historico(cx.listener(|a: &mut Argos, _, _, cx| {
             let sel = a.estado.squads.selecionado.clone();
@@ -502,7 +529,7 @@ fn paleta_flutuante(s: &EstadoDosSquads, t: &Tema, cx: &mut Context<Argos>) -> A
                         Input::new(e)
                             .appearance(false)
                             .small()
-                            .aria_label("Buscar squad"),
+                            .aria_label(tr("Search squads", "Buscar squad")),
                     ),
                 ),
         );
@@ -510,10 +537,21 @@ fn paleta_flutuante(s: &EstadoDosSquads, t: &Tema, cx: &mut Context<Argos>) -> A
     p.into_any_element()
 }
 
+pub(crate) fn search_placeholder() -> &'static str {
+    tr("Search squads", "Buscar squad")
+}
+
+pub(crate) fn task_placeholder() -> &'static str {
+    tr(
+        "What the squad has to do, with the link of the issue",
+        "O que o squad deve fazer, com o link da issue",
+    )
+}
+
 fn garantir_entradas(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     let s = &mut a.estado.squads;
     if s.entrada_busca.is_none() {
-        let e = cx.new(|cx| InputState::new(window, cx).placeholder("Buscar squad"));
+        let e = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder()));
         cx.subscribe_in(&e, window, |a: &mut Argos, e, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {
                 a.estado.squads.busca = e.read(cx).value().to_string();
@@ -525,9 +563,7 @@ fn garantir_entradas(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>
         s.entrada_busca = Some(e);
     }
     if s.entrada_tarefa.is_none() {
-        let e = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("O que o squad deve fazer, com o link da issue")
-        });
+        let e = cx.new(|cx| InputState::new(window, cx).placeholder(task_placeholder()));
         cx.subscribe_in(
             &e,
             window,
@@ -585,8 +621,8 @@ pub fn soltar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     }
     if matches!(s.fase(), Fase::Convocando { .. } | Fase::Convocado { .. }) {
         s.aviso = Some(
-            FaixaVm::new(TomDaFaixa::Aviso, "Já há um squad convocado neste quadro.")
-                .texto(" Ele segue na faixa; o novo entra quando você o recolher ou ele terminar."),
+            FaixaVm::new(TomDaFaixa::Aviso, tr("There is already a summoned squad on this board.", "Já há um squad convocado neste quadro."))
+                .texto(tr(" It goes on in its strip; the new one comes in when you collapse it or it finishes.", " Ele segue na faixa; o novo entra quando você o recolher ou ele terminar.")),
         );
         cx.notify();
         return;
@@ -692,7 +728,12 @@ pub fn editar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
         .manifesto(&id)
         .map(|m| m.nome.clone())
         .unwrap_or(id);
-    crate::telas::ponte::pedir_ao_coordenador(a, &format!("Edite o squad {nome}: "), window, cx);
+    crate::telas::ponte::pedir_ao_coordenador(
+        a,
+        &trf!("Edit the squad {nome}: ", "Edite o squad {nome}: "),
+        window,
+        cx,
+    );
 }
 
 /// Aposentar o squad solto: sai da paleta (o arquivo fica, com `estado = "aposentado"`).
@@ -717,18 +758,22 @@ pub fn aposentar(a: &mut Argos, cx: &mut Context<Argos>) {
                     s.aviso = Some(
                         FaixaVm::new(
                             TomDaFaixa::Info,
-                            format!("{} aposentado.", sq.manifesto.nome),
+                            trf!("{} retired.", "{} aposentado.", sq.manifesto.nome),
                         )
-                        .texto(
+                        .texto(tr(
+                            " It left the palette; the file stays, and History keeps the summons.",
                             " Saiu da paleta; o arquivo fica, e o Histórico guarda as convocações.",
-                        ),
+                        )),
                     );
                     carregar(cx);
                 }
                 Err(e) => {
                     s.aviso = Some(
-                        FaixaVm::new(TomDaFaixa::Erro, "Não deu para aposentar.")
-                            .texto(format!(" {}", e.mensagem)),
+                        FaixaVm::new(
+                            TomDaFaixa::Erro,
+                            tr("Could not retire it.", "Não deu para aposentar."),
+                        )
+                        .texto(format!(" {}", e.mensagem)),
                     );
                 }
             }

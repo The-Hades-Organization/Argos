@@ -1,5 +1,7 @@
 //! Quadro do squad (sala tracejada com título sobre o fio) e a faixa do squad dobrado: uma célula por papel.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -199,13 +201,13 @@ impl RenderOnce for FaixaDoSquad {
         let id = SharedString::from(format!("squad-{}", vm.nome));
         let mut desdobrar = Botao::new(
             ElementId::Name(SharedString::from(format!("{id}-desdobrar"))),
-            "Desdobrar",
+            tr("Unfold", "Desdobrar"),
         )
         .fantasma()
         .tamanho(Tamanho::Xs)
         .com_icone(IconName::Maximize)
         .tecla("F")
-        .nome_acessivel(format!("Desdobrar o squad {}", vm.nome));
+        .nome_acessivel(trf!("Unfold the squad {}", "Desdobrar o squad {}", vm.nome));
         if let Some(f) = self.ao_desdobrar {
             desdobrar = desdobrar.ao_clicar(move |e, w, cx| f(e, w, cx));
         }

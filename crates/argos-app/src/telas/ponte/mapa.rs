@@ -1,10 +1,12 @@
 //! Do retrato da `fonte` ([`ModeloDoApp`]) para o estado das telas: o foco, o Recrutar, os Adaptadores, os squads e
 //! o Histórico. Funções puras, testadas.
 
+use argos_core::trf;
 use std::collections::{BTreeMap, BTreeSet};
 
 use argos_core::adaptador::Disponibilidade;
 use argos_core::estado::{Escolha, Estado as EstadoCore};
+use chrono::Datelike;
 
 use crate::fonte::mapear;
 use crate::fonte::{Agente, Espera, EstadoSupervisor, ModeloDoApp};
@@ -49,7 +51,7 @@ pub fn agente_em_foco(a: &Agente, m: &ModeloDoApp, ultimas: &[String]) -> Agente
         let h = mapear::hora(r.inicio_ms, m.fuso_min);
         let fuso = i64::from(m.fuso_min) * 60_000;
         if dia(r.inicio_ms + fuso).0 == dia(m.agora_ms + fuso).0 {
-            format!("hoje às {h}")
+            trf!("today at {h}", "hoje às {h}")
         } else {
             h
         }
@@ -92,8 +94,13 @@ pub fn agente_em_foco(a: &Agente, m: &ModeloDoApp, ultimas: &[String]) -> Agente
         modelos: a.modelos.clone(),
         atual: e.modelo.clone(),
         prazo_s,
-        motivo_sem_troca: (!a.troca_modelo)
-            .then(|| format!("O adaptador {} não declara a troca de modelo", r.adaptador)),
+        motivo_sem_troca: (!a.troca_modelo).then(|| {
+            trf!(
+                "The {} adapter does not declare model switching",
+                "O adaptador {} não declara a troca de modelo",
+                r.adaptador
+            )
+        }),
     };
     f
 }
@@ -139,7 +146,7 @@ fn quando(ms: i64, m: &ModeloDoApp) -> Quando {
         1 => Quando::Ontem,
         _ => {
             let d = chrono::DateTime::from_timestamp_millis(ms + fuso).unwrap_or_default();
-            Quando::Dia(d.format("%d/%m").to_string())
+            Quando::Dia(crate::modelo::formato::day(d.month(), d.day()))
         }
     }
 }

@@ -1,12 +1,12 @@
-# Adaptador de fábrica: shell genérico. Só o sinal universal de saída: iniciando, trabalhando (houve saída nos
-# últimos segundos), ocioso e encerrado.
+# Built-in adapter: generic shell. Only the universal signal of output: starting, working (there was output in the
+# last seconds), idle and ended.
 contrato = 1
 
 [identidade]
 id = "shell"
 nome = "Shell"
 icone = "terminal"
-descricao = "O shell do dono"
+descricao = "The owner's shell"
 
 [iniciar]
 programa = "sh"

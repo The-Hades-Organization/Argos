@@ -7,6 +7,8 @@
 mod arquivo;
 mod historico;
 
+use crate::lang::tr;
+use crate::trf;
 pub use arquivo::{ArquivoCanvas, ErroGravacao, LeituraCanvas};
 pub use historico::{EntradaHistorico, ler_historico, registrar_historico};
 
@@ -408,16 +410,23 @@ impl Canvas {
         rotulo: Option<String>,
     ) -> Result<String, String> {
         if de == para {
-            return Err("um cabo liga dois nós diferentes".into());
+            return Err(tr(
+                "a cable links two different nodes",
+                "um cabo liga dois nós diferentes",
+            )
+            .into());
         }
         for id in [de, para] {
             if self.no(id).is_none() {
-                return Err(format!("nó `{id}` não existe"));
+                return Err(trf!(
+                    "the node `{id}` does not exist",
+                    "nó `{id}` não existe"
+                ));
             }
         }
         let id = format!("cabo-{de}-{para}");
         if self.cabos.iter().any(|c| c.id == id) {
-            return Err("já existe esse cabo".into());
+            return Err(tr("that cable already exists", "já existe esse cabo").into());
         }
         self.cabos.push(Cabo {
             id: id.clone(),

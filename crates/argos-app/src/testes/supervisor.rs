@@ -139,6 +139,7 @@ impl Ambiente {
             ("HOME", s(&self.raiz.join("h"))),
             ("ARGOS_CONFIG_DIR", s(&self.caminhos.config)),
             ("ARGOS_STATE_DIR", s(&self.caminhos.estado)),
+            ("ARGOS_LANG", "pt-BR".into()),
             ("HADES_WORK_ROOT", s(&self.raiz.join("w"))),
             ("SHELL", "/bin/sh".into()),
             ("XDG_CONFIG_HOME", s(&self.raiz.join("h/.config"))),

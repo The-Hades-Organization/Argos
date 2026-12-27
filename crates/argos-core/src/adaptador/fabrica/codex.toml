@@ -1,12 +1,12 @@
-# Adaptador de fábrica: Codex CLI (OpenAI). Conferido pela documentação e pelo código do openai/codex (o binário
-# não estava instalado ao escrever); o que não deu para conferir está declarado de forma conservadora.
+# Built-in adapter: Codex CLI (OpenAI). Checked against the docs and the code of openai/codex (the binary was not
+# installed when this was written); what could not be checked is declared conservatively.
 contrato = 1
 
 [identidade]
 id = "codex"
 nome = "Codex"
 icone = "codex"
-descricao = "Agente de código da OpenAI"
+descricao = "OpenAI's coding agent"
 
 [iniciar]
 programa = "codex"
@@ -20,7 +20,7 @@ prazo_pronto_s = 120
 modo = "argumento"
 argumentos = ["{prompt_inicial}"]
 
-# O Codex não deixa escolher o id ao nascer; retoma pelo id lido do nome do rollout.
+# Codex does not let the id be chosen at the start; it resumes by the id read from the name of the rollout.
 [iniciar.sessao]
 retomar = ["resume", "{sessao}"]
 
@@ -29,57 +29,57 @@ modo = "colar"
 
 [[comandos.nativos]]
 nome = "model"
-descricao = "Escolhe modelo e esforço"
-argumento = { nome = "modelo", valores = ["gpt-5-codex", "gpt-5"] }
+descricao = "Picks the model and the effort"
+argumento = { nome = "model", valores = ["gpt-5-codex", "gpt-5"] }
 
 [[comandos.nativos]]
 nome = "compact"
-descricao = "Resume a conversa para liberar contexto"
+descricao = "Summarizes the conversation to free context"
 
 [[comandos.nativos]]
 nome = "clear"
-descricao = "Limpa a tela e começa outra conversa"
+descricao = "Clears the screen and starts another conversation"
 
 [[comandos.nativos]]
 nome = "new"
-descricao = "Começa outra conversa"
+descricao = "Starts another conversation"
 
 [[comandos.nativos]]
 nome = "resume"
-descricao = "Retoma uma conversa"
+descricao = "Resumes a conversation"
 
 [[comandos.nativos]]
 nome = "status"
-descricao = "Mostra modelo, aprovação e tokens"
+descricao = "Shows model, approval and tokens"
 
 [[comandos.nativos]]
 nome = "permissions"
-descricao = "Muda o que pede aprovação"
+descricao = "Changes what asks for approval"
 
 [[comandos.nativos]]
 nome = "review"
-descricao = "Revisa as mudanças"
+descricao = "Reviews the changes"
 
 [[comandos.nativos]]
 nome = "diff"
-descricao = "Mostra o diff"
+descricao = "Shows the diff"
 
 [[comandos.nativos]]
 nome = "init"
-descricao = "Cria o AGENTS.md"
+descricao = "Creates AGENTS.md"
 
 [[comandos.nativos]]
 nome = "mcp"
-descricao = "Lista as ferramentas MCP"
+descricao = "Lists the MCP tools"
 
 [[comandos.nativos]]
 nome = "quit"
-descricao = "Sai do Codex"
+descricao = "Leaves Codex"
 
 [ler_estado]
 saida_trabalhando_s = 3
 
-# Sem id fixo, vale o rollout mais novo desde o início do agente.
+# Without a fixed id, the newest rollout since the agent started is used.
 [ler_estado.sessao]
 arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
 leitor = "codex-jsonl"
@@ -97,7 +97,7 @@ negar = "<esc>"
 [responder.pergunta]
 texto = true
 
-# Sem tabela de preço conferida: o Argos mostra contexto e não inventa custo.
+# No checked price table: Argos shows the context and makes up no cost.
 [custo_contexto]
 leitor = "codex-jsonl"
 

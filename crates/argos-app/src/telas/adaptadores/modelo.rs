@@ -1,6 +1,8 @@
 //! A tela Adaptadores sem gpui: do registro do `argos-core` para a lista (De fábrica e Seus), o contrato do
 //! escolhido em oito partes só leitura, a faixa da recarga, o comando do editor e os passos do teste.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -66,9 +68,15 @@ pub fn item(e: &EntradaRegistro, ctx: &Contexto) -> ItemDeAdaptador {
     let mut i = ItemDeAdaptador::new(&nome, &e.id, estado);
     i.vivos = ctx.vivos.get(&e.id).copied().unwrap_or(0);
     i.nota = if matches!(e.origem, Origem::Usuario(_)) && e.tem_fabrica {
-        Some("seu · substitui o de fábrica".to_owned())
+        Some(
+            tr(
+                "yours · replaces the built-in one",
+                "seu · substitui o de fábrica",
+            )
+            .to_owned(),
+        )
     } else if ctx.coordenador.as_deref() == Some(e.id.as_str()) {
-        Some("o coordenador usa".to_owned())
+        Some(tr("the coordinator uses it", "o coordenador usa").to_owned())
     } else {
         None
     };
@@ -99,11 +107,11 @@ pub fn grupos(r: &Registro, ctx: &Contexto, filtro: &str) -> Vec<GrupoDeAdaptado
     ordem(&mut seus);
     vec![
         GrupoDeAdaptadores {
-            titulo: "De fábrica".to_owned(),
+            titulo: tr("Built-in", "De fábrica").to_owned(),
             itens: filtrar_adaptadores(&fabrica, filtro),
         },
         GrupoDeAdaptadores {
-            titulo: "Seus".to_owned(),
+            titulo: tr("Yours", "Seus").to_owned(),
             itens: filtrar_adaptadores(&seus, filtro),
         },
     ]
@@ -161,8 +169,8 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
         ParteDoContrato::Identidade,
         vec![
             mono("Id", a.id()),
-            texto("Nome", a.identidade.nome.clone()),
-            texto("Contrato", a.contrato.to_string()),
+            texto(tr("Name", "Nome"), a.identidade.nome.clone()),
+            texto(tr("Contract", "Contrato"), a.contrato.to_string()),
         ],
     ));
     // 2. Iniciar
@@ -180,32 +188,43 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
         comando.push(juntar(argumentos));
     }
     let mut ini = vec![
-        mono("Comando", comando.join(" ")),
-        mono("Diretório", i.diretorio.fonte()),
+        mono(tr("Command", "Comando"), comando.join(" ")),
+        mono(tr("Directory", "Diretório"), i.diretorio.fonte()),
     ];
     for (nome, r) in &i.env {
         ini.push(match r {
-            RefEnv::De(de) if de == nome => {
-                com_fonte(mono("Ambiente", nome.clone()), "do seu ambiente, por nome")
-            }
-            RefEnv::De(de) => com_fonte(
-                mono("Ambiente", format!("{nome} ← {de}")),
-                "do seu ambiente, por nome",
+            RefEnv::De(de) if de == nome => com_fonte(
+                mono(tr("Environment", "Ambiente"), nome.clone()),
+                tr(
+                    "from your environment, by name",
+                    "do seu ambiente, por nome",
+                ),
             ),
-            RefEnv::Fixo(valor) => {
-                com_fonte(mono("Ambiente", format!("{nome}={valor}")), "valor fixo")
-            }
+            RefEnv::De(de) => com_fonte(
+                mono(tr("Environment", "Ambiente"), format!("{nome} ← {de}")),
+                tr(
+                    "from your environment, by name",
+                    "do seu ambiente, por nome",
+                ),
+            ),
+            RefEnv::Fixo(valor) => com_fonte(
+                mono(tr("Environment", "Ambiente"), format!("{nome}={valor}")),
+                tr("fixed value", "valor fixo"),
+            ),
         });
     }
     if !i.modelos.is_empty() {
-        ini.push(mono("Modelos", i.modelos.join(" · ")));
+        ini.push(mono(tr("Models", "Modelos"), i.modelos.join(" · ")));
     }
-    ini.push(mono("Prazo de pronto", format!("{} s", i.prazo_pronto_s)));
+    ini.push(mono(
+        tr("Ready deadline", "Prazo de pronto"),
+        format!("{} s", i.prazo_pronto_s),
+    ));
     if let Some(s) = &i.sessao
         && !s.retomar.is_empty()
     {
         ini.push(mono(
-            "Retomar",
+            tr("Resume", "Retomar"),
             format!("{} {}", i.programa, juntar(&s.retomar)),
         ));
     }
@@ -214,27 +233,43 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
     let mp = match &a.mandar_prompt {
         Some(MandarPrompt::Colar { enviar }) => com_fonte(
             texto(
-                "Como",
-                format!("colar entre marcadores e {}", tecla_legivel(enviar.fonte())),
+                tr("How", "Como"),
+                trf!(
+                    "paste between markers and {}",
+                    "colar entre marcadores e {}",
+                    tecla_legivel(enviar.fonte())
+                ),
             ),
-            "no terminal",
+            tr("in the terminal", "no terminal"),
         ),
         Some(MandarPrompt::Digitar { enviar }) => com_fonte(
             texto(
-                "Como",
-                format!("digitar e {}", tecla_legivel(enviar.fonte())),
+                tr("How", "Como"),
+                trf!("type and {}", "digitar e {}", tecla_legivel(enviar.fonte())),
             ),
-            "no terminal",
+            tr("in the terminal", "no terminal"),
         ),
         Some(MandarPrompt::Arquivo { caminho, aviso, .. }) => com_fonte(
-            mono("Como", format!("{} → {}", caminho.fonte(), aviso.fonte())),
-            "grava num arquivo e avisa no terminal",
+            mono(
+                tr("How", "Como"),
+                format!("{} → {}", caminho.fonte(), aviso.fonte()),
+            ),
+            tr(
+                "writes to a file and says so in the terminal",
+                "grava num arquivo e avisa no terminal",
+            ),
         ),
         Some(MandarPrompt::Argumento { argumentos }) => com_fonte(
-            mono("Como", juntar(argumentos)),
-            "recria o processo com o texto",
+            mono(tr("How", "Como"), juntar(argumentos)),
+            tr(
+                "recreates the process with the text",
+                "recria o processo com o texto",
+            ),
         ),
-        None => com_fonte(texto("Como", "colar e Enter"), "padrão do Argos"),
+        None => com_fonte(
+            texto(tr("How", "Como"), tr("paste and Enter", "colar e Enter")),
+            tr("Argos default", "padrão do Argos"),
+        ),
     };
     v.push(SecaoDoContratoVm::new(
         ParteDoContrato::MandarPrompt,
@@ -256,9 +291,10 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
                     .map(|par| par.join("  "))
                     .collect::<Vec<_>>()
                     .join("\n");
-                let mut l = mono("Do agente", mostra);
+                let mut l = mono(tr("From the agent", "Do agente"), mostra);
                 if nomes.len() > 8 {
-                    l.fonte = Some(format!(
+                    l.fonte = Some(trf!(
+                        "and {} more · {} in total",
                         "e mais {} · {} no total",
                         nomes.len() - 8,
                         nomes.len()
@@ -271,8 +307,10 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
                     argos_core::adaptador::FormatoComando::Markdown => "md",
                     argos_core::adaptador::FormatoComando::Toml => "toml",
                 };
-                cmd.linhas
-                    .push(mono("Do projeto", format!("{}/*.{ext}", p.pasta)));
+                cmd.linhas.push(mono(
+                    tr("From the project", "Do projeto"),
+                    format!("{}/*.{ext}", p.pasta),
+                ));
             }
         }
         _ => cmd.ausente = true,
@@ -284,10 +322,14 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
     if let Some(ev) = &le.eventos {
         let kinds = |r: &str, k: &[String]| {
             (!k.is_empty()).then(|| {
-                let palavra = if k.len() == 1 { "evento" } else { "eventos" };
+                let palavra = if k.len() == 1 {
+                    tr("event", "evento")
+                } else {
+                    tr("events", "eventos")
+                };
                 let lista = match k {
                     [a] => a.clone(),
-                    [init @ .., ult] => format!("{} e {ult}", init.join(", ")),
+                    [init @ .., ult] => trf!("{} and {ult}", "{} e {ult}", init.join(", ")),
                     [] => String::new(),
                 };
                 com_fonte(texto(r, format!("{palavra} {lista}")), "eventos")
@@ -303,10 +345,10 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
             .into_iter()
             .collect();
         for l in [
-            kinds("Esperando você", &esperando),
-            kinds("Trabalhando", &ev.trabalhando),
-            kinds("Ocioso", &ev.ocioso),
-            kinds("Erro", &ev.erro),
+            kinds(tr("Waiting for you", "Esperando você"), &esperando),
+            kinds(tr("Working", "Trabalhando"), &ev.trabalhando),
+            kinds(tr("Idle", "Ocioso"), &ev.ocioso),
+            kinds(tr("Error", "Erro"), &ev.erro),
         ]
         .into_iter()
         .flatten()
@@ -316,21 +358,21 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
     }
     if let Some(s) = &le.sessao {
         ler.linhas.push(com_fonte(
-            mono("Arquivo de sessão", s.arquivo.fonte()),
-            &format!("leitor {}", nome_leitor(s.leitor)),
+            mono(tr("Session file", "Arquivo de sessão"), s.arquivo.fonte()),
+            &trf!("reader {}", "leitor {}", nome_leitor(s.leitor)),
         ));
     }
     for p in &le.tela {
         let rot = match p.estado {
-            argos_core::adaptador::EstadoTela::Pronto => "Pronto",
-            argos_core::adaptador::EstadoTela::Trabalhando => "Trabalhando",
-            argos_core::adaptador::EstadoTela::Ocioso => "Ocioso",
-            argos_core::adaptador::EstadoTela::Esperando => "Esperando você",
-            argos_core::adaptador::EstadoTela::Erro => "Erro",
+            argos_core::adaptador::EstadoTela::Pronto => tr("Ready", "Pronto"),
+            argos_core::adaptador::EstadoTela::Trabalhando => tr("Working", "Trabalhando"),
+            argos_core::adaptador::EstadoTela::Ocioso => tr("Idle", "Ocioso"),
+            argos_core::adaptador::EstadoTela::Esperando => tr("Waiting for you", "Esperando você"),
+            argos_core::adaptador::EstadoTela::Erro => tr("Error", "Erro"),
         };
         ler.linhas.push(com_fonte(
             mono(rot, p.regex.0.as_str()),
-            "padrão de tela · inferido",
+            tr("screen pattern · inferred", "padrão de tela · inferido"),
         ));
     }
     if ler.linhas.is_empty() {
@@ -342,27 +384,37 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
     match &a.responder {
         Some(r) if r.permissao.is_some() || r.pergunta.is_some() || r.plano.is_some() => {
             if let Some(p) = &r.permissao {
-                let mut s = format!("{} sim", tecla_legivel(p.permitir.fonte()));
+                let mut s = trf!("{} yes", "{} sim", tecla_legivel(p.permitir.fonte()));
                 if let Some(x) = &p.sempre {
-                    s.push_str(&format!(" · {} sempre", tecla_legivel(x.fonte())));
+                    s.push_str(&trf!(
+                        " · {} always",
+                        " · {} sempre",
+                        tecla_legivel(x.fonte())
+                    ));
                 }
-                s.push_str(&format!(" · {} não", tecla_legivel(p.negar.fonte())));
-                resp.linhas.push(texto("Permissão", s));
+                s.push_str(&trf!(
+                    " · {} no",
+                    " · {} não",
+                    tecla_legivel(p.negar.fonte())
+                ));
+                resp.linhas.push(texto(tr("Permission", "Permissão"), s));
             }
             if let Some(p) = &r.pergunta {
                 let mut partes = Vec::new();
                 if let Some(o) = &p.opcao {
-                    partes.push(format!("opção {}", tecla_legivel(o.fonte())));
+                    partes.push(trf!("option {}", "opção {}", tecla_legivel(o.fonte())));
                 }
                 if p.texto {
-                    partes.push("texto + Enter".to_owned());
+                    partes.push(tr("text + Enter", "texto + Enter").to_owned());
                 }
-                resp.linhas.push(texto("Pergunta", partes.join(" · ")));
+                resp.linhas
+                    .push(texto(tr("Question", "Pergunta"), partes.join(" · ")));
             }
             if let Some(p) = &r.plano {
                 resp.linhas.push(texto(
-                    "Plano",
-                    format!(
+                    tr("Plan", "Plano"),
+                    trf!(
+                        "{} approve · {} decline",
                         "{} aprovar · {} recusar",
                         tecla_legivel(p.aprovar.fonte()),
                         tecla_legivel(p.recusar.fonte())
@@ -380,15 +432,18 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
             let fonte = match (&c.arquivo, &le.sessao) {
                 (Some(m), _) => m.fonte().to_owned(),
                 (None, Some(s)) => s.arquivo.fonte().to_owned(),
-                (None, None) => "arquivo de sessão".to_owned(),
+                (None, None) => tr("session file", "arquivo de sessão").to_owned(),
             };
+            custo.linhas.push(com_fonte(
+                mono(tr("Source", "Fonte"), fonte),
+                tr("session file", "arquivo de sessão"),
+            ));
             custo
                 .linhas
-                .push(com_fonte(mono("Fonte", fonte), "arquivo de sessão"));
-            custo.linhas.push(mono("Leitor", nome_leitor(c.leitor)));
+                .push(mono(tr("Reader", "Leitor"), nome_leitor(c.leitor)));
             if let Some(j) = c.janela {
                 custo.linhas.push(mono(
-                    "Janela",
+                    tr("Window", "Janela"),
                     format!("{} tokens", crate::telas::foco::milhar(j)),
                 ));
             }
@@ -401,25 +456,43 @@ pub fn secoes(a: &Adaptador) -> Vec<SecaoDoContratoVm> {
     match &a.trocar_modelo {
         Some(t) => {
             troca.linhas.push(match &t.pedir {
-                PedirTroca::Comando { comando } => {
-                    com_fonte(mono("Pedir", comando.fonte()), "comando na sessão")
-                }
-                PedirTroca::Teclas { teclas } => com_fonte(mono("Pedir", teclas.fonte()), "teclas"),
+                PedirTroca::Comando { comando } => com_fonte(
+                    mono(tr("Ask", "Pedir"), comando.fonte()),
+                    tr("command in the session", "comando na sessão"),
+                ),
+                PedirTroca::Teclas { teclas } => com_fonte(
+                    mono(tr("Ask", "Pedir"), teclas.fonte()),
+                    tr("keys", "teclas"),
+                ),
                 PedirTroca::Retomar => com_fonte(
-                    texto("Pedir", "encerrar e retomar a sessão com o modelo novo"),
-                    "argumento de retomada",
+                    texto(
+                        tr("Ask", "Pedir"),
+                        tr(
+                            "end and resume the session with the new model",
+                            "encerrar e retomar a sessão com o modelo novo",
+                        ),
+                    ),
+                    tr("resume argument", "argumento de retomada"),
                 ),
             });
             troca.linhas.push(match &t.confirmar {
-                ConfirmarTroca::Sessao => texto("Confirmar", "pelo arquivo de sessão"),
-                ConfirmarTroca::Tela { regex } => {
-                    com_fonte(mono("Confirmar", regex.0.as_str()), "padrão de tela")
-                }
+                ConfirmarTroca::Sessao => texto(
+                    tr("Confirm", "Confirmar"),
+                    tr("by the session file", "pelo arquivo de sessão"),
+                ),
+                ConfirmarTroca::Tela { regex } => com_fonte(
+                    mono(tr("Confirm", "Confirmar"), regex.0.as_str()),
+                    tr("screen pattern", "padrão de tela"),
+                ),
             });
-            troca.linhas.push(mono("Prazo", format!("{} s", t.prazo_s)));
+            troca
+                .linhas
+                .push(mono(tr("Deadline", "Prazo"), format!("{} s", t.prazo_s)));
             let modelos = a.modelos_troca();
             if !modelos.is_empty() {
-                troca.linhas.push(mono("Modelos", modelos.join(" · ")));
+                troca
+                    .linhas
+                    .push(mono(tr("Models", "Modelos"), modelos.join(" · ")));
             }
         }
         None => troca.ausente = true,
@@ -433,7 +506,7 @@ pub fn tecla_legivel(t: &str) -> String {
     t.replace("<enter>", "Enter")
         .replace("<esc>", "Esc")
         .replace("<tab>", "Tab")
-        .replace("<space>", "Espaço")
+        .replace("<space>", tr("Space", "Espaço"))
 }
 
 /// Tabelas de topo do TOML e a parte do contrato de cada uma.
@@ -551,7 +624,13 @@ pub fn secoes_da_entrada(
                 let linhas = if Some(*p) == parte_do_erro_ {
                     Vec::new()
                 } else {
-                    vec![texto("Valores", "não lidos enquanto o arquivo não carrega")]
+                    vec![texto(
+                        tr("Values", "Valores"),
+                        tr(
+                            "not read while the file does not load",
+                            "não lidos enquanto o arquivo não carrega",
+                        ),
+                    )]
                 };
                 SecaoDoContratoVm::new(*p, linhas)
             })
@@ -562,7 +641,7 @@ pub fn secoes_da_entrada(
         && let Some(s) = v.iter_mut().find(|s| s.parte == p)
     {
         s.erro = Some(match erro.linha {
-            Some(l) => format!("linha {l} · {}", erro.mensagem),
+            Some(l) => trf!("line {l} · {}", "linha {l} · {}", erro.mensagem),
             None => erro.mensagem.clone(),
         });
     }
@@ -573,9 +652,13 @@ pub fn secoes_da_entrada(
             if r.na_hora.contains(&s.parte) {
                 s.mudou = true;
                 s.aplicado = Some(match r.vivos {
-                    0 => format!("aplicado · {}", r.hora),
-                    1 => format!("aplicado ao vivo · {}", r.hora),
-                    n => format!("aplicado aos {n} vivos · {}", r.hora),
+                    0 => trf!("applied · {}", "aplicado · {}", r.hora),
+                    1 => trf!("applied live · {}", "aplicado ao vivo · {}", r.hora),
+                    n => trf!(
+                        "applied to {n} live agents · {}",
+                        "aplicado aos {n} vivos · {}",
+                        r.hora
+                    ),
                 });
             } else if r.para_proximos.contains(&s.parte) {
                 s.mudou = true;
@@ -614,15 +697,22 @@ impl RecargaVista {
             match n.as_slice() {
                 [] => String::new(),
                 [a] => (*a).to_owned(),
-                [init @ .., ult] => format!("{} e {ult}", init.join(", ")),
+                [init @ .., ult] => trf!("{} and {ult}", "{} e {ult}", init.join(", ")),
             }
         };
         let mut texto = String::new();
         if !self.na_hora.is_empty() {
             let alvo = match self.vivos {
-                0 => "valem na hora (nenhum vivo agora)".to_owned(),
-                1 => "valem na hora para o vivo".to_owned(),
-                n => format!("valem na hora para os {n} vivos"),
+                0 => tr(
+                    "apply at once (none alive now)",
+                    "valem na hora (nenhum vivo agora)",
+                )
+                .to_owned(),
+                1 => tr("apply at once to the live one", "valem na hora para o vivo").to_owned(),
+                n => trf!(
+                    "apply at once to the {n} live ones",
+                    "valem na hora para os {n} vivos"
+                ),
             };
             texto.push_str(&format!(" {} {alvo}", lista(&self.na_hora)));
         }
@@ -630,13 +720,18 @@ impl RecargaVista {
             if !texto.is_empty() {
                 texto.push(';');
             }
-            texto.push_str(&format!(
+            texto.push_str(&trf!(
+                " {}, for the next recruits",
                 " {}, para os próximos recrutas",
                 lista(&self.para_proximos)
             ));
         }
         texto.push('.');
-        FaixaVm::new(TomDaFaixa::Info, format!("Recarregado às {}.", self.hora)).texto(texto)
+        FaixaVm::new(
+            TomDaFaixa::Info,
+            trf!("Reloaded at {}.", "Recarregado às {}.", self.hora),
+        )
+        .texto(texto)
     }
 }
 
@@ -645,20 +740,24 @@ pub fn faixa_de_erro(e: &EntradaRegistro, vivos: u32) -> Option<FaixaVm> {
     let erro = e.erro.as_ref()?;
     let mantida = e.adaptador.is_some();
     let resto = match (mantida, vivos) {
-        (true, 0) => " O tipo segue na última versão válida e saiu do Recrutar até o arquivo carregar.".to_owned(),
-        (true, 1) => " O agente vivo deste tipo segue na última versão válida. O tipo saiu do Recrutar com o mesmo motivo.".to_owned(),
-        (true, n) => format!(" Os {n} vivos deste tipo seguem na última versão válida. O tipo saiu do Recrutar com o mesmo motivo."),
-        (false, _) => " O tipo não aparece no Recrutar até o arquivo carregar.".to_owned(),
+        (true, 0) => tr(" The type stays on the last valid version and left Recruit until the file loads.", " O tipo segue na última versão válida e saiu do Recrutar até o arquivo carregar.").to_owned(),
+        (true, 1) => tr(" The live agent of this type stays on the last valid version. The type left Recruit for the same reason.", " O agente vivo deste tipo segue na última versão válida. O tipo saiu do Recrutar com o mesmo motivo.").to_owned(),
+        (true, n) => trf!(" The {n} live agents of this type stay on the last valid version. The type left Recruit for the same reason.", " Os {n} vivos deste tipo seguem na última versão válida. O tipo saiu do Recrutar com o mesmo motivo."),
+        (false, _) => tr(" The type does not appear in Recruit until the file loads.", " O tipo não aparece no Recrutar até o arquivo carregar.").to_owned(),
     };
     let acao = match erro.linha {
-        Some(l) => format!("Abrir o arquivo na linha {l}"),
-        None => "Abrir o arquivo".to_owned(),
+        Some(l) => trf!("Open the file at line {l}", "Abrir o arquivo na linha {l}"),
+        None => tr("Open the file", "Abrir o arquivo").to_owned(),
     };
     Some(
-        FaixaVm::new(TomDaFaixa::Erro, "Não carrega.")
+        FaixaVm::new(TomDaFaixa::Erro, tr("Does not load.", "Não carrega."))
             .texto(resto)
             .complemento(match erro.linha {
-                Some(l) => format!("Linha {l}: {}.", erro.mensagem.trim_end_matches('.')),
+                Some(l) => trf!(
+                    "Line {l}: {}.",
+                    "Linha {l}: {}.",
+                    erro.mensagem.trim_end_matches('.')
+                ),
                 None => format!("{}.", erro.mensagem.trim_end_matches('.')),
             })
             .acao(acao),
@@ -705,7 +804,10 @@ pub fn texto_da_copia(original: &str, id_antigo: &str, id_novo: &str) -> String 
                 .split_once('=')
                 .map(|x| x.1.trim().trim_matches('"'))
                 .unwrap_or("");
-            saida.push_str(&format!("nome = \"{nome} (cópia)\""));
+            saida.push_str(&trf!(
+                "nome = \"{nome} (copy)\"",
+                "nome = \"{nome} (cópia)\""
+            ));
         } else {
             saida.push_str(l);
         }
@@ -777,11 +879,11 @@ pub fn passos_iniciais(prazo_pronto_s: u64) -> PassosDoTesteVm {
     PassosDoTesteVm {
         resultado: None,
         passos: vec![
-            p("Iniciou o processo"),
-            p("Sinal de pronto"),
-            p("Mandou o prompt de prova"),
-            p("Leu o estado"),
-            p("Leu custo e contexto"),
+            p(tr("Started the process", "Iniciou o processo")),
+            p(tr("Ready signal", "Sinal de pronto")),
+            p(tr("Sent the trial prompt", "Mandou o prompt de prova")),
+            p(tr("Read the state", "Leu o estado")),
+            p(tr("Read cost and context", "Leu custo e contexto")),
         ],
     }
 }

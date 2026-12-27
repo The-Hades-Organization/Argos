@@ -2,6 +2,8 @@
 
 use super::decisao::Trecho;
 use super::formato;
+use argos_core::tr;
+use argos_core::trf;
 
 /// Supervisor visto pela barra.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,16 +34,20 @@ impl BarraDeEstadoVm {
     /// "11 agentes + coordenador · 4 esperando você".
     pub fn contagem(&self) -> String {
         let agentes = match self.agentes {
-            1 => "1 agente".to_owned(),
-            n => format!("{n} agentes"),
+            1 => tr("1 agent", "1 agente").to_owned(),
+            n => trf!("{n} agents", "{n} agentes"),
         };
         let mut s = if self.com_coordenador {
-            format!("{agentes} + coordenador")
+            trf!("{agentes} + coordinator", "{agentes} + coordenador")
         } else {
             agentes
         };
         if self.esperando > 0 {
-            s.push_str(&format!(" · {} esperando você", self.esperando));
+            s.push_str(&trf!(
+                " · {} waiting for you",
+                " · {} esperando você",
+                self.esperando
+            ));
         }
         s
     }
@@ -52,14 +58,20 @@ impl BarraDeEstadoVm {
 
     /// "US$ 4,18 hoje · coordenador US$ 0,36" ou "US$ 12,40 hoje · acima de US$ 10,00".
     pub fn custo(&self) -> String {
-        let mut s = format!("{} hoje", formato::custo(self.custo_dia_usd));
+        let mut s = trf!("{} today", "{} hoje", formato::custo(self.custo_dia_usd));
         match (
             self.custo_alto(),
             self.limite_usd,
             self.custo_coordenador_usd,
         ) {
-            (true, Some(l), _) => s.push_str(&format!(" · acima de {}", formato::custo(l))),
-            (false, _, Some(c)) => s.push_str(&format!(" · coordenador {}", formato::custo(c))),
+            (true, Some(l), _) => {
+                s.push_str(&trf!(" · above {}", " · acima de {}", formato::custo(l)))
+            }
+            (false, _, Some(c)) => s.push_str(&trf!(
+                " · coordinator {}",
+                " · coordenador {}",
+                formato::custo(c)
+            )),
             _ => {}
         }
         s

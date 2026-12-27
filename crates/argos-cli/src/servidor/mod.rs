@@ -3,7 +3,7 @@
 //! - Um por usuário: o pidfile (`<estado>/argos-serve.pid`) fica com `flock` enquanto o supervisor vive.
 //! - Socket em `<estado>/argos.sock`, só do dono (0600, e o `uid` de quem conecta é conferido).
 //! - Protocolo: `argos_core::protocolo` (JSON por linha, com versão; pedido desconhecido responde erro).
-//! - Sem `--primeiro-plano`, sobe uma cópia desacoplada do terminal (`setsid`), com o log em
+//! - Sem `--foreground`, sobe uma cópia desacoplada do terminal (`setsid`), com o log em
 //!   `<estado>/argos-serve.log`, e volta quando o socket atende.
 //! - `SIGTERM`/`SIGINT`: encerramento limpo (agentes encerrados com o motivo, `SIGHUP` aos processos). `SIGHUP` é
 //!   ignorado.
@@ -13,6 +13,7 @@ mod nucleo;
 mod processo;
 pub mod tela;
 
+use argos_core::trf;
 use std::io::{BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -47,9 +48,14 @@ pub struct OpcoesServe {
 pub fn serve(o: OpcoesServe) -> Result<(), String> {
     let env = Env::from_process();
     let caminhos = Caminhos::do_ambiente(&env);
-    caminhos
-        .garantir()
-        .map_err(|e| format!("não deu para criar {}: {e}", caminhos.estado.display()))?;
+    argos_core::lang::load_shared(&env, &caminhos.preferencias());
+    caminhos.garantir().map_err(|e| {
+        trf!(
+            "could not create {}: {e}",
+            "não deu para criar {}: {e}",
+            caminhos.estado.display()
+        )
+    })?;
     if !o.primeiro_plano {
         return desacoplar(&caminhos);
     }
@@ -60,13 +66,17 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     let ouvinte = abrir_socket(&caminhos.socket())?;
     let parar = Arc::new(AtomicBool::new(false));
     for s in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
-        signal_hook::flag::register(s, parar.clone())
-            .map_err(|e| format!("não deu para tratar sinais: {e}"))?;
+        signal_hook::flag::register(s, parar.clone()).map_err(|e| {
+            trf!(
+                "could not handle signals: {e}",
+                "não deu para tratar sinais: {e}"
+            )
+        })?;
     }
     let ignorar = Arc::new(AtomicBool::new(false));
     let _ = signal_hook::flag::register(signal_hook::consts::SIGHUP, ignorar);
     eprintln!(
-        "argos serve: no ar (pid {}), socket {}",
+        "argos serve: up (pid {}), socket {}",
         std::process::id(),
         caminhos.socket().display()
     );
@@ -75,12 +85,17 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     std::thread::Builder::new()
         .name("argos-aceitar".into())
         .spawn(move || aceitar(ouvinte, n_aceitar))
-        .map_err(|e| format!("não deu para abrir a thread do socket: {e}"))?;
+        .map_err(|e| {
+            trf!(
+                "could not start the socket thread: {e}",
+                "não deu para abrir a thread do socket: {e}"
+            )
+        })?;
     while !parar.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(100));
         travar(&n).tique(&n);
     }
-    eprintln!("argos serve: encerrando");
+    eprintln!("argos serve: stopping");
     let pids = travar(&n).encerrar_tudo();
     let fim = Instant::now() + Duration::from_secs(3);
     while Instant::now() < fim && pids.iter().any(|p| processo::vivo(*p)) {
@@ -104,15 +119,27 @@ fn tomar_pidfile(c: &Caminhos) -> Result<hades_core::lock::FlockGuard, String> {
     for _ in 0..10 {
         match hades_core::lock::try_lock(&p) {
             Ok(Some(g)) => {
-                std::fs::write(&p, format!("{}\n", std::process::id()))
-                    .map_err(|e| format!("não deu para gravar {}: {e}", p.display()))?;
+                std::fs::write(&p, format!("{}\n", std::process::id())).map_err(|e| {
+                    trf!(
+                        "could not write {}: {e}",
+                        "não deu para gravar {}: {e}",
+                        p.display()
+                    )
+                })?;
                 return Ok(g);
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(format!("não deu para abrir {}: {e}", p.display())),
+            Err(e) => {
+                return Err(trf!(
+                    "could not open {}: {e}",
+                    "não deu para abrir {}: {e}",
+                    p.display()
+                ));
+            }
         }
     }
-    Err(format!(
+    Err(trf!(
+        "there is already a supervisor running (pid {})",
         "já há um supervisor no ar (pid {})",
         argos_sessao::ler_pid(c).map_or_else(|| "?".into(), |p| p.to_string())
     ))
@@ -124,7 +151,13 @@ fn abrir_socket(caminho: &Path) -> Result<UnixListener, String> {
     let antes = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
     let r = UnixListener::bind(caminho);
     rustix::process::umask(antes);
-    let l = r.map_err(|e| format!("não deu para abrir o socket {}: {e}", caminho.display()))?;
+    let l = r.map_err(|e| {
+        trf!(
+            "could not open the socket {}: {e}",
+            "não deu para abrir o socket {}: {e}",
+            caminho.display()
+        )
+    })?;
     let _ = std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(0o600));
     Ok(l)
 }
@@ -133,43 +166,76 @@ fn abrir_socket(caminho: &Path) -> Result<UnixListener, String> {
 fn desacoplar(c: &Caminhos) -> Result<(), String> {
     if let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(c) {
         eprintln!(
-            "O supervisor já está no ar (pid {}).",
-            pid.map_or_else(|| "?".into(), |p| p.to_string())
+            "{}",
+            trf!(
+                "The supervisor is already running (pid {}).",
+                "O supervisor já está no ar (pid {}).",
+                pid.map_or_else(|| "?".into(), |p| p.to_string())
+            )
         );
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|e| format!("não achei o próprio binário: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| {
+        trf!(
+            "could not find the binary itself: {e}",
+            "não achei o próprio binário: {e}"
+        )
+    })?;
     let log_caminho = c.estado.join(LOG);
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_caminho)
-        .map_err(|e| format!("não deu para abrir {}: {e}", log_caminho.display()))?;
-    let log2 = log
-        .try_clone()
-        .map_err(|e| format!("não deu para abrir {}: {e}", log_caminho.display()))?;
+        .map_err(|e| {
+            trf!(
+                "could not open {}: {e}",
+                "não deu para abrir {}: {e}",
+                log_caminho.display()
+            )
+        })?;
+    let log2 = log.try_clone().map_err(|e| {
+        trf!(
+            "could not open {}: {e}",
+            "não deu para abrir {}: {e}",
+            log_caminho.display()
+        )
+    })?;
     let mut filho = Command::new(exe)
-        .args(["serve", "--primeiro-plano", "--desacoplar"])
+        .args(["serve", "--foreground", "--detach"])
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(log2)
         .spawn()
-        .map_err(|e| format!("o supervisor não subiu: {e}"))?;
+        .map_err(|e| {
+            trf!(
+                "the supervisor did not start: {e}",
+                "o supervisor não subiu: {e}"
+            )
+        })?;
     let fim = Instant::now() + Duration::from_secs(10);
     while Instant::now() < fim {
         if let Ok(Some(st)) = filho.try_wait() {
-            return Err(format!(
+            return Err(trf!(
+                "the supervisor exited ({st}) while starting:\n{}",
                 "o supervisor saiu ({st}) ao subir:\n{}",
                 fim_do_log(&log_caminho)
             ));
         }
         if UnixStream::connect(c.socket()).is_ok() {
-            eprintln!("Supervisor no ar (pid {}).", filho.id());
+            eprintln!(
+                "{}",
+                trf!(
+                    "Supervisor running (pid {}).",
+                    "Supervisor no ar (pid {}).",
+                    filho.id()
+                )
+            );
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Err(format!(
+    Err(trf!(
+        "the supervisor did not answer in 10 s; see {}",
         "o supervisor não atendeu em 10 s; veja {}",
         log_caminho.display()
     ))
@@ -222,7 +288,10 @@ fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
             Err(ErroProtocolo::Json(e)) => {
                 Reply::Send(Box::new(MensagemServidor::evento(CorpoServidor::Erro {
                     codigo: CodigoErro::PedidoInvalido,
-                    mensagem: format!("Linha fora do protocolo: {e}"),
+                    mensagem: trf!(
+                        "Line outside the protocol: {e}",
+                        "Linha fora do protocolo: {e}"
+                    ),
                 })))
             }
         };

@@ -1,5 +1,7 @@
-//! `argos adaptadores`: listar os tipos (com o estado de cada um) e testar o contrato de um.
+//! `argos adapters`: lists the types (with the state of each) and tests the contract of one.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::time::{Duration, Instant};
 
 use argos_core::adaptador::{
@@ -17,15 +19,17 @@ use super::{
 
 #[derive(Subcommand)]
 pub enum ComandoAdaptadores {
-    /// Os tipos de agente: de fábrica e seus, prontos ou com o motivo.
+    /// The agent types: built-in and yours, ready or with the reason.
+    #[command(name = "list", alias = "listar")]
     Listar {
         #[arg(long)]
         json: bool,
     },
-    /// Sobe um agente de prova e confere cada parte do contrato.
+    /// Starts a trial agent and checks each part of the contract.
+    #[command(name = "test", alias = "testar")]
     Testar {
         id: String,
-        /// Diretório do agente de prova (padrão: o atual).
+        /// Directory of the trial agent (default: the current one).
         #[arg(long)]
         dir: Option<String>,
     },
@@ -50,22 +54,32 @@ fn listar(json: bool) -> Resultado {
         .entradas()
         .map(|e| {
             let origem = match &e.origem {
-                Origem::Fabrica => "de fábrica".to_owned(),
+                Origem::Fabrica => tr("built-in", "de fábrica").to_owned(),
                 Origem::Usuario(p) if e.tem_fabrica => {
-                    format!("seu, no lugar do de fábrica ({})", p.display())
+                    trf!(
+                        "yours, instead of the built-in one ({})",
+                        "seu, no lugar do de fábrica ({})",
+                        p.display()
+                    )
                 }
-                Origem::Usuario(p) => format!("seu ({})", p.display()),
+                Origem::Usuario(p) => trf!("yours ({})", "seu ({})", p.display()),
             };
             let (nome, estado) = match (&e.adaptador, &e.erro) {
                 (Some(a), _) => (
                     a.identidade.nome.clone(),
                     match disponibilidade(a, path.as_deref()) {
-                        Disponibilidade::Pronto { .. } => Ok("pronto".to_owned()),
+                        Disponibilidade::Pronto { .. } => Ok(tr("ready", "pronto").to_owned()),
                         Disponibilidade::Indisponivel { motivo } => Err(motivo),
                     },
                 ),
-                (None, Some(err)) => (e.id.clone(), Err(format!("não carrega: {err}"))),
-                (None, None) => (e.id.clone(), Err("não carrega".to_owned())),
+                (None, Some(err)) => (
+                    e.id.clone(),
+                    Err(trf!("does not load: {err}", "não carrega: {err}")),
+                ),
+                (None, None) => (
+                    e.id.clone(),
+                    Err(tr("does not load", "não carrega").to_owned()),
+                ),
             };
             (e.id.clone(), nome, origem, estado)
         })
@@ -99,19 +113,30 @@ fn listar(json: bool) -> Resultado {
                 origem,
                 match estado {
                     Ok(s) => s,
-                    Err(m) => format!("indisponível: {m}"),
+                    Err(m) => trf!("unavailable: {m}", "indisponível: {m}"),
                 },
             ]
         })
         .collect();
-    println!("{}", tabela(&["ID", "NOME", "ORIGEM", "ESTADO"], &t));
+    println!(
+        "{}",
+        tabela(
+            &[
+                "ID",
+                tr("NAME", "NOME"),
+                tr("SOURCE", "ORIGEM"),
+                tr("STATE", "ESTADO")
+            ],
+            &t
+        )
+    );
     Ok(())
 }
 
 fn passo(ok: Option<bool>, parte: &str, detalhe: &str) {
     let marca = match ok {
         Some(true) => "ok",
-        Some(false) => "FALHOU",
+        Some(false) => tr("FAILED", "FALHOU"),
         None => "—",
     };
     println!("{marca:>6}  {parte}: {detalhe}");
@@ -120,111 +145,149 @@ fn passo(ok: Option<bool>, parte: &str, detalhe: &str) {
 /// O que o contrato declara, parte a parte (sem processo).
 fn declarado(a: &Adaptador) {
     let mp = match &a.mandar_prompt {
-        Some(MandarPrompt::Colar { .. }) => "cola entre marcadores de colagem",
-        Some(MandarPrompt::Digitar { .. }) => "digita o texto",
-        Some(MandarPrompt::Arquivo { .. }) => "grava num arquivo e avisa",
-        Some(MandarPrompt::Argumento { .. }) => {
-            "recria o processo com o texto (não suportado ainda)"
+        Some(MandarPrompt::Colar { .. }) => tr(
+            "pastes between paste markers",
+            "cola entre marcadores de colagem",
+        ),
+        Some(MandarPrompt::Digitar { .. }) => tr("types the text", "digita o texto"),
+        Some(MandarPrompt::Arquivo { .. }) => {
+            tr("writes to a file and says so", "grava num arquivo e avisa")
         }
-        None => "não declara",
+        Some(MandarPrompt::Argumento { .. }) => tr(
+            "recreates the process with the text (not supported yet)",
+            "recria o processo com o texto (não suportado ainda)",
+        ),
+        None => tr("not declared", "não declara"),
     };
-    passo(Some(a.mandar_prompt.is_some()), "Mandar prompt", mp);
+    passo(
+        Some(a.mandar_prompt.is_some()),
+        tr("Send prompt", "Mandar prompt"),
+        mp,
+    );
     let n = a.comandos.as_ref().map_or(0, |c| c.nativos.len());
-    passo(None, "Comandos", &format!("{n} nativos"));
+    passo(
+        None,
+        tr("Commands", "Comandos"),
+        &trf!("{n} native", "{n} nativos"),
+    );
     let le = &a.ler_estado;
     let mut fontes = Vec::new();
     if le.eventos.is_some() {
-        fontes.push("eventos do diário".to_owned());
+        fontes.push(tr("journal events", "eventos do diário").to_owned());
     }
     if le.sessao.is_some() {
-        fontes.push("arquivo de sessão".to_owned());
+        fontes.push(tr("session file", "arquivo de sessão").to_owned());
     }
     if !le.tela.is_empty() {
-        fontes.push(format!("{} padrões de tela", le.tela.len()));
+        fontes.push(trf!(
+            "{} screen patterns",
+            "{} padrões de tela",
+            le.tela.len()
+        ));
     }
     if fontes.is_empty() {
-        fontes.push("só a saída do processo".into());
+        fontes.push(tr("only the exit of the process", "só a saída do processo").into());
     }
-    passo(None, "Ler estado", &fontes.join(", "));
+    passo(None, tr("Read state", "Ler estado"), &fontes.join(", "));
     let r = a.responder.as_ref();
     let mut resp = Vec::new();
     if r.is_some_and(|r| r.permissao.is_some()) {
-        resp.push("permissão");
+        resp.push(tr("permission", "permissão"));
     }
     if r.is_some_and(|r| r.pergunta.is_some()) {
-        resp.push("pergunta");
+        resp.push(tr("question", "pergunta"));
     }
     if r.is_some_and(|r| r.plano.is_some()) {
-        resp.push("plano");
+        resp.push(tr("plan", "plano"));
     }
     passo(
         None,
-        "Responder",
+        tr("Answer", "Responder"),
         &if resp.is_empty() {
-            "não declara".to_owned()
+            tr("not declared", "não declara").to_owned()
         } else {
             resp.join(", ")
         },
     );
     passo(
         None,
-        "Custo e contexto",
+        tr("Cost and context", "Custo e contexto"),
         if a.custo_contexto.is_some() {
-            "declara"
+            tr("declared", "declara")
         } else {
-            "não declara"
+            tr("not declared", "não declara")
         },
     );
     passo(
         None,
-        "Trocar modelo",
-        a.motivo_sem_troca().unwrap_or("declara"),
+        tr("Switch model", "Trocar modelo"),
+        a.motivo_sem_troca().unwrap_or(tr("declared", "declara")),
     );
 }
 
 fn testar(id: &str, dir: Option<String>) -> Resultado {
     let r = registro();
-    let e = r
-        .entrada(id)
-        .ok_or_else(|| Falha::nova(codigo::NAO_ACHOU, format!("Não há adaptador `{id}`")))?;
-    println!("Teste do adaptador {id}");
+    let e = r.entrada(id).ok_or_else(|| {
+        Falha::nova(
+            codigo::NAO_ACHOU,
+            trf!("There is no adapter `{id}`", "Não há adaptador `{id}`"),
+        )
+    })?;
+    println!(
+        "{}",
+        trf!("Test of the adapter {id}", "Teste do adaptador {id}")
+    );
     let a = match (&e.adaptador, &e.erro) {
         (Some(a), _) => {
             passo(
                 Some(true),
-                "Identidade",
-                &format!("{} (contrato {})", a.identidade.nome, a.contrato),
+                tr("Identity", "Identidade"),
+                &trf!(
+                    "{} (contract {})",
+                    "{} (contrato {})",
+                    a.identidade.nome,
+                    a.contrato
+                ),
             );
             a.clone()
         }
         (None, err) => {
-            let m = err
-                .as_ref()
-                .map_or_else(|| "não carrega".to_owned(), |e| e.to_string());
-            passo(Some(false), "Identidade", &m);
+            let m = err.as_ref().map_or_else(
+                || tr("does not load", "não carrega").to_owned(),
+                |e| e.to_string(),
+            );
+            passo(Some(false), tr("Identity", "Identidade"), &m);
             return Err(Falha::nova(
                 codigo::RECUSADO,
-                format!("O adaptador `{id}` não carrega"),
+                trf!(
+                    "The adapter `{id}` does not load",
+                    "O adaptador `{id}` não carrega"
+                ),
             ));
         }
     };
     if let Disponibilidade::Indisponivel { motivo } =
         disponibilidade(&a, std::env::var("PATH").ok().as_deref())
     {
-        passo(Some(false), "Iniciar", &motivo);
+        passo(Some(false), tr("Start", "Iniciar"), &motivo);
         return Err(Falha::nova(codigo::RECUSADO, motivo));
     }
     let dir = match dir {
         Some(d) => d,
         None => std::env::current_dir()
             .map(|d| d.to_string_lossy().into_owned())
-            .map_err(|e| Falha::nova(codigo::FALHA, format!("diretório atual: {e}")))?,
+            .map_err(|e| {
+                Falha::nova(
+                    codigo::FALHA,
+                    trf!("current directory: {e}", "diretório atual: {e}"),
+                )
+            })?,
     };
     let mut c = conectar(true)?;
     let pedido = PedidoRecrutar {
         adaptador: id.to_owned(),
         dir,
-        nome: Some(format!("teste de {id}")),
+        nome: Some(trf!("test of {id}", "teste de {id}")),
         ..Default::default()
     };
     let sessao = match c.pedir(CorpoPedido::Recrutar { pedido }) {
@@ -232,7 +295,7 @@ fn testar(id: &str, dir: Option<String>) -> Resultado {
         Ok(outro) => return Err(inesperada(&outro)),
         Err(e) => {
             let f: Falha = e.into();
-            passo(Some(false), "Iniciar", &f.mensagem);
+            passo(Some(false), tr("Start", "Iniciar"), &f.mensagem);
             return Err(f);
         }
     };
@@ -260,20 +323,28 @@ fn testar(id: &str, dir: Option<String>) -> Resultado {
         Some(Ok(t)) => {
             passo(
                 Some(true),
-                "Iniciar",
-                &format!("sessão {sessao}, pronto em {:.1} s", t.as_secs_f32()).replace('.', ","),
+                tr("Start", "Iniciar"),
+                &trf!(
+                    "session {sessao}, ready in {} s",
+                    "sessão {sessao}, pronto em {} s",
+                    argos_core::decimal(t.as_secs_f64(), 1)
+                ),
             );
             true
         }
         Some(Err(m)) => {
-            passo(Some(false), "Iniciar", m);
+            passo(Some(false), tr("Start", "Iniciar"), m);
             false
         }
         None => {
             passo(
                 Some(false),
-                "Iniciar",
-                &format!("sem sinal de pronto em {} s", a.iniciar.prazo_pronto_s),
+                tr("Start", "Iniciar"),
+                &trf!(
+                    "no ready signal in {} s",
+                    "sem sinal de pronto em {} s",
+                    a.iniciar.prazo_pronto_s
+                ),
             );
             false
         }
@@ -287,15 +358,19 @@ fn testar(id: &str, dir: Option<String>) -> Resultado {
         sessao: sessao.clone(),
     });
     println!(
-        "Custo do teste: {}",
-        custo.map_or_else(|| "não informado".to_owned(), dolares)
+        "{}",
+        trf!(
+            "Cost of the test: {}",
+            "Custo do teste: {}",
+            custo.map_or_else(|| tr("not reported", "não informado").to_owned(), dolares)
+        )
     );
     if ok_iniciar {
         Ok(())
     } else {
         Err(Falha::nova(
             codigo::RECUSADO,
-            format!("O teste de `{id}` falhou"),
+            trf!("The test of `{id}` failed", "O teste de `{id}` falhou"),
         ))
     }
 }

@@ -2,6 +2,8 @@
 //! do contrato é conferido na passagem do tempo ([`Nucleo::tique`]): iniciou o processo, sinal de pronto, mandou o
 //! prompt de prova, leu o estado, leu custo e contexto. O fim traz o custo lido e encerra o agente de prova.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,7 +17,7 @@ use argos_core::protocolo::{
 use super::{Compartilhado, Falha, Nucleo, falha, processo};
 
 /// O prompt de prova: curto, que qualquer agente responde e que num shell só imprime uma linha.
-pub const PROMPT_DE_PROVA: &str = "echo responda só: ok";
+pub const PROMPT_DE_PROVA: &str = "echo reply only: ok";
 /// Quanto esperar o estado mudar depois do prompt de prova.
 const PRAZO_ESTADO: Duration = Duration::from_secs(30);
 /// Quanto esperar custo ou contexto aparecerem, quando o adaptador declara.
@@ -50,7 +52,7 @@ fn passo(
 }
 
 fn segundos(d: Duration) -> String {
-    format!("{:.1} s", d.as_secs_f32()).replace('.', ",")
+    format!("{} s", argos_core::decimal(d.as_secs_f64(), 1))
 }
 
 /// Resultado de olhar o teste uma vez.
@@ -90,7 +92,11 @@ impl Nucleo {
                 std::fs::create_dir_all(&d).map_err(|e| {
                     falha(
                         CodigoErro::Interno,
-                        format!("Não deu para criar {}: {e}", d.display()),
+                        trf!(
+                            "Could not create {}: {e}",
+                            "Não deu para criar {}: {e}",
+                            d.display()
+                        ),
                     )
                 })?;
                 d.to_string_lossy().into_owned()
@@ -100,7 +106,7 @@ impl Nucleo {
         let pedido = PedidoRecrutar {
             adaptador: adaptador.to_owned(),
             dir,
-            nome: Some(format!("teste de {adaptador}")),
+            nome: Some(trf!("test of {adaptador}", "teste de {adaptador}")),
             ..Default::default()
         };
         let sessao = self.recrutar_com(n, pedido, false, true)?;
@@ -122,7 +128,7 @@ impl Nucleo {
                 0,
                 SituacaoPasso::Feito,
                 Some(inicio),
-                Some(format!("sessão {sessao}")),
+                Some(trf!("session {sessao}", "sessão {sessao}")),
             ),
         );
         self.mandar_passo(&id, passo(1, SituacaoPasso::Rodando, None, None));
@@ -134,20 +140,23 @@ impl Nucleo {
         let Some(t) = self.testes.get(teste) else {
             return Err(falha(
                 CodigoErro::PedidoInvalido,
-                format!("Não há teste `{teste}` em curso"),
+                trf!(
+                    "There is no test `{teste}` in course",
+                    "Não há teste `{teste}` em curso"
+                ),
             ));
         };
         let mut passos = vec![passo(
             t.passo,
             SituacaoPasso::Falhou,
             Some(t.passo_desde),
-            Some("Parado por você".into()),
+            Some(tr("Stopped by you", "Parado por você").into()),
         )];
         passos.extend(
             ((t.passo + 1)..PASSOS_DO_TESTE)
                 .map(|i| passo(i, SituacaoPasso::NaoTestado, None, None)),
         );
-        self.terminar_teste(teste, passos, false, "Parado".into());
+        self.terminar_teste(teste, passos, false, tr("Stopped", "Parado").into());
         Ok(CorpoServidor::Ok)
     }
 
@@ -203,7 +212,7 @@ impl Nucleo {
             }
         }
         self.publicar(&t.sessao);
-        self.encerrar_sessao(&t.sessao, "Fim do teste".into());
+        self.encerrar_sessao(&t.sessao, tr("End of the test", "Fim do teste").into());
         self.gerais(CorpoServidor::FimDoTeste {
             teste: teste.to_owned(),
             adaptador: t.adaptador.id().to_owned(),
@@ -240,7 +249,14 @@ impl Nucleo {
         };
         let (sessao, a, desde) = (t.sessao.clone(), t.adaptador.clone(), t.passo_desde);
         let Some(s) = self.sessoes.get(&sessao) else {
-            return self.falhar(id, "o agente de prova sumiu do supervisor".into());
+            return self.falhar(
+                id,
+                tr(
+                    "the trial agent disappeared from the supervisor",
+                    "o agente de prova sumiu do supervisor",
+                )
+                .into(),
+            );
         };
         let e = s.maquina.estado().clone();
         if let Estado::Erro { motivo } | Estado::Encerrado { motivo } = &e.estado
@@ -255,7 +271,11 @@ impl Nucleo {
                     if desde.elapsed() > prazo {
                         return self.falhar(
                             id,
-                            format!("sem sinal de pronto em {} s", a.iniciar.prazo_pronto_s),
+                            trf!(
+                                "no ready signal in {} s",
+                                "sem sinal de pronto em {} s",
+                                a.iniciar.prazo_pronto_s
+                            ),
                         );
                     }
                     return Andou::Nada;
@@ -264,7 +284,11 @@ impl Nucleo {
                     1,
                     SituacaoPasso::Feito,
                     Some(desde),
-                    Some(format!("pronto em {}", segundos(desde.elapsed()))),
+                    Some(trf!(
+                        "ready in {}",
+                        "pronto em {}",
+                        segundos(desde.elapsed())
+                    )),
                 );
                 if a.mandar_prompt.is_none() {
                     // Sem "Mandar prompt" não há como provocar o estado: os passos seguintes não se testam.
@@ -275,13 +299,17 @@ impl Nucleo {
                                 2,
                                 SituacaoPasso::NaoTestado,
                                 None,
-                                Some("o adaptador não declara".into()),
+                                Some(
+                                    tr("not declared by the adapter", "o adaptador não declara")
+                                        .into(),
+                                ),
                             ),
                             passo(3, SituacaoPasso::NaoTestado, None, None),
                             passo(4, SituacaoPasso::NaoTestado, None, None),
                         ],
                         ok: true,
-                        mensagem: "Passou (sem Mandar prompt)".into(),
+                        mensagem: tr("Passed (without Send prompt)", "Passou (sem Mandar prompt)")
+                            .into(),
                     };
                 }
                 let agora = Instant::now();
@@ -300,7 +328,7 @@ impl Nucleo {
                             passo(4, SituacaoPasso::NaoTestado, None, None),
                         ],
                         ok: false,
-                        mensagem: "Falhou".into(),
+                        mensagem: tr("Failed", "Falhou").into(),
                     };
                 }
                 let t = self.testes.get_mut(id).expect("teste");
@@ -324,7 +352,8 @@ impl Nucleo {
                     if desde.elapsed() > PRAZO_ESTADO {
                         return self.falhar(
                             id,
-                            format!(
+                            trf!(
+                                "the state did not change in {} s after the prompt",
                                 "o estado não mudou em {} s depois do prompt",
                                 PRAZO_ESTADO.as_secs()
                             ),
@@ -333,13 +362,13 @@ impl Nucleo {
                     return Andou::Nada;
                 }
                 let palavra = match &e.estado {
-                    Estado::Trabalhando => "trabalhando",
-                    Estado::Ocioso => "ocioso",
-                    Estado::EsperandoVoce { .. } => "esperando você",
-                    _ => "outro",
+                    Estado::Trabalhando => tr("working", "trabalhando"),
+                    Estado::Ocioso => tr("idle", "ocioso"),
+                    Estado::EsperandoVoce { .. } => tr("waiting for you", "esperando você"),
+                    _ => tr("other", "outro"),
                 };
                 let detalhe = if e.inferido {
-                    format!("{palavra} (inferido)")
+                    trf!("{palavra} (inferred)", "{palavra} (inferido)")
                 } else {
                     palavra.to_owned()
                 };
@@ -352,11 +381,14 @@ impl Nucleo {
                                 4,
                                 SituacaoPasso::NaoTestado,
                                 None,
-                                Some("o adaptador não declara".into()),
+                                Some(
+                                    tr("not declared by the adapter", "o adaptador não declara")
+                                        .into(),
+                                ),
                             ),
                         ],
                         ok: true,
-                        mensagem: "Passou".into(),
+                        mensagem: tr("Passed", "Passou").into(),
                     };
                 }
                 let t = self.testes.get_mut(id).expect("teste");
@@ -367,14 +399,14 @@ impl Nucleo {
             _ => {
                 if e.custo_usd.is_some() || e.contexto.is_some() {
                     let d = match (e.custo_usd, e.contexto.as_ref()) {
-                        (Some(c), _) => format!("US$ {c:.3}").replace('.', ","),
-                        (None, Some(_)) => "contexto lido".into(),
+                        (Some(c), _) => format!("US$ {}", argos_core::decimal(c, 3)),
+                        (None, Some(_)) => tr("context read", "contexto lido").into(),
                         _ => String::new(),
                     };
                     return Andou::Fim {
                         passos: vec![passo(4, SituacaoPasso::Feito, Some(desde), Some(d))],
                         ok: true,
-                        mensagem: "Passou".into(),
+                        mensagem: tr("Passed", "Passou").into(),
                     };
                 }
                 if desde.elapsed() > PRAZO_CUSTO {
@@ -383,13 +415,14 @@ impl Nucleo {
                             4,
                             SituacaoPasso::Falhou,
                             Some(desde),
-                            Some(format!(
+                            Some(trf!(
+                                "declares cost and context, but nothing was read in {} s",
                                 "declara custo e contexto, mas nada foi lido em {} s",
                                 PRAZO_CUSTO.as_secs()
                             )),
                         )],
                         ok: false,
-                        mensagem: "Falhou".into(),
+                        mensagem: tr("Failed", "Falhou").into(),
                     };
                 }
                 Andou::Nada
@@ -414,7 +447,7 @@ impl Nucleo {
         Andou::Fim {
             passos,
             ok: false,
-            mensagem: "Falhou".into(),
+            mensagem: tr("Failed", "Falhou").into(),
         }
     }
 }

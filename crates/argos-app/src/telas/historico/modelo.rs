@@ -1,6 +1,8 @@
 //! Histórico sem gpui: os agentes encerrados e as convocações, por dia, com filtro por squad e por texto, o que
 //! cada agente fez e quanto custou.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 
 use argos_core::canvas::EntradaHistorico;
@@ -91,7 +93,7 @@ pub fn dia_local(ms: i64, fuso_s: i64) -> i64 {
 pub fn duracao(ms: i64) -> String {
     let min = ms / 60_000;
     match min {
-        0 => "menos de 1 min".into(),
+        0 => tr("less than 1 min", "menos de 1 min").into(),
         m if m < 60 => format!("{m} min"),
         m if m % 60 == 0 => format!("{} h", m / 60),
         m => format!("{} h {} min", m / 60, m % 60),
@@ -100,8 +102,10 @@ pub fn duracao(ms: i64) -> String {
 
 fn problema(motivo: &str) -> bool {
     let m = motivo.to_lowercase();
+    // The history keeps the text of the language it was written in.
     [
-        "erro", "falh", "crédito", "credito", "morreu", "caiu", "limite",
+        "erro", "falh", "crédito", "credito", "morreu", "caiu", "limite", "fail", "credit", "died",
+        "limit", "crash",
     ]
     .iter()
     .any(|p| m.contains(p))
@@ -203,8 +207,8 @@ pub fn dias(
             itens.sort_by_key(|i| std::cmp::Reverse(i.fim(h)));
             DiaDoHistorico {
                 titulo: match hoje - d {
-                    0 => "Hoje".into(),
-                    1 => "Ontem".into(),
+                    0 => tr("Today", "Hoje").into(),
+                    1 => tr("Yesterday", "Ontem").into(),
                     _ => crate::telas::squads::modelo::dia(d * 86_400_000),
                 },
                 custo: dinheiro(custo),
@@ -242,14 +246,14 @@ pub fn resumo(d: &[DiaDoHistorico], h: &[EntradaHistorico], f: &FiltroDoHistoric
         .filter_map(|e| e.custo_usd)
         .sum();
     let a = if agentes == 1 {
-        "1 agente".to_owned()
+        tr("1 agent", "1 agente").to_owned()
     } else {
-        format!("{agentes} agentes")
+        trf!("{agentes} agents", "{agentes} agentes")
     };
     let c = match convs {
         0 => String::new(),
-        1 => " · 1 convocação".to_owned(),
-        n => format!(" · {n} convocações"),
+        1 => tr(" · 1 summons", " · 1 convocação").to_owned(),
+        n => trf!(" · {n} summons", " · {n} convocações"),
     };
     format!("{a}{c} · {}", dinheiro(custo))
 }

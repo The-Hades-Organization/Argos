@@ -1,5 +1,7 @@
 //! Planta do squad: os papéis propostos, tracejados (ainda não existem), com cabos rotulados entre eles.
 
+use argos_core::tr;
+use argos_core::trf;
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px,
@@ -77,7 +79,7 @@ impl RenderOnce for PapelDaPlanta {
                             .size(px(10.0))
                             .color(t.text_muted),
                     )
-                    .child("A recrutar"),
+                    .child(tr("To recruit", "A recrutar")),
             )
         } else {
             cab.child(
@@ -111,8 +113,8 @@ impl RenderOnce for PapelDaPlanta {
         let mut corpo = coluna(4.0)
             .px(px(12.0))
             .py(px(10.0))
-            .child(par("Modelo", &vm.modelo, true))
-            .child(par("Entrega", &vm.entrega, false));
+            .child(par(tr("Model", "Modelo"), &vm.modelo, true))
+            .child(par(tr("Delivers", "Entrega"), &vm.entrega, false));
         if let EstadoDoPapel::Mudou { era } = &vm.estado {
             corpo = corpo.child(
                 div()
@@ -123,7 +125,10 @@ impl RenderOnce for PapelDaPlanta {
                     .text_color(t.info)
                     .estilo(tipo::CAPTION)
                     .peso(500.0)
-                    .child(SharedString::from(format!("Mudou · era {era}"))),
+                    .child(SharedString::from(trf!(
+                        "Changed · was {era}",
+                        "Mudou · era {era}"
+                    ))),
             );
         }
         let mut c = div()
@@ -142,9 +147,12 @@ impl RenderOnce for PapelDaPlanta {
             .border_dashed()
             .border_color(fio)
             .role(Role::Group)
-            .aria_label(format!(
+            .aria_label(trf!(
+                "Proposed role {}, {}, {}",
                 "Papel proposto {}, {}, {}",
-                vm.papel, vm.tipo, vm.modelo
+                vm.papel,
+                vm.tipo,
+                vm.modelo
             ))
             .child(cab)
             .child(corpo);

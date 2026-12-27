@@ -1,5 +1,6 @@
 //! Seção do contrato: uma das oito partes do adaptador, com quando vale e o que muda se faltar.
 
+use argos_core::tr;
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
 use hades_ui::{Icon, IconName};
 
@@ -37,7 +38,7 @@ impl RenderOnce for SecaoDoContrato {
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
                     .text_color(t.text_muted)
-                    .child("opcional"),
+                    .child(tr("optional", "opcional")),
             );
         }
         titulo = titulo.child(div().flex_1());
@@ -79,7 +80,7 @@ impl RenderOnce for SecaoDoContrato {
                         div()
                             .peso(600.0)
                             .text_color(t.text)
-                            .child("Não declarada.\u{a0}"),
+                            .child(tr("Not declared.\u{a0}", "Não declarada.\u{a0}")),
                     )
                     .child(vm.parte.consequencia_se_ausente()),
             );

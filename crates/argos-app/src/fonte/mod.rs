@@ -150,7 +150,7 @@ pub enum Evento {
         codigo: CodigoErro,
         mensagem: String,
     },
-    /// O canvas enquadra o alvo (proposta de enquadrar aceita, `argos enquadrar`, convocação nova).
+    /// O canvas enquadra o alvo (proposta de enquadrar aceita, `argos frame`, convocação nova).
     Enquadrar(AlvoEnquadrar),
     /// Um arquivo de adaptador mudou: a recarga lida pelo app e a frase do supervisor.
     AdaptadorRecarregado {

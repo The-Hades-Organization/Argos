@@ -1,6 +1,8 @@
 //! View-models dos squads: planta, paleta, faixa recolhida e balão de tarefa.
 
 use super::agente::EstadoDoAgente;
+use argos_core::tr;
+use argos_core::trf;
 
 /// Estado de um nó tracejado da planta.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,8 +143,8 @@ impl BalaoDeTarefaVm {
     /// "Convocar 4", ou "Tentar de novo" depois de erro.
     pub fn rotulo_da_acao(&self) -> String {
         match self.estado {
-            EstadoDoBalao::Erro(_) => "Tentar de novo".to_owned(),
-            _ => format!("Convocar {}", self.membros),
+            EstadoDoBalao::Erro(_) => tr("Try again", "Tentar de novo").to_owned(),
+            _ => trf!("Summon {}", "Convocar {}", self.membros),
         }
     }
 

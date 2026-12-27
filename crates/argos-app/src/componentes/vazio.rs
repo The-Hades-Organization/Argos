@@ -1,5 +1,6 @@
 //! Vazio: lista (tracejado), canvas na primeira vez, canvas enxuto e tela de falha.
 
+use argos_core::tr;
 use std::rc::Rc;
 
 use gpui::{
@@ -62,7 +63,7 @@ impl RenderOnce for Vazio {
         let t = tema(cx);
         let id = self.id;
         let recrutar = |ao: Option<AoClicar>| {
-            let mut b = Botao::new((id.clone(), "recrutar"), "Recrutar")
+            let mut b = Botao::new((id.clone(), "recrutar"), tr("Recruit", "Recrutar"))
                 .primaria()
                 .tecla("R")
                 .vao_do_foco(t.surface);
@@ -136,9 +137,9 @@ impl RenderOnce for Vazio {
                 .pt(px(28.0))
                 .pb(px(24.0))
                 .gap(px(8.0))
-                .child(grande("Nenhum agente ainda".into(), (24.0, 30.0)))
+                .child(grande(tr("No agents yet", "Nenhum agente ainda").into(), (24.0, 30.0)))
                 .child(frase(
-                    "Cada agente roda num terminal aqui no canvas. Os tipos de fábrica já estão prontos."
+                    tr("Each agent runs in a terminal here on the canvas. The built-in types are ready to use.", "Cada agente roda num terminal aqui no canvas. Os tipos de fábrica já estão prontos.")
                         .into(),
                 ))
                 .child(
@@ -151,7 +152,7 @@ impl RenderOnce for Vazio {
                             div()
                                 .estilo(tipo::SMALL)
                                 .text_color(t.text_muted)
-                                .child("Ou peça ao coordenador, na coluna ao lado:"),
+                                .child(tr("Or ask the coordinator, in the column beside:", "Ou peça ao coordenador, na coluna ao lado:")),
                         )
                         .child(
                             div()
@@ -227,22 +228,22 @@ impl RenderOnce for Vazio {
                         .text_color(t.text)
                         .child(SharedString::from(s))
                 };
-                let mut copiar = Botao::new((id.clone(), "copiar"), "Copiar")
+                let mut copiar = Botao::new((id.clone(), "copiar"), tr("Copy", "Copiar"))
                     .fantasma()
                     .tamanho(Tamanho::Xs)
                     .com_icone(IconName::Copy)
-                    .nome_acessivel("Copiar o caminho do log");
+                    .nome_acessivel(tr("Copy the path of the log", "Copiar o caminho do log"));
                 if let Some(f) = self.ao_copiar {
                     copiar = copiar.ao_clicar(move |e, w, cx| f(e, w, cx));
                 }
-                let mut tentar = Botao::new((id.clone(), "tentar"), "Tentar de novo")
+                let mut tentar = Botao::new((id.clone(), "tentar"), tr("Try again", "Tentar de novo"))
                     .primaria()
                     .tecla("Enter")
                     .vao_do_foco(t.surface);
                 if let Some(f) = self.ao_agir {
                     tentar = tentar.ao_clicar(move |e, w, cx| f(e, w, cx));
                 }
-                let mut abrir = Botao::new((id.clone(), "abrir-log"), "Abrir o log").vao_do_foco(t.surface);
+                let mut abrir = Botao::new((id.clone(), "abrir-log"), tr("Open the log", "Abrir o log")).vao_do_foco(t.surface);
                 if let Some(f) = self.ao_secundario {
                     abrir = abrir.ao_clicar(move |e, w, cx| f(e, w, cx));
                 }
@@ -274,7 +275,7 @@ impl RenderOnce for Vazio {
                     .child(
                         coluna(10.0)
                             .mt(px(8.0))
-                            .child(linha(0.0).items_start().child(rotulo("Motivo")).child(valor(motivo)))
+                            .child(linha(0.0).items_start().child(rotulo(tr("Reason", "Motivo"))).child(valor(motivo)))
                             .child(
                                 linha(0.0)
                                     .items_start()

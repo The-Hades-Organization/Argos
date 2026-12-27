@@ -23,6 +23,7 @@ vt100 = "0.18"
 signal-hook = "0.3"
 
 [dev-dependencies]
+argos-core = { path = "../argos-core", features = ["portuguese-by-default"] }
 tempfile.workspace = true
 
 [lints]

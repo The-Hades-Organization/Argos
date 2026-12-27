@@ -8,6 +8,7 @@ pub mod caminhos;
 pub mod canvas;
 pub mod diario;
 pub mod estado;
+pub mod lang;
 pub mod preferences;
 pub mod proposta;
 pub mod protocolo;
@@ -15,6 +16,7 @@ pub mod responder;
 pub mod squad;
 
 pub use hades_core::Env;
+pub use lang::{decimal, tr};
 
 /// Agora, em ms desde a época, pelo relógio do Hades-Core (`HADES_NOW` fixa o instante nos testes).
 pub fn agora_ms(env: &Env) -> Result<i64, hades_core::clock::ClockError> {

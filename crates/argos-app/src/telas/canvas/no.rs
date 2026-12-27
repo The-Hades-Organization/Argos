@@ -2,6 +2,8 @@
 //! desenhada com cada medida multiplicada pelo zoom, com o terminal vivo no corpo, o cabeçalho que arrasta e o
 //! rodapé que vira campo de prompt ou "Teclado no terminal". E a célula do zoom distante.
 
+use argos_core::tr;
+use argos_core::trf;
 use gpui::{
     AnyElement, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Role, SharedString, StatefulInteractiveElement, Styled, div, px,
@@ -86,7 +88,7 @@ fn indicador_com(
             div()
                 .font_weight(FontWeight(400.0))
                 .text_color(t.text_muted)
-                .child("(inferido)"),
+                .child(tr("(inferred)", "(inferido)")),
         );
     }
     l
@@ -207,7 +209,7 @@ pub fn no_de_agente(
                         .size(s(12.0))
                         .color(t.text_muted),
                 )
-                .child(SharedString::from(format!("às {hora}"))),
+                .child(SharedString::from(trf!("at {hora}", "às {hora}"))),
         );
     }
     if let Some(extra) = partes.cabecalho_extra {
@@ -244,7 +246,10 @@ pub fn no_de_agente(
                 .text_color(t.term_fg)
                 .estilo_z(tipo::CAPTION, z)
                 .font_weight(FontWeight(400.0))
-                .child(format!("Parado na tela de {hora} · não aceita digitação")),
+                .child(trf!(
+                    "Stopped at the screen of {hora} · does not take typing",
+                    "Parado na tela de {hora} · não aceita digitação"
+                )),
         );
     }
 
@@ -273,7 +278,7 @@ pub fn no_de_agente(
             .text_color(t.text)
             .whitespace_nowrap()
             .overflow_hidden()
-            .child("Teclado no terminal")
+            .child(tr("Keyboard in the terminal", "Teclado no terminal"))
             .child(div().flex_1())
             .child(
                 linha_z(4.0, z)
@@ -281,7 +286,10 @@ pub fn no_de_agente(
                     .text_color(t.text_muted)
                     .child(Tecla::new("Ctrl"))
                     .child(Tecla::new("]"))
-                    .child("ou clique fora volta ao canvas"),
+                    .child(tr(
+                        "or a click outside goes back to the canvas",
+                        "ou clique fora volta ao canvas",
+                    )),
             )
             .into_any_element(),
         Rodape::Normal => {
@@ -312,7 +320,7 @@ pub fn no_de_agente(
                 }
             } else if encerrado {
                 if let Some(c) = vm.rodape_custo() {
-                    r = r.child(SharedString::from(format!("{c} no total")));
+                    r = r.child(SharedString::from(trf!("{c} in total", "{c} no total")));
                 }
             } else {
                 let cheio = vm.contexto.quase_cheio();
@@ -485,7 +493,7 @@ pub fn no_proposto(
         .border_dashed()
         .border_color(t.border_hover)
         .role(Role::Group)
-        .aria_label(format!("{nome}, a recrutar"))
+        .aria_label(trf!("{nome}, to recruit", "{nome}, a recrutar"))
         .child(
             linha_z(8.0, z)
                 .px(s(10.0))
@@ -503,7 +511,7 @@ pub fn no_proposto(
                 )
                 .child(indicador(
                     ElementId::Name(SharedString::from(format!("proposto-{nome}"))),
-                    &EstadoDoAgente::new(Estado::Iniciando).rotulo("A recrutar"),
+                    &EstadoDoAgente::new(Estado::Iniciando).rotulo(tr("To recruit", "A recrutar")),
                     false,
                     z,
                     t,
@@ -516,8 +524,8 @@ pub fn no_proposto(
                 .gap(s(4.0))
                 .px(s(10.0))
                 .py(s(10.0))
-                .child(rotulo("Tipo", tipo_txt))
-                .child(rotulo("Pasta", pasta)),
+                .child(rotulo(tr("Type", "Tipo"), tipo_txt))
+                .child(rotulo(tr("Folder", "Pasta"), pasta)),
         )
         .into_any_element()
 }

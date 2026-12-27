@@ -6,6 +6,8 @@
 //! changes, [`parse`] is where the older ones are brought up. A newer one is refused by reads and writes alike:
 //! guessing at it could drop what a newer Argos saved.
 
+use crate::lang::tr;
+use crate::trf;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -53,17 +55,39 @@ impl std::fmt::Display for ErroGravacao {
         match self {
             ErroGravacao::Conflito { em_disco, .. } => write!(
                 f,
-                "o canvas foi gravado por outro (revisão {}) enquanto você mexia",
-                em_disco.revisao
+                "{}",
+                trf!(
+                    "the canvas was saved by someone else (revision {}) while you were changing it",
+                    "o canvas foi gravado por outro (revisão {}) enquanto você mexia",
+                    em_disco.revisao
+                )
             ),
             ErroGravacao::DiscoIlegivel { erro } => {
-                write!(f, "o canvas salvo está ilegível: {erro}")
+                write!(
+                    f,
+                    "{}",
+                    trf!(
+                        "the saved canvas cannot be read: {erro}",
+                        "o canvas salvo está ilegível: {erro}"
+                    )
+                )
             }
             ErroGravacao::VersaoMaior { versao } => write!(
                 f,
-                "o canvas salvo é da versão {versao}, mais nova que esta ({VERSAO_CANVAS})"
+                "{}",
+                trf!(
+                    "the saved canvas is of version {versao}, newer than this one ({VERSAO_CANVAS})",
+                    "o canvas salvo é da versão {versao}, mais nova que esta ({VERSAO_CANVAS})"
+                )
             ),
-            ErroGravacao::Io(e) => write!(f, "não deu para gravar o canvas: {e}"),
+            ErroGravacao::Io(e) => write!(
+                f,
+                "{}",
+                trf!(
+                    "could not save the canvas: {e}",
+                    "não deu para gravar o canvas: {e}"
+                )
+            ),
         }
     }
 }
@@ -222,8 +246,9 @@ impl ArquivoCanvas {
 
     /// Goes back to the last good copy (the owner's choice in the unreadable canvas banner).
     pub fn restaurar_ultima_boa(&self) -> Result<Canvas, ErroGravacao> {
-        let boa = ler_canvas(&self.caminho_ultima_boa())?
-            .ok_or_else(|| ErroGravacao::Io("não há cópia boa".into()))?;
+        let boa = ler_canvas(&self.caminho_ultima_boa())?.ok_or_else(|| {
+            ErroGravacao::Io(tr("there is no good copy", "não há cópia boa").into())
+        })?;
         self.substituir(&boa)
     }
 }

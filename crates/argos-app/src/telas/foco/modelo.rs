@@ -1,6 +1,8 @@
 //! O foco de um agente, sem gpui: o que a fonte entrega do agente, o que o dono lembra (linha e pendência
 //! recolhidas), a busca na saída, o dispensar com 5 s para desfazer e a troca de modelo com prazo.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::time::{Duration, Instant};
 
 use crate::modelo::{DecisaoVm, DetalhesVm, EstadoDoAgente, LinhaDaSessaoVm, LinhaDeTerminal};
@@ -88,13 +90,25 @@ impl AgenteEmFoco {
     /// Por que "Trocar modelo" não abre, se for o caso.
     pub fn motivo_sem_troca(&self) -> Option<String> {
         if self.encerrado.is_some() {
-            Some("O agente encerrou".to_owned())
+            Some(tr("The agent ended", "O agente encerrou").to_owned())
         } else if self.reconectando {
-            Some("O supervisor não responde".to_owned())
+            Some(
+                tr(
+                    "The supervisor does not respond",
+                    "O supervisor não responde",
+                )
+                .to_owned(),
+            )
         } else if let Some(m) = &self.troca.motivo_sem_troca {
             Some(m.clone())
         } else if self.troca.modelos.len() < 2 {
-            Some("O adaptador declara um modelo só".to_owned())
+            Some(
+                tr(
+                    "The adapter declares a single model",
+                    "O adaptador declara um modelo só",
+                )
+                .to_owned(),
+            )
         } else {
             None
         }
@@ -116,11 +130,19 @@ pub fn milhar(n: u64) -> String {
 
 /// "4 812 linhas · no fim".
 pub fn contagem_de_linhas(total: u64, no_fim: bool) -> String {
-    let l = if total == 1 { "linha" } else { "linhas" };
-    if no_fim {
-        format!("{} {l} · no fim", milhar(total))
+    let l = if total == 1 {
+        tr("line", "linha")
     } else {
-        format!("{} {l} · rolado para cima", milhar(total))
+        tr("lines", "linhas")
+    };
+    if no_fim {
+        trf!("{} {l} · at the end", "{} {l} · no fim", milhar(total))
+    } else {
+        trf!(
+            "{} {l} · scrolled up",
+            "{} {l} · rolado para cima",
+            milhar(total)
+        )
     }
 }
 
@@ -180,10 +202,10 @@ impl Busca {
     /// "3 de 41"; "0 de 0" sem achado.
     pub fn contador(&self) -> String {
         if self.achados.is_empty() {
-            "0 de 0".to_owned()
+            tr("0 of 0", "0 de 0").to_owned()
         } else {
             // Conta de cima para baixo, como o dono lê.
-            format!("{} de {}", self.atual + 1, self.achados.len())
+            trf!("{} of {}", "{} de {}", self.atual + 1, self.achados.len())
         }
     }
 
@@ -216,7 +238,8 @@ impl Dispensa {
 
     /// "autor dispensado · encerra em 4 s".
     pub fn texto(&self, agora: Instant) -> String {
-        format!(
+        trf!(
+            "{} dismissed · ends in {} s",
             "{} dispensado · encerra em {} s",
             self.nome,
             self.restante_s(agora).max(1)
@@ -316,7 +339,12 @@ impl Lembrado {
 /// Posição do agente na fila de quem espera: "1 de 4 esperando".
 pub fn posicao_na_fila(fila: &[String], agente: &str) -> Option<String> {
     let i = fila.iter().position(|a| a == agente)?;
-    Some(format!("{} de {} esperando", i + 1, fila.len()))
+    Some(trf!(
+        "{} of {} waiting",
+        "{} de {} esperando",
+        i + 1,
+        fila.len()
+    ))
 }
 
 #[cfg(test)]

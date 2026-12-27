@@ -6,6 +6,8 @@
 
 pub mod modelo;
 
+use argos_core::tr;
+use argos_core::trf;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -121,8 +123,12 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         return centralizado(Vazio::new(
             "foco-vazio",
             &VazioVm::Lista {
-                titulo: "Nenhum agente em foco".into(),
-                texto: "Selecione um nó no canvas e aperte F.".into(),
+                titulo: tr("No agent in focus", "Nenhum agente em foco").into(),
+                texto: tr(
+                    "Select a node on the canvas and press F.",
+                    "Selecione um nó no canvas e aperte F.",
+                )
+                .into(),
                 acao: None,
             },
         ));
@@ -137,7 +143,11 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         .size_full()
         .bg(t.surface)
         .role(Role::Region)
-        .aria_label(SharedString::from(format!("Foco de {}", a.nome)))
+        .aria_label(SharedString::from(trf!(
+            "Focus of {}",
+            "Foco de {}",
+            a.nome
+        )))
         .child(cabecalho(
             estado,
             a,
@@ -149,12 +159,21 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         modelo, anterior, ..
     }) = &f.troca
     {
-        let mut vm = FaixaVm::new(TomDaFaixa::Aviso, "A troca de modelo não confirmou.")
-            .texto(format!(" O pedido de {modelo} não pegou no prazo"));
+        let mut vm = FaixaVm::new(
+            TomDaFaixa::Aviso,
+            tr(
+                "The model switch was not confirmed.",
+                "A troca de modelo não confirmou.",
+            ),
+        )
+        .texto(trf!(
+            " The request for {modelo} did not take effect in time",
+            " O pedido de {modelo} não pegou no prazo"
+        ));
         if let Some(an) = anterior {
-            vm = vm.texto(format!("; {} segue em {an}.", a.nome));
+            vm = vm.texto(trf!("; {} stays on {an}.", "; {} segue em {an}.", a.nome));
         }
-        vm = vm.acao("Tentar de novo");
+        vm = vm.acao(tr("Try again", "Tentar de novo"));
         let modelo = modelo.clone();
         pilha = pilha.child(Faixa::new("faixa-troca", &vm).ao_agir(cx.listener(
             move |ar: &mut Argos, _, window, cx| {
@@ -245,18 +264,21 @@ fn cabecalho(
     let erro = a.estado.estado == Estado::Erro || a.erro.is_some();
     let encerrado = a.encerrado.is_some();
     let saindo = f.dispensa.as_ref().is_some_and(|d| d.agente == a.id);
-    let voltar = Botao::new("voltar-ao-canvas", "Voltar ao canvas")
-        .fantasma()
-        .tecla("Esc")
-        .vao_do_foco(t.node_header)
-        .ao_clicar(cx.listener(|ar: &mut Argos, _, window, cx| {
-            ar.estado.foco.fechar_o_de_cima();
-            ar.estado.area = Area::Canvas;
-            ar.estado.teclado = Teclado::Argos;
-            let fh = gpui::Focusable::focus_handle(ar, cx);
-            window.focus(&fh, cx);
-            cx.notify();
-        }));
+    let voltar = Botao::new(
+        "voltar-ao-canvas",
+        tr("Back to the canvas", "Voltar ao canvas"),
+    )
+    .fantasma()
+    .tecla("Esc")
+    .vao_do_foco(t.node_header)
+    .ao_clicar(cx.listener(|ar: &mut Argos, _, window, cx| {
+        ar.estado.foco.fechar_o_de_cima();
+        ar.estado.area = Area::Canvas;
+        ar.estado.teclado = Teclado::Argos;
+        let fh = gpui::Focusable::focus_handle(ar, cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }));
     let cor_nome = if encerrado { t.text_disabled } else { t.text };
     let mut esq = linha(8.0)
         .flex_1()
@@ -303,7 +325,7 @@ fn cabecalho(
                 .peso(400.0)
                 .text_color(t.text_muted)
                 .child(giro("giro-reconectando", 12.0, t.text_muted))
-                .child("Reconectando"),
+                .child(tr("Reconnecting", "Reconectando")),
         );
     } else {
         esq = esq.child(
@@ -353,9 +375,12 @@ fn cabecalho(
     );
     if encerrado || erro {
         let rotulo = if a.retoma {
-            "Recrutar de novo com a mesma sessão"
+            tr(
+                "Recruit again with the same session",
+                "Recrutar de novo com a mesma sessão",
+            )
         } else {
-            "Recrutar de novo"
+            tr("Recruit again", "Recrutar de novo")
         };
         let id = a.id.clone();
         acoes = acoes.child(
@@ -369,13 +394,16 @@ fn cabecalho(
                 })),
         );
     } else if !a.coordenador {
-        let mut d = Botao::new("dispensar", "Dispensar")
+        let mut d = Botao::new("dispensar", tr("Dismiss", "Dispensar"))
             .fantasma()
             .tecla("D")
             .vao_do_foco(t.node_header)
             .ao_clicar(cx.listener(|ar: &mut Argos, _, _, cx| dispensar(ar, cx)));
         if saindo {
-            d = d.desativado("Dispensado: desfaça no aviso do terminal");
+            d = d.desativado(tr(
+                "Dismissed: undo it in the notice of the terminal",
+                "Dispensado: desfaça no aviso do terminal",
+            ));
         }
         acoes = acoes.child(d);
     }
@@ -440,13 +468,19 @@ fn controle_de_troca(
             .text_color(t.text_muted)
             .id("trocando")
             .role(Role::Status)
-            .aria_label(SharedString::from(format!("Trocando para {modelo}")))
+            .aria_label(SharedString::from(trf!(
+                "Switching to {modelo}",
+                "Trocando para {modelo}"
+            )))
             .child(giro("giro-troca", 12.0, t.text_muted))
             .child(
                 div()
                     .text_color(t.text)
                     .peso(600.0)
-                    .child(SharedString::from(format!("Trocando para {modelo}"))),
+                    .child(SharedString::from(trf!(
+                        "Switching to {modelo}",
+                        "Trocando para {modelo}"
+                    ))),
             )
             .child(SharedString::from(format!("· {falta} s")))
             .into_any_element();
@@ -455,7 +489,11 @@ fn controle_de_troca(
     // Na janela estreita o rótulo encurta; o nome acessível segue inteiro.
     let mut b = Botao::new(
         "trocar-modelo",
-        if largo { "Trocar modelo" } else { "Modelo" },
+        if largo {
+            tr("Switch model", "Trocar modelo")
+        } else {
+            tr("Model", "Modelo")
+        },
     )
     .fantasma()
     .icone_depois(if aberto {
@@ -465,7 +503,10 @@ fn controle_de_troca(
     })
     .selecionado(aberto)
     .vao_do_foco(t.node_header)
-    .nome_acessivel("Trocar o modelo deste agente");
+    .nome_acessivel(tr(
+        "Switch the model of this agent",
+        "Trocar o modelo deste agente",
+    ));
     match a.motivo_sem_troca() {
         Some(m) => b = b.desativado(m),
         None => {
@@ -499,7 +540,7 @@ fn menu_de_modelos(
         .border_b_2()
         .shadow(t.elev_float())
         .role(Role::Menu)
-        .aria_label("Modelos do adaptador")
+        .aria_label(tr("Models of the adapter", "Modelos do adaptador"))
         .child(
             div()
                 .px(px(8.0))
@@ -508,7 +549,11 @@ fn menu_de_modelos(
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child(SharedString::from(format!("Modelos de {}", a.tipo))),
+                .child(SharedString::from(trf!(
+                    "Models of {}",
+                    "Modelos de {}",
+                    a.tipo
+                ))),
         );
     m = m.border_color(t.border);
     for (i, mo) in a.troca.modelos.iter().enumerate() {
@@ -522,7 +567,7 @@ fn menu_de_modelos(
             .cursor_pointer()
             .role(Role::MenuItem)
             .aria_label(SharedString::from(if atual {
-                format!("{mo}, em uso")
+                trf!("{mo}, in use", "{mo}, em uso")
             } else {
                 mo.clone()
             }))
@@ -552,7 +597,7 @@ fn menu_de_modelos(
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
                     .text_color(t.text_muted)
-                    .child("em uso"),
+                    .child(tr("in use", "em uso")),
             );
         }
         if i == realce {
@@ -562,9 +607,9 @@ fn menu_de_modelos(
     }
     m = m.child(div().px(px(8.0)).pt(px(6.0)).child(dica_de_teclas(
         &[
-            (&["↑", "↓"], "passam ·"),
-            (&["Enter"], "troca ·"),
-            (&["Esc"], "fecha"),
+            (&["↑", "↓"], tr("move ·", "passam ·")),
+            (&["Enter"], tr("switches ·", "troca ·")),
+            (&["Esc"], tr("closes", "fecha")),
         ],
         t,
     )));
@@ -613,7 +658,11 @@ fn terminal(
         .text_size(px(12.0))
         .line_height(px(17.0))
         .role(Role::Log)
-        .aria_label(SharedString::from(format!("Terminal de {}", a.nome)));
+        .aria_label(SharedString::from(trf!(
+            "Terminal of {}",
+            "Terminal de {}",
+            a.nome
+        )));
     if teclado {
         saida = saida.border_2().border_color(t.focus);
     }
@@ -627,8 +676,8 @@ fn terminal(
                 .border_color(t.term_muted)
                 .estilo(tipo::CAPTION)
                 .text_color(t.term_muted)
-                .child(SharedString::from(format!(
-                    "As {} linhas anteriores foram descartadas · o limite de rolagem é 10\u{202f}000",
+                .child(SharedString::from(trf!(
+                    "The {} earlier lines were dropped · the scroll limit is 10,000", "As {} linhas anteriores foram descartadas · o limite de rolagem é 10\u{202f}000",
                     milhar(n)
                 ))),
         );
@@ -640,7 +689,10 @@ fn terminal(
                 .estilo(tipo::CAPTION)
                 .text_color(t.term_fg)
                 .child(giro("giro-terminal", 12.0, t.term_fg))
-                .child("Reconectando ao terminal"),
+                .child(tr(
+                    "Reconnecting to the terminal",
+                    "Reconectando ao terminal",
+                )),
         );
     }
     // Com a tela da fonte, o foco mostra o terminal de verdade (cores, cursor, rolagem, seleção e teclado).
@@ -726,7 +778,7 @@ fn terminal(
                             .estilo(tipo::SMALL)
                             .text_color(t.text)
                             .child(SharedString::from(d.texto(Instant::now())))
-                            .child(Botao::new("desfazer", "Desfazer").ao_clicar(
+                            .child(Botao::new("desfazer", tr("Undo", "Desfazer")).ao_clicar(
                                 cx.listener(|ar: &mut Argos, _, _, cx| desfazer(ar, cx)),
                             )),
                     ),
@@ -771,12 +823,15 @@ fn pe_do_terminal(
             .estilo(tipo::CAPTION)
             .peso(600.0)
             .text_color(t.text)
-            .child("Teclado no terminal")
+            .child(tr("Keyboard in the terminal", "Teclado no terminal"))
             .child(div().flex_1())
             .child(dica_de_teclas(
                 &[
-                    (&["Ctrl", "]"], "volta ao foco · depois"),
-                    (&["Esc"], "volta ao canvas"),
+                    (
+                        &["Ctrl", "]"],
+                        tr("goes back to the focus · then", "volta ao foco · depois"),
+                    ),
+                    (&["Esc"], tr("goes back to the canvas", "volta ao canvas")),
                 ],
                 t,
             ))
@@ -796,7 +851,7 @@ fn pe_do_terminal(
                     Input::new(&e.busca)
                         .appearance(false)
                         .small()
-                        .aria_label("Buscar na saída"),
+                        .aria_label(tr("Search the output", "Buscar na saída")),
                 ),
             )
             .child(
@@ -815,7 +870,10 @@ fn pe_do_terminal(
             .gap(px(10.0))
             .child(campo)
             .child(dica_de_teclas(
-                &[(&["Enter"], "próxima ·"), (&["Esc"], "fecha")],
+                &[
+                    (&["Enter"], tr("next ·", "próxima ·")),
+                    (&["Esc"], tr("closes", "fecha")),
+                ],
                 t,
             ))
             .into_any_element();
@@ -842,9 +900,9 @@ fn pe_do_terminal(
             )
             .child(dica_de_teclas(
                 &[
-                    (&["Ctrl", "Enter"], "envia ·"),
-                    (&["Enter"], "quebra linha ·"),
-                    (&["Esc"], "fecha"),
+                    (&["Ctrl", "Enter"], tr("sends ·", "envia ·")),
+                    (&["Enter"], tr("breaks the line ·", "quebra linha ·")),
+                    (&["Esc"], tr("closes", "fecha")),
                 ],
                 t,
             ))
@@ -859,7 +917,7 @@ fn pe_do_terminal(
     let no_fim = true;
     p = p.child(SharedString::from(
         if a.encerrado.is_some() || a.reconectando {
-            format!("{} linhas", milhar(a.total_linhas))
+            trf!("{} lines", "{} linhas", milhar(a.total_linhas))
         } else {
             contagem_de_linhas(a.total_linhas, no_fim)
         },
@@ -870,7 +928,8 @@ fn pe_do_terminal(
             .child(
                 div()
                     .font_family(fonte::SANS)
-                    .child(SharedString::from(format!(
+                    .child(SharedString::from(trf!(
+                        "Read only · the process exited at {hora}",
                         "Só leitura · o processo saiu às {hora}"
                     ))),
             )
@@ -878,11 +937,10 @@ fn pe_do_terminal(
     }
     if a.reconectando {
         return p
-            .child(
-                div()
-                    .font_family(fonte::SANS)
-                    .child("Só leitura até reconectar"),
-            )
+            .child(div().font_family(fonte::SANS).child(tr(
+                "Read only until it reconnects",
+                "Só leitura até reconectar",
+            )))
             .into_any_element();
     }
     p = p
@@ -891,10 +949,13 @@ fn pe_do_terminal(
                 .font_family(fonte::SANS)
                 .truncate()
                 .min_w_0()
-                .child("Clique no terminal para digitar"),
+                .child(tr(
+                    "Click the terminal to type",
+                    "Clique no terminal para digitar",
+                )),
         )
         .child(
-            Botao::new("buscar", "Buscar")
+            Botao::new("buscar", tr("Search", "Buscar"))
                 .fantasma()
                 .tamanho(Tamanho::Xs)
                 .tecla("/")
@@ -947,17 +1008,15 @@ fn pe_da_pendencia(
                         .text_color(t.term_fg)
                         .child(SharedString::from(ultima.clone())),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .child(Botao::new("ver-adaptador", "Ver adaptador").ao_clicar(
-                            cx.listener(move |ar: &mut Argos, _, _, cx| {
-                                ar.estado.ir_para(crate::componentes::Destino::Adaptadores);
-                                ar.estado.adaptadores.selecionado = Some(id.clone());
-                                cx.notify();
-                            }),
-                        )),
-                )
+                .child(div().flex().child(
+                    Botao::new("ver-adaptador", tr("See adapter", "Ver adaptador")).ao_clicar(
+                        cx.listener(move |ar: &mut Argos, _, _, cx| {
+                            ar.estado.ir_para(crate::componentes::Destino::Adaptadores);
+                            ar.estado.adaptadores.selecionado = Some(id.clone());
+                            cx.notify();
+                        }),
+                    ),
+                ))
                 .into_any_element(),
         );
     }
@@ -1100,6 +1159,14 @@ fn copiar_diretorio(a: &mut Argos, cx: &mut Context<Argos>) {
     .detach();
 }
 
+pub(crate) fn search_placeholder() -> &'static str {
+    tr("Search the output", "Buscar na saída")
+}
+
+pub(crate) fn prompt_placeholder() -> &'static str {
+    tr("Send a prompt to the agent", "Mande um prompt ao agente")
+}
+
 fn garantir_entradas(
     a: &mut Argos,
     window: &mut Window,
@@ -1108,8 +1175,8 @@ fn garantir_entradas(
     if let Some(e) = &a.estado.foco.entradas {
         return e.clone();
     }
-    let busca = cx.new(|cx| InputState::new(window, cx).placeholder("Buscar na saída"));
-    let prompt = cx.new(|cx| CampoDePrompt::new("Mande um prompt ao agente", 4, window, cx));
+    let busca = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder()));
+    let prompt = cx.new(|cx| CampoDePrompt::new(prompt_placeholder(), 4, window, cx));
     cx.subscribe_in(
         &busca,
         window,

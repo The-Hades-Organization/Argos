@@ -14,6 +14,7 @@ mod contrato;
 mod iniciar;
 pub mod molde;
 mod registro;
+mod texts;
 
 pub use carga::{
     ErroCarga, Trecho, carregar, carregar_arquivo, erro_em, linha_coluna, posicao, toml_estrito,
@@ -29,3 +30,4 @@ pub use registro::{
     Diferenca, Disponibilidade, EntradaRegistro, FABRICA, Origem, Recarga, Registro, diferenca,
     disponibilidade,
 };
+pub use texts::description;

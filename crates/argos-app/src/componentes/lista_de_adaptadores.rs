@@ -1,5 +1,6 @@
 //! Lista de adaptadores: grupos "De fábrica" e "Seus", cada item com nome, id, vivos e estado.
 
+use argos_core::tr;
 use std::rc::Rc;
 
 use gpui::{
@@ -249,7 +250,7 @@ impl RenderOnce for ListaDeAdaptadores {
             .border_color(t.border)
             .overflow_y_scroll()
             .role(Role::List)
-            .aria_label("Adaptadores");
+            .aria_label(tr("Adapters", "Adaptadores"));
         for g in &self.grupos {
             c = c.child(
                 linha(6.0)
@@ -274,8 +275,12 @@ impl RenderOnce for ListaDeAdaptadores {
                 corpo = corpo.p(px(8.0)).child(super::vazio::Vazio::new(
                     SharedString::from(format!("vazio-{}", g.titulo)),
                     &crate::modelo::VazioVm::Lista {
-                        titulo: "Nenhum adaptador seu".into(),
-                        texto: "Copie um de fábrica com Duplicar e edite o arquivo.".into(),
+                        titulo: tr("No adapter of yours", "Nenhum adaptador seu").into(),
+                        texto: tr(
+                            "Copy a built-in one with Duplicate and edit the file.",
+                            "Copie um de fábrica com Duplicar e edite o arquivo.",
+                        )
+                        .into(),
                         acao: None,
                     },
                 ));

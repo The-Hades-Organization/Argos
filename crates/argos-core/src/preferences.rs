@@ -9,6 +9,8 @@ use std::sync::Mutex;
 
 use serde_json::{Map, Value};
 
+use crate::lang::Lang;
+
 /// Key of the theme: `dark`, `light` or `system`.
 pub const THEME: &str = "theme";
 /// Key of the animations: `false` turns them off.
@@ -18,6 +20,9 @@ pub const COORDINATOR: &str = "coordinator";
 /// Key of the cost of a day, in US$, from which the status bar warns.
 pub const DAILY_LIMIT_USD: &str = "daily_limit_usd";
 
+/// Key of the language: `en` or `pt-BR`.
+pub const LANGUAGE: &str = "language";
+
 /// The choices of the Settings screen. `None` is "not chosen": the default holds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Preferences {
@@ -25,6 +30,7 @@ pub struct Preferences {
     pub motion: Option<bool>,
     pub coordinator: Option<String>,
     pub daily_limit_usd: Option<f64>,
+    pub language: Option<String>,
 }
 
 impl Preferences {
@@ -45,7 +51,13 @@ impl Preferences {
                 .get(DAILY_LIMIT_USD)
                 .and_then(Value::as_f64)
                 .filter(|l| l.is_finite() && *l > 0.0),
+            language: text(LANGUAGE),
         }
+    }
+
+    /// The language picked, when Argos knows it.
+    pub fn language(&self) -> Option<Lang> {
+        self.language.as_deref().and_then(Lang::from_code)
     }
 
     /// Reads the file. A missing or unreadable one gives the defaults.

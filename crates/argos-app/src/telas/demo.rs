@@ -2,6 +2,7 @@
 //! capturas e na revisão de design. Os comandos simulam a resposta (veja [`super::ponte::demo`]). Quando a `fonte`
 //! entrar com `--demo`, ela pode chamar [`aplicar`] para os cenários destas telas.
 
+use argos_core::tr;
 use std::collections::BTreeSet;
 
 use argos_core::canvas::EntradaHistorico;
@@ -69,7 +70,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
                 diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: Some("gpt-5-codex · high".into()),
                 prompt: Some(
-                    "Revise a PR 12 do hades-core e aponte o que quebra a concorrência do diário."
+                    tr("Review PR 12 of hades-core and point out what breaks the journal's concurrency.", "Revise a PR 12 do hades-core e aponte o que quebra a concorrência do diário.")
                         .into(),
                 ),
                 quando: Quando::Hoje("13h40".into()),
@@ -80,7 +81,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
                 nome: "lock-ttl".into(),
                 diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: Some("sonnet · high".into()),
-                prompt: Some("Investigue por que o lock não libera quando o dono morre.".into()),
+                prompt: Some(tr("Investigate why the lock is not released when its owner dies.", "Investigue por que o lock não libera quando o dono morre.").into()),
                 quando: Quando::Hoje("11h02".into()),
                 ordem: 20,
             },
@@ -126,7 +127,7 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
             nome: "autor".into(),
             tipo: "claude-code".into(),
             projeto: Some("Hades-Core".into()),
-            estado: EstadoDoAgente::new(Estado::EsperandoVoce).com("permissão"),
+            estado: EstadoDoAgente::new(Estado::EsperandoVoce).com(tr("permission", "permissão")),
             sessao: sessao.clone(),
             detalhes: det.clone(),
             pendencia: Some(dados::permissao(
@@ -136,16 +137,31 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
                 "cargo test -p hades-core concorrencia",
             )),
             linhas: linhas(&[
-                "● Lendo crates/hades-core/src/lock.rs",
-                "● O lock guarda o pid do dono, mas não confere se ele ainda vive.",
-                "  Vou propor uma verificação com kill(pid, 0) antes de esperar.",
+                tr(
+                    "● Reading crates/hades-core/src/lock.rs",
+                    "● Lendo crates/hades-core/src/lock.rs",
+                ),
+                tr(
+                    "● The lock keeps the owner's pid, but does not check whether it is still alive.",
+                    "● O lock guarda o pid do dono, mas não confere se ele ainda vive.",
+                ),
+                tr(
+                    "  I will propose a check with kill(pid, 0) before waiting.",
+                    "  Vou propor uma verificação com kill(pid, 0) antes de esperar.",
+                ),
                 "",
-                "● Editando crates/hades-core/src/lock.rs",
+                tr(
+                    "● Editing crates/hades-core/src/lock.rs",
+                    "● Editando crates/hades-core/src/lock.rs",
+                ),
                 "  + fn dono_vivo(pid: u32) -> bool {",
                 "  +     unsafe { libc::kill(pid as i32, 0) == 0 }",
                 "  + }",
                 "",
-                "● Quero rodar os testes de concorrência para confirmar.",
+                tr(
+                    "● I want to run the concurrency tests to confirm.",
+                    "● Quero rodar os testes de concorrência para confirmar.",
+                ),
                 "  $ cargo test -p hades-core concorrencia",
             ]),
             total_linhas: 4812,
@@ -174,11 +190,20 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
             detalhes: dados::detalhes(),
             pendencia: Some(dados::pergunta()),
             linhas: linhas(&[
-                "● Comparando campos com o contrato v1",
-                "Pergunta: manter o campo \"ts\" em segundos",
-                "ou passar para milissegundos?",
-                "  1. Milissegundos, com migração",
-                "  2. Manter segundos",
+                tr(
+                    "● Comparing fields with the v1 contract",
+                    "● Comparando campos com o contrato v1",
+                ),
+                tr(
+                    "Question: keep the \"ts\" field in seconds",
+                    "Pergunta: manter o campo \"ts\" em segundos",
+                ),
+                tr("or move to milliseconds?", "ou passar para milissegundos?"),
+                tr(
+                    "  1. Milliseconds, with a migration",
+                    "  1. Milissegundos, com migração",
+                ),
+                tr("  2. Keep seconds", "  2. Manter segundos"),
             ]),
             total_linhas: 212,
             descartadas: None,
@@ -191,10 +216,43 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
                 modelos: vec![],
                 atual: None,
                 prazo_s: 20,
-                motivo_sem_troca: Some("O adaptador opencode não declara troca de modelo".into()),
+                motivo_sem_troca: Some(
+                    tr(
+                        "The opencode adapter does not declare model switching",
+                        "O adaptador opencode não declara troca de modelo",
+                    )
+                    .into(),
+                ),
             },
         },
     ]
+}
+
+/// The sample squad in the current language.
+fn in_this_language(manifest: &str) -> String {
+    if argos_core::lang::is_portuguese() {
+        return manifest.to_owned();
+    }
+    [
+        (
+            "Bugs de concorrência no hades-core",
+            "Concurrency bugs in hades-core",
+        ),
+        ("Concorrência no hades-core", "Concurrency in hades-core"),
+        (
+            "o teste de repro passa 1000 vezes e a revisão não bloqueia",
+            "the repro test passes 1000 times and the review does not block",
+        ),
+        (
+            "issue #212: lock não libera quando o dono morre",
+            "issue #212: the lock is not released when its owner dies",
+        ),
+        ("Raiz do repositório", "Root of the repository"),
+        ("patch + teste de repro", "patch + repro test"),
+        ("parecer: bloqueia ou não", "verdict: blocks or not"),
+    ]
+    .into_iter()
+    .fold(manifest.to_owned(), |m, (pt, en)| m.replace(pt, en))
 }
 
 fn biblioteca() -> Vec<EntradaBiblioteca> {
@@ -238,7 +296,7 @@ entrega = { descricao = "parecer: bloqueia ou não", arquivo = "parecer.md" }
 depende_de = ["autor"]
 "#;
     let mk = |id: &str, texto: &str| {
-        let m = ler_manifesto(texto).expect("manifesto da demo");
+        let m = ler_manifesto(texto).expect("demo manifest");
         EntradaBiblioteca {
             id: id.into(),
             escopo: Escopo::Projeto,
@@ -252,19 +310,25 @@ depende_de = ["autor"]
             vence_global: false,
         }
     };
-    let rev = CONC
+    let conc = in_this_language(CONC);
+    let name_of_conc = tr("Concurrency in hades-core", "Concorrência no hades-core");
+    let rev = conc
         .replace("\"concorrencia\"", "\"revisao-pr\"")
-        .replace("Concorrência no hades-core", "Revisão de PR em trio")
+        .replace(
+            name_of_conc,
+            tr("PR review by three", "Revisão de PR em trio"),
+        )
         .replace("orcamento = 5.0\n", "");
-    let mig = CONC
-        .replace("\"concorrencia\"", "\"migracao\"")
-        .replace("Concorrência no hades-core", "Migração de contrato");
-    let mut apos = CONC
+    let mig = conc.replace("\"concorrencia\"", "\"migracao\"").replace(
+        name_of_conc,
+        tr("Contract migration", "Migração de contrato"),
+    );
+    let mut apos = conc
         .replace("\"concorrencia\"", "\"deploy\"")
-        .replace("Concorrência no hades-core", "Deploy assistido");
+        .replace(name_of_conc, tr("Assisted deploy", "Deploy assistido"));
     apos = apos.replace("estado = \"ativo\"", "estado = \"aposentado\"");
     vec![
-        mk("concorrencia", CONC),
+        mk("concorrencia", &conc),
         mk("revisao-pr", &rev),
         mk("migracao", &mig),
         mk("deploy", &apos),
@@ -284,14 +348,31 @@ fn passadas() -> Vec<ConvocacaoPassada> {
         alvo: alvo.into(),
     };
     vec![
-        c("revisao-pr", 0, 1.18, true, "Pronto", "PR #31 · Hades-Core"),
-        c("revisao-pr", 3, 1.30, true, "Pronto", "PR #28 · Minos"),
+        c(
+            "revisao-pr",
+            0,
+            1.18,
+            true,
+            tr("Ready", "Pronto"),
+            "PR #31 · Hades-Core",
+        ),
+        c(
+            "revisao-pr",
+            3,
+            1.30,
+            true,
+            tr("Ready", "Pronto"),
+            "PR #28 · Minos",
+        ),
         c(
             "revisao-pr",
             7,
             0.41,
             false,
-            "Parou: revisor sem crédito",
+            tr(
+                "Stopped: reviewer out of credit",
+                "Parou: revisor sem crédito",
+            ),
             "PR #25 · Caronte",
         ),
         c(
@@ -299,7 +380,7 @@ fn passadas() -> Vec<ConvocacaoPassada> {
             2,
             1.85,
             true,
-            "Pronto",
+            tr("Ready", "Pronto"),
             "contrato v2 · Hades-Core",
         ),
     ]
@@ -339,8 +420,11 @@ fn historico() -> Vec<EntradaHistorico> {
             52,
             None,
             0.31,
-            "dispensado por você",
-            "Achou o teste que trava: o lock espera o TTL inteiro quando o dono morre. Deixou a repro em tests/lock_ttl.rs.",
+            tr("dismissed by you", "dispensado por você"),
+            tr(
+                "Found the test that hangs: the lock waits the whole TTL when the owner dies. Left the repro in tests/lock_ttl.rs.",
+                "Achou o teste que trava: o lock espera o TTL inteiro quando o dono morre. Deixou a repro em tests/lock_ttl.rs.",
+            ),
         ),
         e(
             "bench",
@@ -349,7 +433,7 @@ fn historico() -> Vec<EntradaHistorico> {
             12,
             None,
             0.0,
-            "dispensado por você",
+            tr("dismissed by you", "dispensado por você"),
             "",
         ),
         e(
@@ -359,8 +443,11 @@ fn historico() -> Vec<EntradaHistorico> {
             38,
             Some("concorrencia-20261220-140000"),
             0.42,
-            "pronto",
-            "Entregou causa.md: o pid do dono não é conferido antes de esperar.",
+            tr("ready", "pronto"),
+            tr(
+                "Delivered causa.md: the owner's pid is not checked before waiting.",
+                "Entregou causa.md: o pid do dono não é conferido antes de esperar.",
+            ),
         ),
         e(
             "autor",
@@ -369,8 +456,11 @@ fn historico() -> Vec<EntradaHistorico> {
             41,
             Some("concorrencia-20261220-140000"),
             0.61,
-            "pronto",
-            "Patch com kill(pid, 0) e teste de repro que passa 1000 vezes.",
+            tr("ready", "pronto"),
+            tr(
+                "Patch with kill(pid, 0) and a repro test that passes 1000 times.",
+                "Patch com kill(pid, 0) e teste de repro que passa 1000 vezes.",
+            ),
         ),
         e(
             "revisor",
@@ -379,8 +469,11 @@ fn historico() -> Vec<EntradaHistorico> {
             9,
             Some("concorrencia-20261220-140000"),
             0.17,
-            "pronto",
-            "Parecer: não bloqueia; pediu um comentário no lock.",
+            tr("ready", "pronto"),
+            tr(
+                "Verdict: does not block; asked for a comment in the lock.",
+                "Parecer: não bloqueia; pediu um comentário no lock.",
+            ),
         ),
         e(
             "revisor",
@@ -389,8 +482,11 @@ fn historico() -> Vec<EntradaHistorico> {
             4,
             Some("revisao-pr-20261215-100000"),
             0.05,
-            "erro: sem crédito",
-            "Parou no meio da leitura da PR #25.",
+            tr("error: out of credit", "erro: sem crédito"),
+            tr(
+                "Stopped in the middle of reading PR #25.",
+                "Parou no meio da leitura da PR #25.",
+            ),
         ),
         e(
             "autor",
@@ -399,8 +495,11 @@ fn historico() -> Vec<EntradaHistorico> {
             22,
             Some("revisao-pr-20261215-100000"),
             0.36,
-            "pronto",
-            "Revisou a PR #25 e deixou 3 comentários.",
+            tr("ready", "pronto"),
+            tr(
+                "Reviewed PR #25 and left 3 comments.",
+                "Revisou a PR #25 e deixou 3 comentários.",
+            ),
         ),
     ]
 }
@@ -479,7 +578,10 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
                 }
                 "foco-encerrado" => {
                     if let Some(x) = e.foco.agentes.iter_mut().find(|x| x.id == "autor") {
-                        x.encerrado = Some(("dispensado pela CLI".into(), "14h52".into()));
+                        x.encerrado = Some((
+                            tr("dismissed from the CLI", "dispensado pela CLI").into(),
+                            "14h52".into(),
+                        ));
                         x.estado = EstadoDoAgente::new(Estado::Encerrado);
                         x.pendencia = None;
                     }
@@ -545,11 +647,11 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
                         .expect("demo");
                     let mut celulas = super::squads::celulas_iniciais(&m);
                     if celulas.len() >= 3 {
-                        celulas[0].estado =
-                            EstadoDoAgente::new(Estado::Encerrado).rotulo("Entregue");
+                        celulas[0].estado = EstadoDoAgente::new(Estado::Encerrado)
+                            .rotulo(tr("Delivered", "Entregue"));
                         celulas[1].estado = EstadoDoAgente::new(Estado::EsperandoVoce);
-                        celulas[2].estado =
-                            EstadoDoAgente::new(Estado::Iniciando).rotulo("Aguarda patch.diff");
+                        celulas[2].estado = EstadoDoAgente::new(Estado::Iniciando)
+                            .rotulo(tr("Waiting for patch.diff", "Aguarda patch.diff"));
                     }
                     a.estado.squads.fase = Some(Fase::Convocado {
                         id: "concorrencia".into(),
@@ -595,7 +697,7 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
                 encerrados: 4,
                 retomam: 3,
                 do_zero: vec!["o shell".into()],
-                causa: Some("sem memória (OOM)".into()),
+                causa: Some(tr("out of memory (OOM)", "sem memória (OOM)").into()),
             },
             cx,
         ),
@@ -603,7 +705,7 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
             a,
             Problema::CanvasIlegivel {
                 caminho: "~/.config/argos/canvas.json".into(),
-                motivo: "não é JSON válido na linha 3".into(),
+                motivo: tr("not valid JSON at line 3", "não é JSON válido na linha 3").into(),
                 vivos: 4,
                 copia: Some("13h40".into()),
             },
@@ -638,7 +740,10 @@ fn carregar_com_erro(a: &mut Argos, cx: &mut Context<Argos>) {
                     .map(|(_, t)| *t)
                     .unwrap_or_default();
                 let mut aider = super::adaptadores::texto_da_copia(shell, "shell", "aider")
-                    .replace("nome = \"Shell (cópia)\"", "nome = \"Aider\"");
+                    .replace(
+                        tr("nome = \"Shell (copy)\"", "nome = \"Shell (cópia)\""),
+                        "nome = \"Aider\"",
+                    );
                 aider.push_str("\n[responder.permissao]\npermitir = \"y\"\n");
                 let _ = std::fs::write(pasta.join("aider.toml"), aider);
                 let r = argos_core::adaptador::Registro::carregar(&pasta);

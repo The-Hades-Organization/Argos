@@ -1,12 +1,12 @@
-# Adaptador de fábrica: OpenCode. Conferido pela documentação de opencode.ai e pelo código (o binário não estava
-# instalado ao escrever); o resto declarado de forma conservadora.
+# Built-in adapter: OpenCode. Checked against the docs of opencode.ai and the code (the binary was not installed
+# when this was written); the rest is declared conservatively.
 contrato = 1
 
 [identidade]
 id = "opencode"
 nome = "OpenCode"
 icone = "opencode"
-descricao = "Agente de código de código aberto"
+descricao = "Open source coding agent"
 
 [iniciar]
 programa = "opencode"
@@ -25,43 +25,43 @@ modo = "colar"
 
 [[comandos.nativos]]
 nome = "models"
-descricao = "Escolhe o modelo"
+descricao = "Picks the model"
 
 [[comandos.nativos]]
 nome = "agents"
-descricao = "Escolhe o agente"
+descricao = "Picks the agent"
 
 [[comandos.nativos]]
 nome = "compact"
-descricao = "Resume a conversa"
+descricao = "Summarizes the conversation"
 
 [[comandos.nativos]]
 nome = "new"
-descricao = "Começa outra sessão"
+descricao = "Starts another session"
 
 [[comandos.nativos]]
 nome = "sessions"
-descricao = "Lista e retoma sessões"
+descricao = "Lists and resumes sessions"
 
 [[comandos.nativos]]
 nome = "undo"
-descricao = "Desfaz a última mensagem"
+descricao = "Undoes the last message"
 
 [[comandos.nativos]]
 nome = "redo"
-descricao = "Refaz"
+descricao = "Redoes"
 
 [[comandos.nativos]]
 nome = "export"
-descricao = "Exporta a conversa"
+descricao = "Exports the conversation"
 
 [[comandos.nativos]]
 nome = "help"
-descricao = "Ajuda"
+descricao = "Help"
 
 [[comandos.nativos]]
 nome = "exit"
-descricao = "Sai do OpenCode"
+descricao = "Leaves OpenCode"
 
 [comandos.projeto]
 pasta = ".opencode/commands"

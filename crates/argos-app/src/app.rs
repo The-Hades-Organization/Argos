@@ -5,6 +5,8 @@
 //! ([`Fonte::passo`], sem IO), refaz os view-models quando o retrato muda, anda a câmera e avisa os terminais que
 //! a tela deles mudou. Os gestos viram [`Comando`] para a fonte.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -90,6 +92,24 @@ pub struct Argos {
     _tique: Task<()>,
 }
 
+fn team_placeholder() -> &'static str {
+    tr(
+        "Ask the team: recruit, frame, dismiss",
+        "Peça ao time: recrutar, enquadrar, dispensar",
+    )
+}
+
+fn answer_placeholder() -> &'static str {
+    tr("Or answer with text", "Ou responda com texto")
+}
+
+fn node_placeholder() -> &'static str {
+    tr(
+        "Send a prompt; / lists the commands",
+        "Mande um prompt; / lista os comandos",
+    )
+}
+
 impl Argos {
     pub fn new(
         estado: EstadoDoApp,
@@ -97,17 +117,9 @@ impl Argos {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let campo = cx.new(|cx| {
-            CampoDePrompt::new(
-                "Peça ao time: recrutar, enquadrar, dispensar",
-                6,
-                window,
-                cx,
-            )
-        });
-        let campo_livre = cx.new(|cx| CampoDePrompt::new("Ou responda com texto", 1, window, cx));
-        let campo_do_no =
-            cx.new(|cx| CampoDePrompt::new("Mande um prompt; / lista os comandos", 4, window, cx));
+        let campo = cx.new(|cx| CampoDePrompt::new(team_placeholder(), 6, window, cx));
+        let campo_livre = cx.new(|cx| CampoDePrompt::new(answer_placeholder(), 1, window, cx));
+        let campo_do_no = cx.new(|cx| CampoDePrompt::new(node_placeholder(), 4, window, cx));
         let mut assinaturas = Vec::new();
         assinaturas.push(cx.subscribe_in(
             &campo,
@@ -239,6 +251,52 @@ impl Argos {
     /// Relógio da janela: o instante da fonte no começo mais o tempo que passou.
     fn agora(&self) -> i64 {
         self.relogio.1 + self.relogio.0.elapsed().as_millis() as i64
+    }
+
+    /// The language changed: what was built from the texts is built again.
+    pub(crate) fn relabel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::telas::{adaptadores, foco, historico, squads};
+        self.versao_vista = u64::MAX;
+        self.versao_das_telas = u64::MAX;
+        for (field, text) in [
+            (&self.campo_do_coordenador, team_placeholder()),
+            (&self.campo_livre, answer_placeholder()),
+            (&self.campo_do_no, node_placeholder()),
+        ] {
+            field.update(cx, |f, cx| f.set_placeholder(text, window, cx));
+        }
+        let e = &mut self.estado;
+        if let Some(x) = &e.foco.entradas {
+            x.prompt.update(cx, |f, cx| {
+                f.set_placeholder(foco::prompt_placeholder(), window, cx)
+            });
+        }
+        for (input, text) in [
+            (
+                e.foco.entradas.as_ref().map(|x| &x.busca),
+                foco::search_placeholder(),
+            ),
+            (
+                e.historico.entrada_busca.as_ref(),
+                historico::search_placeholder(),
+            ),
+            (
+                e.squads.entrada_busca.as_ref(),
+                squads::search_placeholder(),
+            ),
+            (e.squads.entrada_tarefa.as_ref(), squads::task_placeholder()),
+            (
+                e.adaptadores.entrada_do_filtro.as_ref(),
+                adaptadores::filter_placeholder(),
+            ),
+        ] {
+            if let Some(input) = input {
+                input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
+            }
+        }
+        e.adaptadores.atualizar();
+        e.squads.atualizar();
+        cx.notify();
     }
 
     // ── Relógio e sincronização ─────────────────────────────────────────────────────────────────────────────
@@ -373,8 +431,9 @@ impl Argos {
                 let onde = agentes
                     .first()
                     .and_then(|a| a.projeto.clone())
-                    .unwrap_or_else(|| "proposta".into());
-                rotulo_da_proposta = Some(format!("{onde} · {n} a recrutar"));
+                    .unwrap_or_else(|| tr("proposal", "proposta").into());
+                rotulo_da_proposta =
+                    Some(trf!("{onde} · {n} to recruit", "{onde} · {n} a recrutar"));
             }
         }
         // Coluna e caixa de decisões, mantendo a aberta pela identidade.
@@ -533,8 +592,14 @@ impl Argos {
             }
             Evento::SupervisorVoltou => {
                 self.faixa_passageira = Some((
-                    FaixaVm::new(TomDaFaixa::Sucesso, "O supervisor voltou.")
-                        .texto("Os agentes seguem de onde estavam."),
+                    FaixaVm::new(
+                        TomDaFaixa::Sucesso,
+                        tr("The supervisor is back.", "O supervisor voltou."),
+                    )
+                    .texto(tr(
+                        "The agents go on from where they were.",
+                        "Os agentes seguem de onde estavam.",
+                    )),
                     agora + FAIXA_VERDE_MS,
                 ));
             }
@@ -542,14 +607,22 @@ impl Argos {
                 self.faixa_passageira = Some((
                     FaixaVm::new(
                         TomDaFaixa::Sucesso,
-                        format!("Hades-Core criado em {}.", mapear::encurtar_casa(&caminho)),
+                        trf!(
+                            "Hades-Core created in {}.",
+                            "Hades-Core criado em {}.",
+                            mapear::encurtar_casa(&caminho)
+                        ),
                     ),
                     agora + FAIXA_VERDE_MS,
                 ));
             }
             Evento::Erro { mensagem, .. } => {
                 self.faixa_passageira = Some((
-                    FaixaVm::new(TomDaFaixa::Aviso, "O pedido não foi.").texto(mensagem),
+                    FaixaVm::new(
+                        TomDaFaixa::Aviso,
+                        tr("The request was not sent.", "O pedido não foi."),
+                    )
+                    .texto(mensagem),
                     agora + FAIXA_DE_ERRO_MS,
                 ));
             }
@@ -986,7 +1059,7 @@ impl Argos {
                 x: centro.x - t.w / 2.0,
                 y: centro.y - t.h / 2.0,
             },
-            "Nota",
+            tr("Note", "Nota"),
         );
         let gravar = self.canvas_para_gravar();
         self.fonte.enviar(Comando::GravarCanvas(Box::new(gravar)));
@@ -1024,9 +1097,15 @@ impl Argos {
                 c.nativos
                     .iter()
                     .map(|k| {
-                        let mut d = ComandoDaLista::new(k.nome.0.clone(), k.descricao.clone());
+                        let mut d = ComandoDaLista::new(
+                            k.nome.0.clone(),
+                            argos_core::adaptador::description(&k.descricao).to_owned(),
+                        );
                         if let Some(arg) = &k.argumento {
-                            d = d.argumento(&arg.nome, arg.obrigatorio);
+                            d = d.argumento(
+                                argos_core::adaptador::description(&arg.nome),
+                                arg.obrigatorio,
+                            );
                             let vals: Vec<&str> = arg.valores.iter().map(String::as_str).collect();
                             d = d.valores(&vals, a.resumo.estado.modelo.as_deref());
                         }
@@ -1143,7 +1222,7 @@ impl Argos {
         }
         v.child(Campo::new(
             Entrada::Prompt(self.campo_do_no.clone()),
-            "Prompt para o agente",
+            tr("Prompt for the agent", "Prompt para o agente"),
         ))
         .child(crate::componentes::campo::dica_do_prompt(&tema(cx)))
         .into_any_element()
@@ -1422,7 +1501,7 @@ impl Render for Argos {
             .campo(
                 Campo::new(
                     Entrada::Prompt(self.campo_do_coordenador.clone()),
-                    "Peça ao time",
+                    tr("Ask the team", "Peça ao time"),
                 )
                 .icone(hades_ui::IconName::MessagesSquare),
             )
@@ -1477,7 +1556,7 @@ impl Render for Argos {
             coluna = coluna.campo(
                 Campo::new(
                     Entrada::Prompt(self.campo_do_coordenador.clone()),
-                    "Peça ao time",
+                    tr("Ask the team", "Peça ao time"),
                 )
                 .icone(hades_ui::IconName::MessagesSquare)
                 .desativado(e.clone()),
@@ -1497,7 +1576,7 @@ impl Render for Argos {
         if mostra_livre {
             coluna = coluna.campo_livre(Campo::new(
                 Entrada::Prompt(self.campo_livre.clone()),
-                "Responder com texto",
+                tr("Answer with text", "Responder com texto"),
             ));
         }
         if let Some(p) = self.proposta_na_conversa(cx) {

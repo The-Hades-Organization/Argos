@@ -152,6 +152,8 @@ impl Ambiente {
             ("ARGOS_CONFIG_DIR", s(&self.caminhos.config)),
             ("ARGOS_STATE_DIR", s(&self.caminhos.estado)),
             ("HADES_WORK_ROOT", s(&self.work)),
+            // What these tests read is in Portuguese; `english_is_the_default` covers the other language.
+            ("ARGOS_LANG", "pt-BR".into()),
             ("SHELL", "/bin/sh".into()),
             ("XDG_CONFIG_HOME", s(&self.raiz.join("h/.config"))),
             ("XDG_STATE_HOME", s(&self.raiz.join("h/.state"))),
@@ -268,6 +270,31 @@ fn esperando(tipo: TipoPendencia) -> impl Fn(&ResumoSessao) -> bool {
     move |s| matches!(&s.estado.estado, Estado::EsperandoVoce { pendencia } if pendencia.tipo == tipo)
 }
 
+/// The same commands without the variable of the tests: `ARGOS_LANG=en`, and then the choice kept by Settings.
+#[test]
+fn the_texts_follow_the_variable_and_then_the_preferences() {
+    let a = Ambiente::novo();
+    let run = |lang: Option<&str>| {
+        let mut c = a.cmd(&["list"]);
+        c.env_remove("ARGOS_LANG");
+        if let Some(l) = lang {
+            c.env("ARGOS_LANG", l);
+        }
+        String::from_utf8_lossy(&c.output().unwrap().stdout).into_owned()
+    };
+    let (english, portuguese) = (
+        "the supervisor is not running",
+        "supervisor não está rodando",
+    );
+    assert!(run(Some("en")).contains(english));
+    assert!(run(Some("pt-BR")).contains(portuguese));
+    let prefs = a.caminhos.preferencias();
+    std::fs::create_dir_all(prefs.parent().unwrap()).unwrap();
+    std::fs::write(&prefs, r#"{"language": "en"}"#).unwrap();
+    assert!(run(None).contains(english));
+    assert!(run(Some("pt-BR")).contains(portuguese), "the variable wins");
+}
+
 #[test]
 fn fluxo_completo_com_o_agente_falso() {
     let a = Ambiente::novo().com_falso();
@@ -318,7 +345,7 @@ fn fluxo_completo_com_o_agente_falso() {
 
     // dispensar, desfazer, dispensar
     let saida = a.ok(&["dispensar", &id]);
-    assert!(saida.contains("argos desfazer"), "{saida}");
+    assert!(saida.contains("argos undo"), "{saida}");
     assert!(a.sessao(&id).dispensando_ate_ms.is_some());
     a.ok(&["desfazer"]);
     assert!(a.sessao(&id).dispensando_ate_ms.is_none());

@@ -2,6 +2,8 @@
 
 use super::formato;
 use crate::tema::medida::CONTEXTO_QUASE_CHEIO;
+use argos_core::tr;
+use argos_core::trf;
 
 /// Os seis estados do agente.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -27,12 +29,12 @@ impl Estado {
     /// A palavra do estado.
     pub fn palavra(self) -> &'static str {
         match self {
-            Estado::Iniciando => "Iniciando",
-            Estado::Trabalhando => "Trabalhando",
-            Estado::Ocioso => "Ocioso",
-            Estado::EsperandoVoce => "Esperando você",
-            Estado::Erro => "Erro",
-            Estado::Encerrado => "Encerrado",
+            Estado::Iniciando => tr("Starting", "Iniciando"),
+            Estado::Trabalhando => tr("Working", "Trabalhando"),
+            Estado::Ocioso => tr("Idle", "Ocioso"),
+            Estado::EsperandoVoce => tr("Waiting for you", "Esperando você"),
+            Estado::Erro => tr("Error", "Erro"),
+            Estado::Encerrado => tr("Ended", "Encerrado"),
         }
     }
 
@@ -100,7 +102,7 @@ impl EstadoDoAgente {
     /// O que o leitor de tela anuncia: o texto e, se for o caso, "(inferido)".
     pub fn texto_acessivel(&self) -> String {
         if self.inferido {
-            format!("{} (inferido)", self.texto())
+            trf!("{} (inferred)", "{} (inferido)", self.texto())
         } else {
             self.texto()
         }
@@ -132,9 +134,11 @@ impl Contexto {
     /// "38%", "93% quase cheio" ou "contexto não informado".
     pub fn texto(self) -> String {
         match self.porcentagem() {
-            Some(p) if self.quase_cheio() => format!("{} quase cheio", formato::porcentagem(p)),
+            Some(p) if self.quase_cheio() => {
+                trf!("{} almost full", "{} quase cheio", formato::porcentagem(p))
+            }
             Some(p) => formato::porcentagem(p),
-            None => "contexto não informado".to_owned(),
+            None => tr("context not reported", "contexto não informado").to_owned(),
         }
     }
 
@@ -218,7 +222,7 @@ impl NoDeAgenteVm {
     pub fn rodape_modelo(&self) -> String {
         self.modelo
             .clone()
-            .unwrap_or_else(|| "modelo não informado".to_owned())
+            .unwrap_or_else(|| tr("model not reported", "modelo não informado").to_owned())
     }
 
     /// Rodapé, lado direito: "US$ 0,42 · 38%"; erro troca o custo por "Ver as últimas linhas" (o componente decide).

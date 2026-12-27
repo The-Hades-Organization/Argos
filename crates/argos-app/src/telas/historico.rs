@@ -5,6 +5,8 @@ pub mod modelo;
 
 use argos_core::caminhos::Caminhos;
 use argos_core::canvas::EntradaHistorico;
+use argos_core::tr;
+use argos_core::trf;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
@@ -97,7 +99,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                 .pt(px(24.0))
                 .estilo(tipo::SMALL)
                 .text_color(t.text_muted)
-                .child("Lendo o histórico"),
+                .child(tr("Reading the history", "Lendo o histórico")),
         );
     } else if s.entradas.is_empty() {
         corpo = corpo.child(
@@ -105,10 +107,10 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                 Vazio::new(
                     "historico-vazio",
                     &VazioVm::Lista {
-                        titulo: "Nada no histórico ainda".into(),
-                        texto: "Quando um agente encerrar ou um squad terminar, ele aparece aqui com o que fez e quanto custou."
+                        titulo: tr("Nothing in the history yet", "Nada no histórico ainda").into(),
+                        texto: tr("When an agent ends or a squad finishes, it appears here with what it did and how much it cost.", "Quando um agente encerrar ou um squad terminar, ele aparece aqui com o que fez e quanto custou.")
                             .into(),
-                        acao: Some("Recrutar".into()),
+                        acao: Some(tr("Recruit", "Recrutar").into()),
                     },
                 )
                 .ao_agir(cx.listener(|a: &mut Argos, _, window, cx| {
@@ -119,8 +121,8 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         );
     } else if dias_.is_empty() {
         let o_que = match (&f.squad, f.texto.trim()) {
-            (Some(sq), "") => format!("Nada do squad {sq}"),
-            (_, q) => format!("Nada com \"{q}\""),
+            (Some(sq), "") => trf!("Nothing from the squad {sq}", "Nada do squad {sq}"),
+            (_, q) => trf!("Nothing with \"{q}\"", "Nada com \"{q}\""),
         };
         corpo = corpo.child(
             div().pt(px(24.0)).child(
@@ -128,8 +130,12 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                     "historico-sem-resultado",
                     &VazioVm::Lista {
                         titulo: o_que,
-                        texto: "O filtro esconde tudo o que está no histórico.".into(),
-                        acao: Some("Limpar o filtro".into()),
+                        texto: tr(
+                            "The filter hides everything in the history.",
+                            "O filtro esconde tudo o que está no histórico.",
+                        )
+                        .into(),
+                        acao: Some(tr("Clear the filter", "Limpar o filtro").into()),
                     },
                 )
                 .ao_agir(cx.listener(|a: &mut Argos, _, window, cx| limpar(a, window, cx))),
@@ -196,7 +202,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         .size_full()
         .bg(t.surface)
         .role(Role::Region)
-        .aria_label("Histórico")
+        .aria_label(tr("History", "Histórico"))
         .child(cabecalho(s, &t, cx))
         .child(
             div()
@@ -212,19 +218,22 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
 }
 
 fn cabecalho(s: &EstadoDoHistorico, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
-    let voltar = Botao::new("historico-voltar", "Voltar ao canvas")
-        .fantasma()
-        .tecla("Esc")
-        .tamanho(Tamanho::Xs)
-        .vao_do_foco(t.node_header)
-        .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-            a.estado.area = Area::Canvas;
-            cx.notify();
-        }));
+    let voltar = Botao::new(
+        "historico-voltar",
+        tr("Back to the canvas", "Voltar ao canvas"),
+    )
+    .fantasma()
+    .tecla("Esc")
+    .tamanho(Tamanho::Xs)
+    .vao_do_foco(t.node_header)
+    .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+        a.estado.area = Area::Canvas;
+        cx.notify();
+    }));
     let mut filtros = linha(2.0);
     let squads_ = squads(&s.entradas);
     if !squads_.is_empty() {
-        let todos = Botao::new("filtro-todos", "Todos")
+        let todos = Botao::new("filtro-todos", tr("All", "Todos"))
             .fantasma()
             .tamanho(Tamanho::Xs)
             .selecionado(s.squad.is_none())
@@ -246,7 +255,7 @@ fn cabecalho(s: &EstadoDoHistorico, t: &Tema, cx: &mut Context<Argos>) -> AnyEle
                 .com_icone(IconName::Users)
                 .selecionado(s.squad.as_deref() == Some(sq.as_str()))
                 .vao_do_foco(t.node_header)
-                .nome_acessivel(format!("Só o squad {sq}"))
+                .nome_acessivel(trf!("Only the squad {sq}", "Só o squad {sq}"))
                 .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
                     a.estado.historico.squad = Some(id.clone());
                     cx.notify();
@@ -279,7 +288,7 @@ fn cabecalho(s: &EstadoDoHistorico, t: &Tema, cx: &mut Context<Argos>) -> AnyEle
                     Input::new(e)
                         .appearance(false)
                         .small()
-                        .aria_label("Buscar no histórico"),
+                        .aria_label(tr("Search the history", "Buscar no histórico")),
                 ),
             )
             .into_any_element(),
@@ -301,7 +310,7 @@ fn cabecalho(s: &EstadoDoHistorico, t: &Tema, cx: &mut Context<Argos>) -> AnyEle
                 .text_size(px(18.0))
                 .line_height(px(24.0))
                 .text_color(t.text)
-                .child("Histórico"),
+                .child(tr("History", "Histórico")),
         )
         .child(div().flex_1())
         .child(filtros)
@@ -339,7 +348,7 @@ fn linha_do_agente(l: &LinhaDoHistorico, id: &str, dentro: bool, t: &Tema) -> An
                 .child(SharedString::from(p.clone())),
         );
     }
-    let mut medida = format!("encerrado {}", l.hora);
+    let mut medida = trf!("ended {}", "encerrado {}", l.hora);
     if let Some(d) = &l.duracao {
         medida.push_str(&format!(" · {d}"));
     }
@@ -377,7 +386,11 @@ fn linha_do_agente(l: &LinhaDoHistorico, id: &str, dentro: bool, t: &Tema) -> An
                 t.text_muted
             })
             .child(SharedString::from(l.resumo.clone().unwrap_or_else(|| {
-                "Sem resumo: o adaptador não leu a última resposta.".into()
+                tr(
+                    "No summary: the adapter did not read the last answer.",
+                    "Sem resumo: o adaptador não leu a última resposta.",
+                )
+                .into()
             }))),
     );
     baixo = baixo.child(
@@ -451,7 +464,8 @@ fn convocacao(
                 .estilo(tipo::CAPTION)
                 .peso(400.0)
                 .text_color(t.text_muted)
-                .child(SharedString::from(format!(
+                .child(SharedString::from(trf!(
+                    "summons · {} agents · finished {hora}",
                     "convocação · {} agentes · terminou {hora}",
                     membros.len()
                 ))),
@@ -460,19 +474,26 @@ fn convocacao(
             div()
                 .estilo(tipo::CAPTION)
                 .text_color(if ok { t.success } else { t.danger })
-                .child(if ok { "Pronto" } else { "Parou" }),
+                .child(if ok {
+                    tr("Ready", "Pronto")
+                } else {
+                    tr("Stopped", "Parou")
+                }),
         )
         .child(div().flex_1());
     if s.squad.is_none() {
         cab = cab.child(
-            Botao::new(SharedString::from(format!("{id}-filtrar")), "Só este squad")
-                .fantasma()
-                .tamanho(Tamanho::Xs)
-                .vao_do_foco(t.fill_1)
-                .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
-                    a.estado.historico.squad = Some(sq.clone());
-                    cx.notify();
-                })),
+            Botao::new(
+                SharedString::from(format!("{id}-filtrar")),
+                tr("Only this squad", "Só este squad"),
+            )
+            .fantasma()
+            .tamanho(Tamanho::Xs)
+            .vao_do_foco(t.fill_1)
+            .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
+                a.estado.historico.squad = Some(sq.clone());
+                cx.notify();
+            })),
         );
     }
     cab = cab.child(
@@ -498,12 +519,18 @@ fn convocacao(
     c.into_any_element()
 }
 
+pub(crate) fn search_placeholder() -> &'static str {
+    tr(
+        "Search by name, type or what it did",
+        "Buscar por nome, tipo ou o que fez",
+    )
+}
+
 fn garantir_busca(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     if a.estado.historico.entrada_busca.is_some() {
         return;
     }
-    let e =
-        cx.new(|cx| InputState::new(window, cx).placeholder("Buscar por nome, tipo ou o que fez"));
+    let e = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder()));
     cx.subscribe_in(&e, window, |a: &mut Argos, e, ev: &InputEvent, _, cx| {
         if matches!(ev, InputEvent::Change) {
             a.estado.historico.texto = e.read(cx).value().to_string();

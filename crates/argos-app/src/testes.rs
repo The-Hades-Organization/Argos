@@ -558,3 +558,26 @@ fn settings_change_with_the_arrows_and_are_saved(cx: &mut TestAppContext) {
     j.teclas("escape");
     assert_eq!(j.ler(|a| a.estado.area), Area::Canvas);
 }
+
+#[gpui::test]
+fn the_language_changes_on_the_spot_and_is_saved(cx: &mut TestAppContext) {
+    use crate::telas::settings::{Set, apply};
+    use argos_core::lang::{Lang, set_for_this_thread, tr};
+    // From here on the language belongs to this thread, and the other tests keep theirs.
+    set_for_this_thread(Some(Lang::Portuguese));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("preferencias.json");
+    let j = abrir(cx, Cenario::NinguemEsperando);
+    let f = file.clone();
+    j.cx.update(|window, cx| {
+        j.argos.update(cx, |a, cx| {
+            a.estado.settings.file = Some(f);
+            apply(a, Set::Language(Lang::English), window, cx);
+        });
+    });
+    andar(j.cx, 100);
+    assert_eq!(tr("yes", "sim"), "yes");
+    let p = argos_core::preferences::Preferences::load(&file);
+    assert_eq!(p.language(), Some(Lang::English));
+    set_for_this_thread(None);
+}

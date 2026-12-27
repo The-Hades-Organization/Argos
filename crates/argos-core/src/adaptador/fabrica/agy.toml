@@ -1,5 +1,5 @@
-# Adaptador de fábrica: agy (Antigravity CLI). Argumentos como o provider `agy` do Hades-Skill os monta
-# (src/lib/agent-provider.ts); o hook do Hades normaliza os eventos do agy para o mesmo diário do Claude Code.
+# Built-in adapter: agy (Antigravity CLI). Arguments as the `agy` provider of Hades-Skill builds them
+# (src/lib/agent-provider.ts); the Hades hook turns agy's events into the same journal as Claude Code's.
 contrato = 1
 
 [identidade]

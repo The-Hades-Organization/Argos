@@ -5,6 +5,7 @@
 //!
 //! The waits are kept on disk ([`super::waits`]) and survive the supervisor.
 
+use argos_core::trf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -80,7 +81,8 @@ impl EmCurso {
                 .find(|d| !self.entregues.contains(d) && self.is_interrupted(d, now_ms))?;
             let name = self.agent_name(&d);
             (!self.sessoes.contains_key(role)).then(|| {
-                format!(
+                trf!(
+                    "waits for {d}, which stopped with the supervisor; recruit it again with the name \"{name}\"",
                     "espera {d}, que parou com o supervisor; recrute de novo com o nome \"{name}\""
                 )
             })
@@ -133,7 +135,7 @@ impl Nucleo {
                     .iter()
                     .find(|m| m.papel == papel)
                     .map(|m| m.recrutar.clone())
-                    .expect("papel liberado existe");
+                    .expect("the released role exists");
             // On disk before the agent exists: after a crash in between, the role is interrupted and waits for the
             // owner, instead of being recruited twice.
             if !self.save_birth(conv, &papel) {
@@ -149,7 +151,8 @@ impl Nucleo {
                 Err((_, m)) => {
                     if let Some(ec) = self.convocacoes.get_mut(conv) {
                         ec.sessoes.remove(&papel);
-                        ec.bloqueios.insert(papel, format!("não nasceu: {m}"));
+                        ec.bloqueios
+                            .insert(papel, trf!("did not start: {m}", "não nasceu: {m}"));
                     }
                 }
             }
@@ -194,7 +197,10 @@ impl Nucleo {
                     if let Some(d) = morto {
                         ec.bloqueios.insert(
                             p.clone(),
-                            format!("espera a entrega de {d}, que encerrou sem entregar"),
+                            trf!(
+                                "waits for the deliverable of {d}, which ended without delivering",
+                                "espera a entrega de {d}, que encerrou sem entregar"
+                            ),
                         );
                     }
                 }

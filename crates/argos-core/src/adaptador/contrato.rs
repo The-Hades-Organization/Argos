@@ -3,6 +3,8 @@
 //! O contrato tem oito partes; só Identidade e Iniciar são obrigatórias. Cresce só com campo opcional, e um arquivo
 //! com `contrato` maior que o atual carrega ignorando o que este Argos não conhece.
 
+use crate::lang::tr;
+use crate::trf;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -52,7 +54,10 @@ impl Adaptador {
     /// Motivo pelo qual "Trocar modelo" fica desabilitado, ou `None` quando o adaptador declara a troca.
     pub fn motivo_sem_troca(&self) -> Option<&'static str> {
         if self.trocar_modelo.is_none() {
-            Some("O adaptador não declara como trocar o modelo")
+            Some(tr(
+                "The adapter does not declare how to switch the model",
+                "O adaptador não declara como trocar o modelo",
+            ))
         } else {
             None
         }
@@ -88,14 +93,14 @@ impl Parte {
     /// Nome mostrado.
     pub fn nome(self) -> &'static str {
         match self {
-            Parte::Identidade => "Identidade",
-            Parte::Iniciar => "Iniciar",
-            Parte::MandarPrompt => "Mandar prompt",
-            Parte::Comandos => "Comandos",
-            Parte::LerEstado => "Ler estado",
-            Parte::Responder => "Responder",
-            Parte::CustoContexto => "Custo e contexto",
-            Parte::TrocarModelo => "Trocar modelo",
+            Parte::Identidade => tr("Identity", "Identidade"),
+            Parte::Iniciar => tr("Start", "Iniciar"),
+            Parte::MandarPrompt => tr("Send prompt", "Mandar prompt"),
+            Parte::Comandos => tr("Commands", "Comandos"),
+            Parte::LerEstado => tr("Read state", "Ler estado"),
+            Parte::Responder => tr("Answer", "Responder"),
+            Parte::CustoContexto => tr("Cost and context", "Custo e contexto"),
+            Parte::TrocarModelo => tr("Switch model", "Trocar modelo"),
         }
     }
 
@@ -123,7 +128,8 @@ impl IdAdaptador {
         if ok {
             Ok(IdAdaptador(s.to_owned()))
         } else {
-            Err(format!(
+            Err(trf!(
+                "invalid id `{s}`: use lowercase letters, digits and `-` (up to 40)",
                 "id `{s}` inválido: use letras minúsculas, dígitos e `-` (até 40)"
             ))
         }
@@ -193,7 +199,7 @@ pub struct Iniciar {
 }
 
 fn dir_padrao() -> Molde {
-    Molde::novo("{dir}").expect("molde fixo")
+    Molde::novo("{dir}").expect("fixed template")
 }
 
 fn prazo_pronto_padrao() -> u64 {
@@ -222,9 +228,10 @@ impl<'de> Deserialize<'de> for RefEnv {
         match (b.de, b.fixo) {
             (Some(de), None) if !de.is_empty() => Ok(RefEnv::De(de)),
             (None, Some(fixo)) => Ok(RefEnv::Fixo(fixo)),
-            _ => Err(serde::de::Error::custom(
+            _ => Err(serde::de::Error::custom(tr(
+                "environment variable: use `{ de = \"VAR\" }` or `{ fixo = \"value\" }`",
                 "variável de ambiente: use `{ de = \"VAR\" }` ou `{ fixo = \"valor\" }`",
-            )),
+            ))),
         }
     }
 }
@@ -285,7 +292,7 @@ pub enum MandarPrompt {
 }
 
 fn enter() -> Teclas {
-    Teclas::novas("<enter>").expect("tecla fixa")
+    Teclas::novas("<enter>").expect("fixed key")
 }
 
 /// Parte 4: Comandos (slash commands).
@@ -320,7 +327,8 @@ impl NomeComando {
         if ok {
             Ok(NomeComando(s.to_owned()))
         } else {
-            Err(format!(
+            Err(trf!(
+                "invalid command name `{s}`: no slash and no space",
                 "nome de comando `{s}` inválido: sem barra e sem espaço"
             ))
         }

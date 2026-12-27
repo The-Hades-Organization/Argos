@@ -4,9 +4,39 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+The app and the CLI are now in English, with Brazilian Portuguese to choose. See [Upgrading from 0.2.0](#upgrading-from-020).
+
+### Added
+
+- **Language.** English by default, and Brazilian Portuguese in Settings or with `ARGOS_LANG=pt-BR`. The choice in Settings is the same for the app, the CLI, the supervisor and the coordinator's brief.
+- **Settings screen** (at the foot of the rail): theme, motion, the coordinator's adapter, the language and a daily cost limit that warns in the status bar. The choices are applied and saved at once in `<state>/preferencias.json`, next to what 0.2.0 already kept there.
+
+### Changed
+
+- Commands, options and their values have English names: `argos list`, `argos recruit --model`, `argos adapters test`, `argos answer <agent> allow`. The Portuguese names of 0.2.0 are still accepted, and are no longer in `--help`. The same goes for the options of `argos-app` (`--theme`, `--gallery`, `--size`, `--scroll`).
+- The descriptions of the commands in the built-in adapters are in English in the TOML files, and shown in the language you picked.
+- **Ctrl+Shift+T** remembers the theme for the next time the app opens.
+- `ARGOS_MOVIMENTO=0` also stops the pulse of who waits for you and the spinners inside buttons and lists.
+- A squad member waiting for a deliverable (`depende_de`) survives a supervisor crash. If the deliverable is there, the member is recruited as soon as the supervisor is back. If the agent that owed it went down too, the wait stays for 24 h, says so, and goes on when that agent is recruited again, from the canvas or with `argos recruit --name` and the name the wait shows. It gets the same folder and brief, unless it resumes its session. `argos stop` cancels the waits, which are kept in `<state>/convocacoes.json`.
+
 ### Fixed
 
+- A `preferencias.json` that cannot be read is left alone instead of being replaced.
+- Reopening the app brings back each terminal's scrollback (up to 5000 lines), not only the visible screen. It needs the supervisor of this version; with an older one still running, the terminals come back as before. An agent that is on the alternate screen (a full-screen editor, for example) comes back without it.
+- `argos screen <agent> --lines N` reads the scrollback when N is larger than the screen, as the README said.
 - A canvas saved by a newer Argos is refused with a clear message instead of being read as the current format or reported as unreadable. Nothing writes over it, not even "keep this one" or the last good copy. Canvas files from 0.1.0 and 0.2.0 open as before.
+
+### Upgrading from 0.2.0
+
+1. Replace both binaries, `argos` and `argos-app`.
+2. Run `argos stop` when your agents can end, and open the app again. A supervisor of 0.2.0 that is still running keeps working, but in Portuguese and without the fixes for the waits and the scrollback.
+3. For Portuguese, pick it in Settings or set `ARGOS_LANG=pt-BR`.
+
+- **Scripts.** The old commands, options and values still work. The keys of `--json` are the same, but texts inside the values follow the language, and so do the messages: for example, `origem` in `argos adapters list --json` is now `built-in` instead of `de fábrica`. A script that reads these texts needs Portuguese chosen in Settings (`"language": "pt-BR"` in `<state>/preferencias.json`) to see what 0.2.0 printed. `ARGOS_LANG=pt-BR` does it for the command alone, not for what a supervisor that is already running writes. Exit codes are the same.
+- **Files.** Everything 0.2.0 saved is read: canvas, history, preferences, squads and your adapters. What was written in Portuguese, such as an old reason in the history, stays as it is.
+- **Going back.** 0.2.0 opens the canvas saved by this version.
 
 ## [0.2.0] - 2026-12-27
 
@@ -37,6 +67,7 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/The-Hades-Organization/Argos/tree/v0.1.0

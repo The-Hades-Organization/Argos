@@ -1,6 +1,8 @@
 //! Gravar squad: a pasta inteira é escrita ao lado e trocada de uma vez (`renameat2` com `RENAME_EXCHANGE`), com o
 //! lock do Hades-Core e a `revisao` subindo. Edição à mão é percebida pela assinatura e também sobe a revisão.
 
+use crate::lang::tr;
+use crate::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -16,11 +18,11 @@ pub struct SquadTexto {
 }
 
 fn io(e: std::io::Error) -> ErroSquad {
-    ErroSquad::novo(format!("não deu para gravar: {e}"))
+    ErroSquad::novo(trf!("could not write: {e}", "não deu para gravar: {e}"))
 }
 
 fn com_revisao(manifesto: &str, revisao: u64) -> String {
-    let re = regex::Regex::new(r"(?m)^revisao\s*=.*$").expect("regex fixa");
+    let re = regex::Regex::new(r"(?m)^revisao\s*=.*$").expect("fixed regex");
     if re.is_match(manifesto) {
         re.replace(manifesto, format!("revisao = {revisao}").as_str())
             .into_owned()
@@ -46,7 +48,7 @@ fn escrever_pasta(
 ) -> Result<(), ErroSquad> {
     let base = destino
         .parent()
-        .ok_or_else(|| ErroSquad::novo("pasta sem pai"))?;
+        .ok_or_else(|| ErroSquad::novo(tr("folder without a parent", "pasta sem pai")))?;
     let nome = destino.file_name().unwrap_or_default().to_string_lossy();
     let tmp = base.join(format!(".{nome}.novo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -97,13 +99,15 @@ pub fn gravar_squad(
     };
     match (atual, revisao_base) {
         (Some(a), Some(b)) if a != b => {
-            return Err(ErroSquad::novo(format!(
+            return Err(ErroSquad::novo(trf!(
+                "the squad `{}` changed on disk (revision {a}) after revision {b}",
                 "o squad `{}` mudou no disco (revisão {a}) depois da revisão {b}",
                 m.id
             )));
         }
         (Some(a), None) => {
-            return Err(ErroSquad::novo(format!(
+            return Err(ErroSquad::novo(trf!(
+                "there is already a squad `{}` (revision {a})",
                 "já existe um squad `{}` (revisão {a})",
                 m.id
             )));
@@ -120,9 +124,9 @@ pub fn aposentar(pasta: &Path, escopo: Escopo) -> Result<Squad, ErroSquad> {
     let s = carregar_squad(pasta, escopo)?;
     let base = pasta
         .parent()
-        .ok_or_else(|| ErroSquad::novo("pasta sem pai"))?;
+        .ok_or_else(|| ErroSquad::novo(tr("folder without a parent", "pasta sem pai")))?;
     let texto = std::fs::read_to_string(pasta.join("squad.toml")).map_err(io)?;
-    let re = regex::Regex::new(r#"(?m)^estado\s*=.*$"#).expect("regex fixa");
+    let re = regex::Regex::new(r#"(?m)^estado\s*=.*$"#).expect("fixed regex");
     let novo = re.replace(&texto, "estado = \"aposentado\"").into_owned();
     gravar_squad(
         base,
@@ -174,7 +178,7 @@ pub fn conferir_edicao(
         Some((rev, ass)) if rev == s.manifesto.revisao && ass != a => {
             let base = pasta
                 .parent()
-                .ok_or_else(|| ErroSquad::novo("pasta sem pai"))?;
+                .ok_or_else(|| ErroSquad::novo(tr("folder without a parent", "pasta sem pai")))?;
             let texto = std::fs::read_to_string(pasta.join("squad.toml")).map_err(io)?;
             let novo = gravar_squad(
                 base,

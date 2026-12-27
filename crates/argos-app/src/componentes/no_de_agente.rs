@@ -1,6 +1,8 @@
 //! Nó de agente: cabeçalho com nome, tipo e estado; terminal ao vivo (slot); rodapé com modelo, custo e contexto.
 //! Mais a célula do zoom distante (168 × 44), que também serve à faixa do squad.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -197,7 +199,8 @@ impl RenderOnce for NoDeAgente {
         let indicador = if esqueleto {
             IndicadorDeEstado::new(
                 (id_no.clone(), "estado"),
-                &crate::modelo::EstadoDoAgente::new(Estado::Iniciando).rotulo("Lendo"),
+                &crate::modelo::EstadoDoAgente::new(Estado::Iniciando)
+                    .rotulo(tr("Reading", "Lendo")),
             )
         } else {
             let i = IndicadorDeEstado::new((id_no.clone(), "estado"), &vm.estado);
@@ -248,7 +251,7 @@ impl RenderOnce for NoDeAgente {
                             .size(px(12.0))
                             .color(t.text_muted),
                     )
-                    .child(SharedString::from(format!("às {hora}"))),
+                    .child(SharedString::from(trf!("at {hora}", "às {hora}"))),
             );
         }
 
@@ -325,10 +328,13 @@ impl RenderOnce for NoDeAgente {
                 .cursor_pointer()
                 .tab_stop(true)
                 .role(Role::Button)
-                .aria_label(format!("{n} linhas novas: ir ao fim"))
+                .aria_label(trf!(
+                    "{n} new lines: go to the end",
+                    "{n} linhas novas: ir ao fim"
+                ))
                 .hover(move |s| s.border_color(hover))
                 .focus_visible(move |s| s.shadow(anel.clone()))
-                .child(format!("↓ {n} linhas novas"));
+                .child(trf!("↓ {n} new lines", "↓ {n} linhas novas"));
             if self.linhas_novas_forcado == Forcado::Foco {
                 aviso = aviso.shadow(t.anel_de_foco());
             }
@@ -352,7 +358,10 @@ impl RenderOnce for NoDeAgente {
                     .text_color(t.term_fg)
                     .estilo(tipo::CAPTION)
                     .peso(400.0)
-                    .child(format!("Parado na tela de {hora} · não aceita digitação")),
+                    .child(trf!(
+                        "Stopped at the screen of {hora} · does not take typing",
+                        "Parado na tela de {hora} · não aceita digitação"
+                    )),
             );
         }
 
@@ -384,7 +393,7 @@ impl RenderOnce for NoDeAgente {
                     .peso(600.0)
                     .text_color(t.text)
                     .whitespace_nowrap()
-                    .child("Teclado no terminal")
+                    .child(tr("Keyboard in the terminal", "Teclado no terminal"))
                     .child(div().flex_1())
                     .child(
                         linha(4.0)
@@ -392,7 +401,10 @@ impl RenderOnce for NoDeAgente {
                             .text_color(t.text_muted)
                             .child(Tecla::new("Ctrl"))
                             .child(Tecla::new("]"))
-                            .child("ou clique fora volta ao canvas"),
+                            .child(tr(
+                                "or a click outside goes back to the canvas",
+                                "ou clique fora volta ao canvas",
+                            )),
                     )
                     .into_any_element(),
                 RodapeDoNo::Normal => {
@@ -428,8 +440,8 @@ impl RenderOnce for NoDeAgente {
                                 .text_color(t.text)
                                 .cursor_pointer()
                                 .role(Role::Link)
-                                .aria_label("Ver as últimas linhas")
-                                .child("Ver as últimas linhas")
+                                .aria_label(tr("See the last lines", "Ver as últimas linhas"))
+                                .child(tr("See the last lines", "Ver as últimas linhas"))
                                 .child(Icon::new(IconName::ChevronRight).size(px(12.0)));
                             if let Some(f) = self.ao_ver_ultimas.clone() {
                                 ver = ver.on_click(move |e, w, cx| f(e, w, cx));

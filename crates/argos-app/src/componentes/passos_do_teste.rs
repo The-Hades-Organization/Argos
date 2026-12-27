@@ -1,5 +1,6 @@
 //! Passos do teste: os cinco passos do teste de um adaptador, com o resultado no topo.
 
+use argos_core::tr;
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
 use hades_ui::{Icon, IconName};
 
@@ -109,7 +110,7 @@ impl RenderOnce for PassosDoTeste {
                     t.text_muted,
                     400.0,
                     None,
-                    Some(" · não testado"),
+                    Some(tr(" · not tested", " · não testado")),
                 ),
             };
             let mut l = linha(8.0)

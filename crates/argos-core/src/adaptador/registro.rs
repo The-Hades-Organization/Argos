@@ -2,6 +2,7 @@
 //! vencem os de fábrica de mesmo id. Recarga por arquivo, com a diferença entre versões, e disponibilidade (programa
 //! no PATH).
 
+use crate::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -133,7 +134,7 @@ fn fabrica(id: &str) -> Option<Arc<Adaptador>> {
     FABRICA
         .iter()
         .find(|(i, _)| *i == id)
-        .map(|(_, t)| Arc::new(carregar(t).expect("adaptador de fábrica válido")))
+        .map(|(_, t)| Arc::new(carregar(t).expect("valid built-in adapter")))
 }
 
 fn id_do_arquivo(caminho: &Path) -> Option<String> {
@@ -159,7 +160,8 @@ fn carregar_do_dono(caminho: &Path, id: &str) -> Result<Adaptador, ErroCarga> {
             arquivo: Some(caminho.to_path_buf()),
             linha: pos.map(|p| p.0),
             coluna: pos.map(|p| p.1),
-            mensagem: format!(
+            mensagem: trf!(
+                "`identidade.id` is `{}`, but the file is called `{id}.toml`",
                 "`identidade.id` é `{}`, mas o arquivo se chama `{id}.toml`",
                 a.id()
             ),
@@ -337,7 +339,10 @@ pub fn disponibilidade(a: &Adaptador, path: Option<&str>) -> Disponibilidade {
             Disponibilidade::Pronto { programa: p }
         } else {
             Disponibilidade::Indisponivel {
-                motivo: format!("`{prog}` não existe ou não é executável"),
+                motivo: trf!(
+                    "`{prog}` does not exist or is not executable",
+                    "`{prog}` não existe ou não é executável"
+                ),
             }
         };
     }
@@ -348,7 +353,7 @@ pub fn disponibilidade(a: &Adaptador, path: Option<&str>) -> Disponibilidade {
         }
     }
     Disponibilidade::Indisponivel {
-        motivo: format!("`{prog}` não está no PATH"),
+        motivo: trf!("`{prog}` is not on the PATH", "`{prog}` não está no PATH"),
     }
 }
 

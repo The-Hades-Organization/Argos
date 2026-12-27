@@ -1,5 +1,7 @@
 //! Barra de estado: 26 px no pé da janela, em números mono; supervisor, contagem, custo do dia e hora.
 
+use argos_core::tr;
+use argos_core::trf;
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
 
 use super::comum::{ComEstilo, linha};
@@ -42,7 +44,7 @@ impl RenderOnce for BarraDeEstado {
                     .child(
                         linha(6.0)
                             .child(div().size(px(6.0)).rounded_full().bg(t.success))
-                            .child("Supervisor ligado"),
+                            .child(tr("Supervisor on", "Supervisor ligado")),
                     )
                     .child(mono(vm.contagem()))
                     .child(div().flex_1());
@@ -60,9 +62,15 @@ impl RenderOnce for BarraDeEstado {
                             .text_color(t.danger)
                             .peso(600.0)
                             .child(triangulo(t.danger))
-                            .child("Supervisor desligado · reconectando"),
+                            .child(tr(
+                                "Supervisor off · reconnecting",
+                                "Supervisor desligado · reconectando",
+                            )),
                     )
-                    .child(mono(format!("estado de {estado_de}")))
+                    .child(mono(trf!(
+                        "state from {estado_de}",
+                        "estado de {estado_de}"
+                    )))
                     .child(div().flex_1());
             }
         }

@@ -1,6 +1,8 @@
 //! Convocação: um agente por membro, na ordem de `depende_de`, com o brief preenchido como prompt inicial e as
 //! entregas em `<raiz>/.argos/convocacoes/<id>/`.
 
+use crate::lang::{decimal, tr};
+use crate::trf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -112,24 +114,35 @@ pub fn planejar_convocacao(
 ) -> Result<Convocacao, ErroSquad> {
     let m = &squad.manifesto;
     if m.estado == EstadoSquad::Aposentado {
-        return Err(ErroSquad::novo(format!(
+        return Err(ErroSquad::novo(trf!(
+            "the squad `{}` is retired",
             "o squad `{}` está aposentado",
             m.id
         )));
     }
     if pedido.tarefa.trim().is_empty() {
-        return Err(ErroSquad::novo("a convocação precisa da tarefa"));
+        return Err(ErroSquad::novo(tr(
+            "the summons needs the task",
+            "a convocação precisa da tarefa",
+        )));
     }
     for mb in &m.membros {
         if !adaptadores_conhecidos.contains(&mb.adaptador.as_str()) {
-            return Err(ErroSquad::novo(format!(
+            return Err(ErroSquad::novo(trf!(
+                "the member `{}` uses the adapter `{}`, which is not loaded",
                 "o membro `{}` usa o adaptador `{}`, que não está carregado",
-                mb.papel, mb.adaptador
+                mb.papel,
+                mb.adaptador
             )));
         }
     }
-    let ordem = ordem_topologica(&m.membros)
-        .map_err(|c| ErroSquad::novo(format!("`depende_de` tem ciclo: {}", c.join(" → "))))?;
+    let ordem = ordem_topologica(&m.membros).map_err(|c| {
+        ErroSquad::novo(trf!(
+            "`depende_de` has a cycle: {}",
+            "`depende_de` tem ciclo: {}",
+            c.join(" → ")
+        ))
+    })?;
     let pasta = pasta_convocacoes(raiz_projeto).join(id);
     let entregas: BTreeMap<String, PathBuf> = m
         .membros
@@ -141,7 +154,8 @@ pub fn planejar_convocacao(
         extra.push_str(&format!("\n\nBranch: {b}"));
     }
     if !pedido.referencias.is_empty() {
-        extra.push_str(&format!(
+        extra.push_str(&trf!(
+            "\n\nReferences: {}",
             "\n\nReferências: {}",
             pedido.referencias.join(", ")
         ));
@@ -204,13 +218,14 @@ impl Convocacao {
 /// Evento do diário da convocação (fonte `orch`): squad, revisão e custo.
 pub fn evento_convocacao(c: &Convocacao, custo_usd: Option<f64>, agora_ms: i64) -> JournalEvent {
     let custo = custo_usd.map_or_else(
-        || "custo ainda desconhecido".to_owned(),
-        |v| format!("custo US$ {}", format!("{v:.2}").replace('.', ",")),
+        || tr("cost still unknown", "custo ainda desconhecido").to_owned(),
+        |v| trf!("cost US$ {}", "custo US$ {}", decimal(v, 2)),
     );
     event_of_source(
         Source::Orch,
         KIND_CONVOCACAO,
-        &format!(
+        &trf!(
+            "summons {} of the squad {} (revision {}), {} members, {custo}",
             "convocação {} do squad {} (revisão {}), {} membros, {custo}",
             c.id,
             c.squad,
@@ -231,11 +246,12 @@ pub fn estourou_orcamento(c: &Convocacao, custo_usd: f64, agora_ms: i64) -> Opti
     if custo_usd <= o {
         return None;
     }
-    let br = |v: f64| format!("{v:.2}").replace('.', ",");
+    let br = |v: f64| decimal(v, 2);
     let mut p = Pendencia::padrao(
         format!("orcamento-{}", c.id),
         TipoPendencia::Pergunta,
-        format!(
+        trf!(
+            "The summons {} went over its budget: US$ {} of US$ {}",
             "A convocação {} passou do orçamento: US$ {} de US$ {}",
             c.id,
             br(custo_usd),
@@ -246,11 +262,11 @@ pub fn estourou_orcamento(c: &Convocacao, custo_usd: f64, agora_ms: i64) -> Opti
     );
     p.opcoes = vec![
         Opcao {
-            rotulo: "Continuar".into(),
+            rotulo: tr("Go on", "Continuar").into(),
             escolha: Escolha::Opcao(1),
         },
         Opcao {
-            rotulo: "Dispensar o squad".into(),
+            rotulo: tr("Dismiss the squad", "Dispensar o squad").into(),
             escolha: Escolha::Opcao(2),
         },
     ];

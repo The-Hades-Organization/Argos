@@ -10,6 +10,7 @@
 //! cliente `app`, e também os do teste de adaptador (`TesteIniciado`, `PassoDoTeste`, `FimDoTeste`) e das convocações
 //! (`ConvocacaoMudou`, `ConvocacaoTerminou`).
 
+use crate::trf;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, BufRead, Write};
@@ -472,7 +473,7 @@ pub enum CorpoServidor {
         proposta: String,
         escolha: Escolha,
     },
-    /// O app enquadra o alvo (proposta de enquadrar aceita ou `argos enquadrar`).
+    /// O app enquadra o alvo (proposta de enquadrar aceita ou `argos frame`).
     Enquadrar {
         alvo: AlvoEnquadrar,
     },
@@ -536,8 +537,19 @@ impl fmt::Display for ErroProtocolo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ErroProtocolo::Io(e) => write!(f, "socket: {e}"),
-            ErroProtocolo::LinhaGrande => write!(f, "mensagem maior que {LINHA_MAXIMA} bytes"),
-            ErroProtocolo::Json(e) => write!(f, "mensagem inválida: {e}"),
+            ErroProtocolo::LinhaGrande => write!(
+                f,
+                "{}",
+                trf!(
+                    "message larger than {LINHA_MAXIMA} bytes",
+                    "mensagem maior que {LINHA_MAXIMA} bytes"
+                )
+            ),
+            ErroProtocolo::Json(e) => write!(
+                f,
+                "{}",
+                trf!("invalid message: {e}", "mensagem inválida: {e}")
+            ),
         }
     }
 }
@@ -546,7 +558,7 @@ impl std::error::Error for ErroProtocolo {}
 
 /// Uma linha JSON, com `\n`.
 pub fn codificar<T: Serialize>(m: &T) -> String {
-    let mut s = serde_json::to_string(m).expect("tipos do protocolo serializam");
+    let mut s = serde_json::to_string(m).expect("the protocol types serialize");
     s.push('\n');
     s
 }

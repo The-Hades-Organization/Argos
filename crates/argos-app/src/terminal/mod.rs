@@ -12,6 +12,7 @@
 
 pub mod vm;
 
+use argos_core::tr;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -489,11 +490,20 @@ impl Render for Terminal {
             .id("terminal")
             .role(Role::Terminal)
             .aria_label(if self.so_leitura {
-                "Terminal do agente, só leitura"
+                tr(
+                    "Terminal of the agent, read only",
+                    "Terminal do agente, só leitura",
+                )
             } else if focado {
-                "Terminal do agente, com o teclado; Ctrl ] devolve ao canvas"
+                tr(
+                    "Terminal of the agent, with the keyboard; Ctrl ] goes back to the canvas",
+                    "Terminal do agente, com o teclado; Ctrl ] devolve ao canvas",
+                )
             } else {
-                "Terminal do agente; clique para digitar nele"
+                tr(
+                    "Terminal of the agent; click to type in it",
+                    "Terminal do agente; clique para digitar nele",
+                )
             })
             .key_context(CONTEXTO_TERMINAL)
             .track_focus(&self.foco)

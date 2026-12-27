@@ -1,6 +1,7 @@
 //! View-models da linha da sessão (foco) e do painel de detalhes.
 
 use super::agente::Contexto;
+use argos_core::tr;
 
 /// O mínimo da sessão sob o cabeçalho do foco. Campo que o adaptador não declara fica `None` e some.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,19 +52,29 @@ impl DetalhesVm {
     pub fn linhas(&self) -> Vec<(&'static str, &str, bool, Option<&'static str>)> {
         let mut v = Vec::new();
         if let Some(m) = &self.modelo {
-            v.push(("Modelo", m.as_str(), true, None));
+            v.push((tr("Model", "Modelo"), m.as_str(), true, None));
         }
         if let Some(d) = &self.diretorio {
-            v.push(("Diretório", d.as_str(), true, Some("Copiar")));
+            v.push((
+                tr("Directory", "Diretório"),
+                d.as_str(),
+                true,
+                Some(tr("Copy", "Copiar")),
+            ));
         }
         if let Some(b) = &self.branch {
             v.push(("Branch", b.as_str(), true, None));
         }
         if let Some(i) = &self.iniciado {
-            v.push(("Iniciado", i.as_str(), false, None));
+            v.push((tr("Started", "Iniciado"), i.as_str(), false, None));
         }
         if let Some(s) = &self.squad {
-            v.push(("Squad", s.as_str(), false, Some("Abrir brief")));
+            v.push((
+                "Squad",
+                s.as_str(),
+                false,
+                Some(tr("Open brief", "Abrir brief")),
+            ));
         }
         v
     }

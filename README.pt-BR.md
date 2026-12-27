@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=0.2.0
+V=0.3.0
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 0.2.0
+argos --version     # argos 0.3.0
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -73,19 +73,35 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
 - **F** abre o agente em foco (tela cheia); **Esc** volta ao canvas no mesmo enquadramento. No foco, **D** dispensa
   (5 s para desfazer).
 - Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o cabeçalho de um nó move o nó.
-- "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o de
-  `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele aparece à parte na barra.
+- "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
+  escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele aparece à parte na barra.
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
 - **Squads**: **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação mostra o custo
   estimado antes de convocar. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
-  A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h. `argos parar`
+  A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h. `argos stop`
   cancela as esperas.
+- **Configuração** (no pé do trilho) tem o tema, o movimento, o adaptador do coordenador, um limite de custo por dia,
+  que só avisa na barra de estado, e o idioma. **↑**/**↓** andam pelas linhas e **←**/**→** trocam a escolha, que vale e é gravada na
+  hora em `<estado>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0` e `ARGOS_LANG` vencem o
+  arquivo (no supervisor, o arquivo vence `ARGOS_LANG`).
 
 O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
 `<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
-`~/.local/state/argos`). O arquivo do canvas leva o número do formato: o
-salvo por um Argos mais novo é recusado e nunca é gravado por cima.
+`~/.local/state/argos`). O arquivo do canvas leva o número do formato: o salvo por um Argos mais novo é recusado e nunca
+é gravado por cima.
+
+### Idioma
+
+O app e a CLI começam em inglês. Para usar em português, escolha **Português (Brasil)** em **Settings** (Configuração),
+no pé do trilho, ou ponha `ARGOS_LANG=pt-BR` num comando ou na sessão inteira. A escolha da Configuração vale também
+para a CLI, para o supervisor e para o brief do próximo coordenador. O supervisor responde a todos num idioma só: o
+escolhido na Configuração ou, sem escolha, o do `ARGOS_LANG` com que ele subiu. Os comandos e as opções são os mesmos
+nos dois idiomas, e os nomes em português da 0.2.0 (`argos listar`, `argos adaptadores testar`, `--texto`) seguem
+aceitos. O que vai dentro dos arquivos (`depende_de`, as seções do brief de squad, as chaves do `--json`) não muda com o
+idioma.
+
+Este texto usa os nomes das telas em português.
 
 ## Supervisor e CLI
 
@@ -96,30 +112,30 @@ supervisor encerra todos, com o motivo.
 
 ```sh
 argos serve                      # sobe desacoplado do terminal (log em <estado>/argos-serve.log)
-argos serve --primeiro-plano     # roda neste terminal
-argos parar                      # encerra o supervisor e os agentes
+argos serve --foreground         # roda neste terminal
+argos stop                       # encerra o supervisor e os agentes
 ```
 
-A CLI sobe o supervisor sozinha quando um comando precisa dele (recrutar, coordenador, convocar).
+A CLI sobe o supervisor sozinha quando um comando precisa dele (`recruit`, `coordinator`, `summon`).
 
 ```sh
-argos recrutar claude-code --dir ~/proj --modelo sonnet --prompt "revise a PR 12"
-argos recrutar shell --prompt -  < roteiro.txt     # `-` lê da entrada padrão
-argos listar [--json]
-argos estado <agente> [--json]   # estado, pendência e opções numeradas
-argos tela <agente> [--linhas 20]
+argos recruit claude-code --dir ~/proj --model sonnet --prompt "revise a PR 12"
+argos recruit shell --prompt -  < roteiro.txt     # `-` lê da entrada padrão
+argos list [--json]
+argos state <agente> [--json]    # estado, pendência e opções numeradas
+argos screen <agente> [--lines 20]
 argos prompt <agente> "texto"
-argos responder <agente> recomendada | 2 | permitir | sempre | negar | aprovar | recusar
-argos responder <agente> --texto "azul"          # pergunta com texto livre
-argos dispensar <agente>         # 5 s para desfazer
-argos desfazer [token]
-argos trocar-modelo <agente> opus
-argos enquadrar agente|projeto|convocacao <id>
-argos adaptadores listar | testar <id>
-argos squad listar | mostrar <id> | salvar <pasta> | aposentar <id> | convocar <id> --tarefa "…"
-argos coordenador [--adaptador claude-code]       # um só vivo; --mostrar-brief imprime o brief
-argos proposta listar | decidir <id> aceitar|mudar|cancelar [--texto …]
-argos proposta recrutar <tipo> --quantos 3 --custo 2.5 | dispensar … | enquadrar … | convocar … | salvar-squad …
+argos answer <agente> recommended | 2 | allow | always | deny | approve | decline
+argos answer <agente> --text "azul"           # pergunta com texto livre
+argos dismiss <agente>           # 5 s para desfazer
+argos undo [token]
+argos switch-model <agente> opus
+argos frame agent|project|summons <id>
+argos adapters list | test <id>
+argos squad list | show <id> | save <pasta> | retire <id> | summon <id> --task "…"
+argos coordinator [--adapter claude-code]       # um só vivo; --show-brief imprime o brief
+argos proposal list | decide <id> accept|change|cancel [--text …]
+argos proposal recruit <tipo> --count 3 --cost 2.5 | dismiss … | frame … | summon … | save-squad …
 ```
 
 `<agente>` aceita o id da sessão, o nome do nó ou o começo de um deles. Códigos de saída: 0 ok, 1 falha, 2 uso
@@ -148,24 +164,22 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 0.2.0, a primeira com binários publicados, para Linux x86_64. O Argos está antes da 1.0: comandos e formatos de
+Versão 0.3.0, com binários para Linux x86_64. O Argos está antes da 1.0: comandos e formatos de
 arquivo ainda podem mudar entre versões, e o [CHANGELOG.md](CHANGELOG.md) diz o que mudou. A interface e a CLI são em
-português do Brasil. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
+inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,
 o responder, o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor, a CLI
 e o cliente (`argos-sessao`) têm testes de integração sobre PTYs reais. O app abre sobre o supervisor de verdade: o
 canvas, os terminais, a caixa de decisões, o foco, o Recrutar, os Adaptadores (com teste pelo supervisor e recarga),
-os Squads (convocação com espera de `depende_de`) e o Histórico leem e escrevem pelo supervisor e pelo disco, fora da
+os Squads (convocação com espera de `depende_de`), o Histórico e a Configuração leem e escrevem pelo supervisor e pelo disco, fora da
 thread de interface. Há testes de interação do gpui (teclado e mouse) e testes ponta a ponta do app com o supervisor
 em pastas temporárias.
 
 Limites conhecidos:
 
-- Ao reabrir o app, cada terminal volta com a tela visível (o trecho que o supervisor guarda); a rolagem anterior
-  continua no supervisor (`argos tela <agente> --linhas N`), mas não é repintada no app.
-- O coordenador precisa do adaptador `claude-code` disponível (ou de `ARGOS_COORDENADOR`); sem ele, a coluna diz por
-  quê e o resto do app funciona.
-- Configuração (no trilho) ainda não tem tela.
+- O coordenador precisa do adaptador `claude-code` disponível (ou outro, escolhido na Configuração ou em
+  `ARGOS_COORDENADOR`); sem ele, a coluna diz por quê e o resto do app funciona.
+- A galeria de componentes (`argos-app --gallery`, para desenvolvimento) tem os dados de exemplo em português.
 - Não há: mandar prompt por argumento (recriar o processo a cada prompt; nenhum adaptador de fábrica usa), acesso pelo
   celular e o backend herdr.
 

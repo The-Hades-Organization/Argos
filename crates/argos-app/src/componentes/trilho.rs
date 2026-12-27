@@ -1,5 +1,7 @@
 //! Trilho: barra de 56 px à esquerda, escura nos dois temas, com a marca e os destinos em ícone.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -36,9 +38,9 @@ impl Destino {
         match self {
             Destino::Canvas => "Canvas",
             Destino::Squads => "Squads",
-            Destino::Historico => "Histórico",
-            Destino::Adaptadores => "Adaptadores",
-            Destino::Configuracao => "Configuração",
+            Destino::Historico => tr("History", "Histórico"),
+            Destino::Adaptadores => tr("Adapters", "Adaptadores"),
+            Destino::Configuracao => tr("Settings", "Configuração"),
         }
     }
 
@@ -105,7 +107,12 @@ impl RenderOnce for Trilho {
                 .text_color(t.on_rail)
                 .role(Role::Tab)
                 .aria_label(if d == Destino::Canvas && self.esperando > 0 {
-                    format!("{}, {} esperando você", d.nome(), self.esperando)
+                    trf!(
+                        "{}, {} waiting for you",
+                        "{}, {} esperando você",
+                        d.nome(),
+                        self.esperando
+                    )
                 } else {
                     d.nome().to_owned()
                 })
@@ -171,7 +178,7 @@ impl RenderOnce for Trilho {
             .border_r_1()
             .border_color(t.border)
             .role(Role::TabList)
-            .aria_label("Destinos")
+            .aria_label(tr("Destinations", "Destinos"))
             .child(
                 div()
                     .mb(px(14.0))

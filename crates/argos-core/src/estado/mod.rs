@@ -6,6 +6,8 @@
 mod leitores;
 mod maquina;
 
+use crate::lang::tr;
+use crate::trf;
 pub use leitores::{
     CasamentoTela, LeitorDiario, LeitorSessao, LeituraSessao, OpcaoTela, OpiniaoSessao,
     arquivo_diario, casar_tela, dir_slug, resolver_arquivo_sessao, ultimas_linhas,
@@ -38,12 +40,12 @@ impl Estado {
     /// Palavra mostrada ("Esperando você").
     pub fn palavra(&self) -> &'static str {
         match self {
-            Estado::Iniciando => "Iniciando",
-            Estado::Trabalhando => "Trabalhando",
-            Estado::Ocioso => "Ocioso",
-            Estado::EsperandoVoce { .. } => "Esperando você",
-            Estado::Erro { .. } => "Erro",
-            Estado::Encerrado { .. } => "Encerrado",
+            Estado::Iniciando => tr("Starting", "Iniciando"),
+            Estado::Trabalhando => tr("Working", "Trabalhando"),
+            Estado::Ocioso => tr("Idle", "Ocioso"),
+            Estado::EsperandoVoce { .. } => tr("Waiting for you", "Esperando você"),
+            Estado::Erro { .. } => tr("Error", "Erro"),
+            Estado::Encerrado { .. } => tr("Ended", "Encerrado"),
         }
     }
 
@@ -72,10 +74,10 @@ impl TipoPendencia {
     /// Nome mostrado.
     pub fn nome(self) -> &'static str {
         match self {
-            TipoPendencia::Permissao => "permissão",
-            TipoPendencia::Pergunta => "pergunta",
-            TipoPendencia::Plano => "plano",
-            TipoPendencia::Proposta => "proposta",
+            TipoPendencia::Permissao => tr("permission", "permissão"),
+            TipoPendencia::Pergunta => tr("question", "pergunta"),
+            TipoPendencia::Plano => tr("plan", "plano"),
+            TipoPendencia::Proposta => tr("proposal", "proposta"),
         }
     }
 }
@@ -154,17 +156,17 @@ impl Escolha {
     /// Descrição curta para o diário ("permitir", "opção 2").
     pub fn descricao(&self) -> String {
         match self {
-            Escolha::Permitir => "permitir uma vez".into(),
-            Escolha::Sempre => "sempre neste projeto".into(),
-            Escolha::Negar => "negar".into(),
-            Escolha::Opcao(n) => format!("opção {n}"),
-            Escolha::Texto(t) => format!("texto: {t}"),
-            Escolha::AprovarPlano => "aprovar plano".into(),
-            Escolha::PedirMudanca(t) => format!("pedir mudança: {t}"),
-            Escolha::RecusarPlano => "recusar plano".into(),
-            Escolha::Aceitar => "aceitar".into(),
-            Escolha::Mudar(t) => format!("mudar: {t}"),
-            Escolha::Cancelar => "cancelar".into(),
+            Escolha::Permitir => tr("allow once", "permitir uma vez").into(),
+            Escolha::Sempre => tr("always in this project", "sempre neste projeto").into(),
+            Escolha::Negar => tr("deny", "negar").into(),
+            Escolha::Opcao(n) => trf!("option {n}", "opção {n}"),
+            Escolha::Texto(t) => trf!("text: {t}", "texto: {t}"),
+            Escolha::AprovarPlano => tr("approve plan", "aprovar plano").into(),
+            Escolha::PedirMudanca(t) => trf!("ask for changes: {t}", "pedir mudança: {t}"),
+            Escolha::RecusarPlano => tr("decline plan", "recusar plano").into(),
+            Escolha::Aceitar => tr("accept", "aceitar").into(),
+            Escolha::Mudar(t) => trf!("change: {t}", "mudar: {t}"),
+            Escolha::Cancelar => tr("cancel", "cancelar").into(),
         }
     }
 }
@@ -185,28 +187,34 @@ impl Pendencia {
         };
         let (opcoes, recomendada, aceita_texto) = match tipo {
             TipoPendencia::Permissao => {
-                let mut v = vec![op("Permitir uma vez", Escolha::Permitir)];
+                let mut v = vec![op(tr("Allow once", "Permitir uma vez"), Escolha::Permitir)];
                 if sempre {
-                    v.push(op("Sempre neste projeto", Escolha::Sempre));
+                    v.push(op(
+                        tr("Always in this project", "Sempre neste projeto"),
+                        Escolha::Sempre,
+                    ));
                 }
-                v.push(op("Negar", Escolha::Negar));
+                v.push(op(tr("Deny", "Negar"), Escolha::Negar));
                 (v, Some(0), false)
             }
             TipoPendencia::Pergunta => (Vec::new(), None, true),
             TipoPendencia::Plano => (
                 vec![
-                    op("Aprovar plano", Escolha::AprovarPlano),
-                    op("Pedir mudança", Escolha::PedirMudanca(String::new())),
-                    op("Recusar", Escolha::RecusarPlano),
+                    op(tr("Approve plan", "Aprovar plano"), Escolha::AprovarPlano),
+                    op(
+                        tr("Ask for changes", "Pedir mudança"),
+                        Escolha::PedirMudanca(String::new()),
+                    ),
+                    op(tr("Decline", "Recusar"), Escolha::RecusarPlano),
                 ],
                 Some(0),
                 true,
             ),
             TipoPendencia::Proposta => (
                 vec![
-                    op("Aceitar", Escolha::Aceitar),
-                    op("Mudar", Escolha::Mudar(String::new())),
-                    op("Cancelar", Escolha::Cancelar),
+                    op(tr("Accept", "Aceitar"), Escolha::Aceitar),
+                    op(tr("Change", "Mudar"), Escolha::Mudar(String::new())),
+                    op(tr("Cancel", "Cancelar"), Escolha::Cancelar),
                 ],
                 Some(0),
                 true,

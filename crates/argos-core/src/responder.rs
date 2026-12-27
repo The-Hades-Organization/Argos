@@ -2,6 +2,8 @@
 //!
 //! O núcleo só produz os bytes (e o arquivo, no modo `arquivo`); quem escreve no PTY é o supervisor.
 
+use crate::lang::tr;
+use crate::trf;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -48,13 +50,29 @@ impl fmt::Display for ErroResponder {
         match self {
             ErroResponder::TipoErrado { pendencia, escolha } => write!(
                 f,
-                "a pendência é de {}, e a resposta é de {}",
-                pendencia.nome(),
-                escolha.nome()
+                "{}",
+                trf!(
+                    "the request is a {}, and the answer is for a {}",
+                    "a pendência é de {}, e a resposta é de {}",
+                    pendencia.nome(),
+                    escolha.nome()
+                )
             ),
-            ErroResponder::NaoDeclarado(o) => write!(f, "o adaptador não declara {o}"),
-            ErroResponder::OpcaoInexistente(n) => write!(f, "não há opção {n}"),
-            ErroResponder::TextoVazio => f.write_str("escreva o texto antes de enviar"),
+            ErroResponder::NaoDeclarado(o) => write!(
+                f,
+                "{}",
+                trf!(
+                    "the adapter does not declare {o}",
+                    "o adaptador não declara {o}"
+                )
+            ),
+            ErroResponder::OpcaoInexistente(n) => {
+                write!(f, "{}", trf!("there is no option {n}", "não há opção {n}"))
+            }
+            ErroResponder::TextoVazio => f.write_str(tr(
+                "write the text before sending",
+                "escreva o texto antes de enviar",
+            )),
         }
     }
 }
@@ -81,10 +99,9 @@ pub fn mandar_prompt(
     if texto.trim().is_empty() {
         return Err(ErroResponder::TextoVazio);
     }
-    let modo = a
-        .mandar_prompt
-        .as_ref()
-        .ok_or_else(|| ErroResponder::NaoDeclarado("como mandar prompt".into()))?;
+    let modo = a.mandar_prompt.as_ref().ok_or_else(|| {
+        ErroResponder::NaoDeclarado(tr("how to send a prompt", "como mandar prompt").into())
+    })?;
     Ok(match modo {
         MandarPrompt::Colar { enviar } => {
             let mut b = COLAGEM_INICIO.to_vec();
@@ -147,7 +164,8 @@ pub const KIND_RESPONDIDO: &str = "argos.respondido";
 impl EventoRespondido {
     /// Linha do diário (fonte `orch`, `kind` [`KIND_RESPONDIDO`]); o resumo passa pelo mascaramento do Hades-Core.
     pub fn para_diario(&self, agora_ms: i64) -> JournalEvent {
-        let resumo = format!(
+        let resumo = trf!(
+            "{} answered {} ({}): {}",
             "{} respondeu {} ({}): {}",
             self.quem,
             self.tipo.nome(),
@@ -219,13 +237,21 @@ pub fn responder(
     let mut executar_proposta = false;
     let mut cancelar_proposta = false;
     let envios = match escolha {
-        Escolha::Permitir => teclas(perm.map(|x| &x.permitir), "como permitir", valores)?,
-        Escolha::Sempre => teclas(
-            perm.and_then(|x| x.sempre.as_ref()),
-            "\"sempre neste projeto\"",
+        Escolha::Permitir => teclas(
+            perm.map(|x| &x.permitir),
+            tr("how to allow", "como permitir"),
             valores,
         )?,
-        Escolha::Negar => teclas(perm.map(|x| &x.negar), "como negar", valores)?,
+        Escolha::Sempre => teclas(
+            perm.and_then(|x| x.sempre.as_ref()),
+            tr("\"always in this project\"", "\"sempre neste projeto\""),
+            valores,
+        )?,
+        Escolha::Negar => teclas(
+            perm.map(|x| &x.negar),
+            tr("how to deny", "como negar"),
+            valores,
+        )?,
         Escolha::Opcao(n) => {
             if !p.opcoes.is_empty() && !p.opcoes.iter().any(|o| o.escolha == Escolha::Opcao(*n)) {
                 return Err(ErroResponder::OpcaoInexistente(*n));
@@ -234,25 +260,38 @@ pub fn responder(
             v.insert("n", n.to_string());
             teclas(
                 r.pergunta.as_ref().and_then(|x| x.opcao.as_ref()),
-                "como escolher uma opção",
+                tr("how to choose an option", "como escolher uma opção"),
                 &v,
             )?
         }
         Escolha::Texto(t) => {
             if r.pergunta.as_ref().is_some_and(|x| !x.texto) {
-                return Err(ErroResponder::NaoDeclarado("resposta em texto".into()));
+                return Err(ErroResponder::NaoDeclarado(
+                    tr("an answer in text", "resposta em texto").into(),
+                ));
             }
             mandar_prompt(a, t, valores)?
         }
-        Escolha::AprovarPlano => teclas(plano.map(|x| &x.aprovar), "como aprovar plano", valores)?,
-        Escolha::RecusarPlano => teclas(plano.map(|x| &x.recusar), "como recusar plano", valores)?,
+        Escolha::AprovarPlano => teclas(
+            plano.map(|x| &x.aprovar),
+            tr("how to approve a plan", "como aprovar plano"),
+            valores,
+        )?,
+        Escolha::RecusarPlano => teclas(
+            plano.map(|x| &x.recusar),
+            tr("how to decline a plan", "como recusar plano"),
+            valores,
+        )?,
         Escolha::PedirMudanca(t) => {
             if t.trim().is_empty() {
                 return Err(ErroResponder::TextoVazio);
             }
             let mut e = teclas(
                 plano.and_then(|x| x.mudar.as_ref()),
-                "como pedir mudança no plano",
+                tr(
+                    "how to ask for changes in the plan",
+                    "como pedir mudança no plano",
+                ),
                 valores,
             )?;
             e.extend(mandar_prompt(a, t, valores)?);
@@ -304,7 +343,7 @@ pub fn pedir_troca(
         .as_ref()
         .ok_or_else(|| a.motivo_sem_troca().unwrap_or_default().to_owned())?;
     if modelo.trim().is_empty() {
-        return Err("Escolha o modelo".into());
+        return Err(tr("Choose the model", "Escolha o modelo").into());
     }
     let mut v = valores.clone();
     v.insert("modelo", modelo.to_owned());

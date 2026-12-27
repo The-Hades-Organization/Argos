@@ -1,12 +1,12 @@
-# Adaptador de fábrica: Gemini CLI (Google). Conferido pela documentação e pelo código do google-gemini/gemini-cli
-# (o binário não estava instalado ao escrever); o resto declarado de forma conservadora.
+# Built-in adapter: Gemini CLI (Google). Checked against the docs and the code of google-gemini/gemini-cli (the
+# binary was not installed when this was written); the rest is declared conservatively.
 contrato = 1
 
 [identidade]
 id = "gemini"
 nome = "Gemini CLI"
 icone = "gemini"
-descricao = "Agente de código do Google"
+descricao = "Google's coding agent"
 
 [iniciar]
 programa = "gemini"
@@ -26,50 +26,50 @@ modo = "colar"
 
 [[comandos.nativos]]
 nome = "model"
-descricao = "Escolhe o modelo (`set <modelo>` direto)"
-argumento = { nome = "set <modelo>" }
+descricao = "Picks the model (`set <model>` directly)"
+argumento = { nome = "set <model>" }
 
 [[comandos.nativos]]
 nome = "compress"
-descricao = "Troca o contexto por um resumo"
+descricao = "Replaces the context with a summary"
 
 [[comandos.nativos]]
 nome = "clear"
-descricao = "Começa outra sessão e limpa a tela"
+descricao = "Starts another session and clears the screen"
 
 [[comandos.nativos]]
 nome = "resume"
-descricao = "Lista, salva e retoma conversas"
-argumento = { nome = "subcomando", valores = ["list", "save", "resume", "delete", "share"] }
+descricao = "Lists, saves and resumes conversations"
+argumento = { nome = "subcommand", valores = ["list", "save", "resume", "delete", "share"] }
 
 [[comandos.nativos]]
 nome = "stats"
-descricao = "Mostra uso da sessão, do modelo e das ferramentas"
-argumento = { nome = "o quê", valores = ["session", "model", "tools"] }
+descricao = "Shows the use of the session, the model and the tools"
+argumento = { nome = "what", valores = ["session", "model", "tools"] }
 
 [[comandos.nativos]]
 nome = "memory"
-descricao = "Gerencia a memória (GEMINI.md)"
+descricao = "Manages the memory (GEMINI.md)"
 
 [[comandos.nativos]]
 nome = "mcp"
-descricao = "Lista os servidores MCP"
+descricao = "Lists the MCP servers"
 
 [[comandos.nativos]]
 nome = "tools"
-descricao = "Lista as ferramentas"
+descricao = "Lists the tools"
 
 [[comandos.nativos]]
 nome = "settings"
-descricao = "Abre as configurações"
+descricao = "Opens the settings"
 
 [[comandos.nativos]]
 nome = "help"
-descricao = "Ajuda"
+descricao = "Help"
 
 [[comandos.nativos]]
 nome = "quit"
-descricao = "Sai do Gemini CLI"
+descricao = "Leaves Gemini CLI"
 
 [comandos.projeto]
 pasta = ".gemini/commands"
@@ -79,7 +79,7 @@ separador = ":"
 [ler_estado]
 saida_trabalhando_s = 3
 
-# Lista de opções em rádio; a primeira ("Allow once") vem destacada.
+# A radio list of options; the first one ("Allow once") starts highlighted.
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "permissao"

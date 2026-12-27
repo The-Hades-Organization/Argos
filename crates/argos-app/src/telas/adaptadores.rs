@@ -6,6 +6,8 @@
 
 pub mod modelo;
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -270,7 +272,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
         .size_full()
         .bg(t.surface)
         .role(Role::Region)
-        .aria_label("Adaptadores")
+        .aria_label(tr("Adapters", "Adaptadores"))
         .child(cabecalho_da_area(s, &t, cx));
     let Some(_) = &s.registro else {
         return tela
@@ -279,7 +281,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
                     div()
                         .estilo(tipo::SMALL)
                         .text_color(t.text_muted)
-                        .child("Lendo os adaptadores"),
+                        .child(tr("Reading the adapters", "Lendo os adaptadores")),
                 ),
             )
             .into_any_element();
@@ -307,8 +309,12 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
             None => Vazio::new(
                 "adaptador-nenhum",
                 &VazioVm::Lista {
-                    titulo: "Escolha um adaptador".into(),
-                    texto: "O contrato e o teste do escolhido aparecem aqui.".into(),
+                    titulo: tr("Choose an adapter", "Escolha um adaptador").into(),
+                    texto: tr(
+                        "The contract and the test of the chosen one appear here.",
+                        "O contrato e o teste do escolhido aparecem aqui.",
+                    )
+                    .into(),
                     acao: None,
                 },
             )
@@ -328,15 +334,18 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
 
 /// Cabeçalho da área: Voltar ao canvas, título e o filtro.
 fn cabecalho_da_area(s: &EstadoDosAdaptadores, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
-    let voltar = Botao::new("adaptadores-voltar", "Voltar ao canvas")
-        .fantasma()
-        .tecla("Esc")
-        .tamanho(Tamanho::Xs)
-        .vao_do_foco(t.node_header)
-        .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-            a.estado.area = Area::Canvas;
-            cx.notify();
-        }));
+    let voltar = Botao::new(
+        "adaptadores-voltar",
+        tr("Back to the canvas", "Voltar ao canvas"),
+    )
+    .fantasma()
+    .tecla("Esc")
+    .tamanho(Tamanho::Xs)
+    .vao_do_foco(t.node_header)
+    .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+        a.estado.area = Area::Canvas;
+        cx.notify();
+    }));
     let filtro: AnyElement = match &s.entrada_do_filtro {
         Some(e) => {
             let mut c = linha(8.0)
@@ -351,7 +360,7 @@ fn cabecalho_da_area(s: &EstadoDosAdaptadores, t: &Tema, cx: &mut Context<Argos>
                         Input::new(e)
                             .appearance(false)
                             .small()
-                            .aria_label("Filtrar adaptadores"),
+                            .aria_label(tr("Filter adapters", "Filtrar adaptadores")),
                     ),
                 );
             if !s.filtro.is_empty() {
@@ -366,7 +375,7 @@ fn cabecalho_da_area(s: &EstadoDosAdaptadores, t: &Tema, cx: &mut Context<Argos>
                         .flex_none()
                         .mono(11.0, 14.0)
                         .text_color(t.text_muted)
-                        .child(SharedString::from(format!("{n} de {total}"))),
+                        .child(SharedString::from(trf!("{n} of {total}", "{n} de {total}"))),
                 );
             }
             c.into_any_element()
@@ -384,7 +393,7 @@ fn cabecalho_da_area(s: &EstadoDosAdaptadores, t: &Tema, cx: &mut Context<Argos>
             .cursor_text()
             .estilo(tipo::SMALL)
             .text_color(t.text_placeholder)
-            .child("Digite para filtrar")
+            .child(tr("Type to filter", "Digite para filtrar"))
             .on_click(cx.listener(|a: &mut Argos, _, window, cx| focar_filtro(a, window, cx)))
             .into_any_element(),
     };
@@ -404,18 +413,22 @@ fn cabecalho_da_area(s: &EstadoDosAdaptadores, t: &Tema, cx: &mut Context<Argos>
                 .text_size(px(18.0))
                 .line_height(px(24.0))
                 .text_color(t.text)
-                .child("Adaptadores"),
+                .child(tr("Adapters", "Adaptadores")),
         )
         .child(div().flex_1())
         .child(filtro)
         .into_any_element()
 }
 
+pub(crate) fn filter_placeholder() -> &'static str {
+    tr("Type to filter", "Digite para filtrar")
+}
+
 fn focar_filtro(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     let e = match &a.estado.adaptadores.entrada_do_filtro {
         Some(e) => e.clone(),
         None => {
-            let e = cx.new(|cx| InputState::new(window, cx).placeholder("Digite para filtrar"));
+            let e = cx.new(|cx| InputState::new(window, cx).placeholder(filter_placeholder()));
             cx.subscribe_in(&e, window, |a: &mut Argos, e, ev: &InputEvent, _, cx| {
                 if matches!(ev, InputEvent::Change) {
                     let v = e.read(cx).value().to_string();
@@ -447,22 +460,27 @@ fn sem_resultado_do_filtro(
                 .border_dashed()
                 .border_color(t.border)
                 .child(div().estilo(tipo::BODY_STRONG).text_color(t.text).child(
-                    SharedString::from(format!("Nenhum adaptador com \"{}\"", s.filtro.trim())),
+                    SharedString::from(trf!(
+                        "No adapter with \"{}\"",
+                        "Nenhum adaptador com \"{}\"",
+                        s.filtro.trim()
+                    )),
                 ))
-                .child(
-                    div()
-                        .estilo(tipo::SMALL)
-                        .text_color(t.text_muted)
-                        .child("Para um tipo novo, comece de um que só usa o terminal."),
-                )
+                .child(div().estilo(tipo::SMALL).text_color(t.text_muted).child(tr(
+                    "For a new type, start from one that only uses the terminal.",
+                    "Para um tipo novo, comece de um que só usa o terminal.",
+                )))
                 .child(
                     div().flex().ml(px(-10.0)).child(
-                        Botao::new("duplicar-shell", "Duplicar o shell")
-                            .fantasma()
-                            .com_icone(IconName::Copy)
-                            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-                                duplicar(a, Some("shell".to_owned()), cx)
-                            })),
+                        Botao::new(
+                            "duplicar-shell",
+                            tr("Duplicate the shell one", "Duplicar o shell"),
+                        )
+                        .fantasma()
+                        .com_icone(IconName::Copy)
+                        .ao_clicar(cx.listener(
+                            |a: &mut Argos, _, _, cx| duplicar(a, Some("shell".to_owned()), cx),
+                        )),
                     ),
                 ),
         )
@@ -485,8 +503,8 @@ fn detalhe(
 
     // Ações: sem primária, exceto no que não carrega.
     let rotulo_abrir = match linha_erro {
-        Some(l) => format!("Abrir o arquivo na linha {l}"),
-        None => "Abrir o arquivo".to_owned(),
+        Some(l) => trf!("Open the file at line {l}", "Abrir o arquivo na linha {l}"),
+        None => tr("Open the file", "Abrir o arquivo").to_owned(),
     };
     let mut abrir = Botao::new("abrir-arquivo", SharedString::from(rotulo_abrir))
         .com_icone(IconName::FilePen)
@@ -495,26 +513,32 @@ fn detalhe(
     if nao_carrega {
         abrir = abrir.primaria();
     }
-    let duplicar_b = Botao::new("duplicar", "Duplicar")
+    let duplicar_b = Botao::new("duplicar", tr("Duplicate", "Duplicar"))
         .fantasma()
         .com_icone(IconName::Copy)
         .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| duplicar(a, None, cx)));
     let testar_b = if testando {
-        Botao::new("parar-teste", "Parar o teste")
+        Botao::new("parar-teste", tr("Stop the test", "Parar o teste"))
             .com_icone(IconName::CircleStop)
             .tecla("Esc")
             .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
                 parar_teste(a, cx);
             }))
     } else {
-        let mut b = Botao::new("testar", "Testar")
+        let mut b = Botao::new("testar", tr("Test", "Testar"))
             .com_icone(IconName::Play)
             .tecla("T")
             .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| testar(a, cx)));
         if nao_carrega {
-            b = b.desativado("Conserte o arquivo antes de testar");
+            b = b.desativado(tr(
+                "Fix the file before testing",
+                "Conserte o arquivo antes de testar",
+            ));
         } else if s.contexto.sem_programa.contains(&e.id) {
-            b = b.desativado("O programa não está no PATH");
+            b = b.desativado(tr(
+                "The program is not on the PATH",
+                "O programa não está no PATH",
+            ));
         }
         b
     };
@@ -545,8 +569,13 @@ fn detalhe(
         .child(div().flex_none().child(estado_do_adaptador(&item, t)));
     let (caminho, origem) = match &e.origem {
         Origem::Fabrica => (
-            format!("embutido no Argos · {}.toml", e.id),
-            format!(
+            trf!(
+                "embedded in Argos · {}.toml",
+                "embutido no Argos · {}.toml",
+                e.id
+            ),
+            trf!(
+                "built-in · read at {}",
                 "de fábrica · lido às {}",
                 s.lido_as.clone().unwrap_or_default()
             ),
@@ -554,13 +583,17 @@ fn detalhe(
         Origem::Usuario(p) => (
             abreviar_casa(&p.display().to_string()),
             if e.tem_fabrica {
-                "seu · substitui o de fábrica".to_owned()
+                tr(
+                    "yours · replaces the built-in one",
+                    "seu · substitui o de fábrica",
+                )
+                .to_owned()
             } else {
-                "seu".to_owned()
+                tr("yours", "seu").to_owned()
             },
         ),
     };
-    let copiar = botao_copiar("copiar-caminho", s.copiado, "o caminho")
+    let copiar = botao_copiar("copiar-caminho", s.copiado, tr("the path", "o caminho"))
         .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| copiar_caminho(a, cx)));
     let linha_caminho = linha(8.0)
         .min_w_0()
@@ -629,7 +662,8 @@ fn detalhe(
                 .estilo(tipo::SMALL)
                 .text_color(t.text)
                 .child(Icon::new(IconName::Info).size(px(14.0)).color(t.info))
-                .child(SharedString::from(format!(
+                .child(SharedString::from(trf!(
+                    "This file of yours has the id {} and is used instead of the built-in one.",
                     "Este arquivo seu tem o id {} e vale no lugar do de fábrica.",
                     e.id
                 ))),
@@ -640,9 +674,15 @@ fn detalhe(
             "faixa-pasta",
             &crate::modelo::FaixaVm::new(
                 crate::modelo::TomDaFaixa::Aviso,
-                "Pasta de adaptadores ilegível.",
+                tr(
+                    "The adapters folder cannot be read.",
+                    "Pasta de adaptadores ilegível.",
+                ),
             )
-            .texto(format!(" {m} Os de fábrica seguem valendo.")),
+            .texto(trf!(
+                " {m} The built-in ones still work.",
+                " {m} Os de fábrica seguem valendo."
+            )),
         ));
     }
 
@@ -706,7 +746,7 @@ fn painel_do_teste(te: &TesteVista, t: &Tema) -> AnyElement {
         .line_height(px(17.0))
         .id("terminal-de-prova")
         .role(Role::Log)
-        .aria_label("Terminal de prova");
+        .aria_label(tr("Trial terminal", "Terminal de prova"));
     for l in &te.linhas {
         term = term.child(
             div()
@@ -724,13 +764,16 @@ fn painel_do_teste(te: &TesteVista, t: &Tema) -> AnyElement {
                 .h(px(32.0))
                 .estilo(tipo::LABEL)
                 .text_color(t.text)
-                .child("Teste")
+                .child(tr("Test", "Teste"))
                 .child(
                     div()
                         .estilo(tipo::CAPTION)
                         .peso(400.0)
                         .text_color(t.text_muted)
-                        .child("agente de prova à parte · não vai ao canvas nem ao Histórico"),
+                        .child(tr(
+                            "separate trial agent · does not go to the canvas or to History",
+                            "agente de prova à parte · não vai ao canvas nem ao Histórico",
+                        )),
                 ),
         )
         .child(
@@ -753,7 +796,8 @@ fn painel_do_teste(te: &TesteVista, t: &Tema) -> AnyElement {
                             .estilo(tipo::CAPTION)
                             .peso(400.0)
                             .text_color(t.text_muted)
-                            .child(SharedString::from(format!(
+                            .child(SharedString::from(trf!(
+                                "Trial terminal · in {}",
                                 "Terminal de prova · em {}",
                                 te.pasta
                             ))),
@@ -954,11 +998,12 @@ pub fn parar_teste(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
             EstadoDoPasso::Rodando { .. } | EstadoDoPasso::AEspera
         )
     }) {
-        te.passos.marcar_falha(i, "Parado por você", vec![]);
+        te.passos
+            .marcar_falha(i, tr("Stopped by you", "Parado por você"), vec![]);
     }
     te.passos.resultado = Some(ResultadoDoTeste::Falhou {
-        titulo: "Parado".into(),
-        medida: "nada foi gravado".into(),
+        titulo: tr("Stopped", "Parado").into(),
+        medida: tr("nothing was saved", "nada foi gravado").into(),
     });
     s.atualizar();
     cx.notify();

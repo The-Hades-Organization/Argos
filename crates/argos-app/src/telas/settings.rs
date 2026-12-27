@@ -1,13 +1,16 @@
 //! Settings: opens in place of the canvas, with the coordinator column beside it. One row per choice, applied on the
 //! spot and kept in `<state>/preferencias.json`. `↑ ↓` pick the row, `← →` change it, `Esc` goes back to the canvas.
 //!
-//! What the start of the app fixed (`ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0`) wins over the file, and its row says so.
+//! What the start of the app fixed (`ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0`, `ARGOS_LANG`) wins over the file, and its row says so.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use argos_core::caminhos::Caminhos;
+use argos_core::lang::{self, Lang};
 use argos_core::preferences::{self, Preferences};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
@@ -34,28 +37,50 @@ pub enum Row {
     Motion,
     Coordinator,
     DailyLimit,
+    Language,
 }
 
 impl Row {
-    pub const ALL: [Row; 4] = [Row::Theme, Row::Motion, Row::Coordinator, Row::DailyLimit];
+    pub const ALL: [Row; 5] = [
+        Row::Theme,
+        Row::Motion,
+        Row::Coordinator,
+        Row::DailyLimit,
+        Row::Language,
+    ];
 
     fn title(self) -> &'static str {
         match self {
-            Row::Theme => "Tema",
-            Row::Motion => "Movimento",
-            Row::Coordinator => "Coordenador",
-            Row::DailyLimit => "Limite de custo por dia",
+            Row::Theme => tr("Theme", "Tema"),
+            Row::Motion => tr("Motion", "Movimento"),
+            Row::Coordinator => tr("Coordinator", "Coordenador"),
+            Row::DailyLimit => tr("Daily cost limit", "Limite de custo por dia"),
+            Row::Language => tr("Language", "Idioma"),
         }
     }
 
     fn about(self) -> &'static str {
         match self {
-            Row::Theme => "Ctrl+Shift+T troca entre escuro e claro.",
-            Row::Motion => "Câmera, pulso de quem espera você e giros.",
-            Row::Coordinator => {
-                "Adaptador que recebe o pedido ao time. Vale para o próximo coordenador que subir."
-            }
-            Row::DailyLimit => "Passou dele, a barra de estado avisa. Nenhum agente para.",
+            Row::Theme => tr(
+                "Ctrl+Shift+T switches between dark and light.",
+                "Ctrl+Shift+T troca entre escuro e claro.",
+            ),
+            Row::Motion => tr(
+                "Camera, the pulse of who waits for you and spinners.",
+                "Câmera, pulso de quem espera você e giros.",
+            ),
+            Row::Coordinator => tr(
+                "Adapter that takes what you ask the team. Applies to the next coordinator that starts.",
+                "Adaptador que recebe o pedido ao time. Vale para o próximo coordenador que subir.",
+            ),
+            Row::DailyLimit => tr(
+                "Above it, the status bar warns. No agent stops.",
+                "Passou dele, a barra de estado avisa. Nenhum agente para.",
+            ),
+            Row::Language => tr(
+                "Of the app, of the argos command and of the brief of the next coordinator.",
+                "Do app, do comando argos e do brief do próximo coordenador.",
+            ),
         }
     }
 }
@@ -67,6 +92,7 @@ pub enum Set {
     Motion(bool),
     Coordinator(String),
     DailyLimit(Option<f64>),
+    Language(Lang),
 }
 
 impl Set {
@@ -76,6 +102,7 @@ impl Set {
             Set::Motion(_) => preferences::MOTION,
             Set::Coordinator(_) => preferences::COORDINATOR,
             Set::DailyLimit(_) => preferences::DAILY_LIMIT_USD,
+            Set::Language(_) => preferences::LANGUAGE,
         }
     }
 
@@ -86,6 +113,7 @@ impl Set {
             Set::Motion(on) => (*on).into(),
             Set::Coordinator(id) => id.clone().into(),
             Set::DailyLimit(l) => l.map_or(Value::Null, Into::into),
+            Set::Language(l) => l.code().into(),
         }
     }
 }
@@ -108,8 +136,10 @@ pub struct SettingsState {
     pub file: Option<PathBuf>,
     /// Adapter fixed by `ARGOS_COORDENADOR`.
     pub coordinator_from_env: Option<String>,
-    /// Folders shown at the foot, by name.
-    pub folders: Vec<(&'static str, PathBuf)>,
+    /// Language fixed by `ARGOS_LANG`.
+    pub language_from_env: bool,
+    /// Folders shown at the foot: the configuration and the state.
+    pub folders: Vec<PathBuf>,
     /// Row under the arrows.
     pub row: usize,
     /// Why the last change was not saved.
@@ -131,10 +161,8 @@ impl SettingsState {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned),
-            folders: vec![
-                ("Adaptadores e squads", paths.config.clone()),
-                ("Canvas, histórico e log", paths.estado.clone()),
-            ],
+            language_from_env: lang::from_env(env).is_some(),
+            folders: vec![paths.config.clone(), paths.estado.clone()],
             ..Self::default()
         }
     }
@@ -163,9 +191,9 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
     };
     match row {
         Row::Theme => [
-            (ModoTema::Sistema, "Do sistema"),
-            (ModoTema::Escuro, "Escuro"),
-            (ModoTema::Claro, "Claro"),
+            (ModoTema::Sistema, tr("System", "Do sistema")),
+            (ModoTema::Escuro, tr("Dark", "Escuro")),
+            (ModoTema::Claro, tr("Light", "Claro")),
         ]
         .into_iter()
         .map(|(m, label)| choice(label, m == theme, Set::Theme(m)))
@@ -173,11 +201,17 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
         Row::Motion => {
             let on = s.prefs.motion.unwrap_or(true) && !movimento::off_by_env();
             let mut v = vec![
-                choice("Ligado", on, Set::Motion(true)),
-                choice("Desligado", !on, Set::Motion(false)),
+                choice(tr("On", "Ligado"), on, Set::Motion(true)),
+                choice(tr("Off", "Desligado"), !on, Set::Motion(false)),
             ];
             if movimento::off_by_env() {
-                v[0].blocked = Some("Desligado por ARGOS_MOVIMENTO=0".to_owned());
+                v[0].blocked = Some(
+                    tr(
+                        "Turned off by ARGOS_MOVIMENTO=0",
+                        "Desligado por ARGOS_MOVIMENTO=0",
+                    )
+                    .to_owned(),
+                );
             }
             v
         }
@@ -201,9 +235,18 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
                     let selected = id == current;
                     let mut c = choice(&id, selected, Set::Coordinator(id.clone()));
                     c.blocked = if s.coordinator_from_env.is_some() {
-                        Some(format!("Fixado por {ENV_COORDENADOR}"))
+                        Some(trf!(
+                            "Fixed by {ENV_COORDENADOR}",
+                            "Fixado por {ENV_COORDENADOR}"
+                        ))
                     } else if missing.contains(&id) && !selected {
-                        Some("O programa não está instalado".to_owned())
+                        Some(
+                            tr(
+                                "The program is not installed",
+                                "O programa não está instalado",
+                            )
+                            .to_owned(),
+                        )
                     } else {
                         None
                     };
@@ -221,7 +264,7 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
                 limits.sort_by(f64::total_cmp);
             }
             std::iter::once(choice(
-                "Sem limite",
+                tr("No limit", "Sem limite"),
                 current.is_none(),
                 Set::DailyLimit(None),
             ))
@@ -234,6 +277,20 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
             }))
             .collect()
         }
+        // Each language in its own words, so that whoever picked the wrong one finds the way back.
+        Row::Language => [
+            (Lang::English, "English"),
+            (Lang::Portuguese, "Português (Brasil)"),
+        ]
+        .into_iter()
+        .map(|(l, label)| {
+            let mut c = choice(label, l == lang::current(), Set::Language(l));
+            if s.language_from_env {
+                c.blocked = Some(trf!("Fixed by {}", "Fixado por {}", lang::ENV_LANG));
+            }
+            c
+        })
+        .collect(),
     }
 }
 
@@ -286,6 +343,11 @@ pub fn apply(a: &mut Argos, set: Set, window: &mut Window, cx: &mut Context<Argo
         Set::DailyLimit(l) => {
             prefs.daily_limit_usd = *l;
             a.estado.barra.limite_usd = *l;
+        }
+        Set::Language(l) => {
+            prefs.language = Some(l.code().to_owned());
+            lang::set(*l);
+            a.relabel(window, cx);
         }
     }
     save(a, &set, cx);
@@ -373,24 +435,23 @@ pub fn render(e: &EstadoDoApp, cx: &mut Context<Argos>) -> AnyElement {
                 .role(Role::Status)
                 .estilo(tipo::SMALL)
                 .text_color(t.danger)
-                .child(SharedString::from(format!(
+                .child(SharedString::from(trf!(
+                    "The choice holds until you close the app: could not write {err}",
                     "A escolha vale até fechar o app: não deu para gravar em {err}"
                 ))),
         );
     } else if e.settings.file.is_none() {
-        body = body.child(
-            div()
-                .estilo(tipo::SMALL)
-                .text_color(t.text_muted)
-                .child("Demo: as escolhas valem até fechar o app."),
-        );
+        body = body.child(div().estilo(tipo::SMALL).text_color(t.text_muted).child(tr(
+            "Demo: the choices hold until you close the app.",
+            "Demo: as escolhas valem até fechar o app.",
+        )));
     }
     coluna(0.0)
         .id("settings")
         .size_full()
         .bg(t.surface)
         .role(Role::Region)
-        .aria_label("Configuração")
+        .aria_label(tr("Settings", "Configuração"))
         .child(header(&t, cx))
         .child(
             div()
@@ -413,15 +474,18 @@ fn header(t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
         .border_b_1()
         .border_color(t.border)
         .child(
-            Botao::new("settings-back", "Voltar ao canvas")
-                .fantasma()
-                .tecla("Esc")
-                .tamanho(Tamanho::Xs)
-                .vao_do_foco(t.node_header)
-                .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
-                    a.estado.area = Area::Canvas;
-                    cx.notify();
-                })),
+            Botao::new(
+                "settings-back",
+                tr("Back to the canvas", "Voltar ao canvas"),
+            )
+            .fantasma()
+            .tecla("Esc")
+            .tamanho(Tamanho::Xs)
+            .vao_do_foco(t.node_header)
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+                a.estado.area = Area::Canvas;
+                cx.notify();
+            })),
         )
         .child(div().w(px(1.0)).h(px(20.0)).bg(t.divider))
         .child(
@@ -430,11 +494,14 @@ fn header(t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                 .text_size(px(18.0))
                 .line_height(px(24.0))
                 .text_color(t.text)
-                .child("Configuração"),
+                .child(tr("Settings", "Configuração")),
         )
         .child(div().flex_1())
         .child(dica_de_teclas(
-            &[(&["↑", "↓"], "linha"), (&["←", "→"], "troca")],
+            &[
+                (&["↑", "↓"], tr("row", "linha")),
+                (&["←", "→"], tr("changes", "troca")),
+            ],
             t,
         ))
         .into_any_element()
@@ -460,7 +527,7 @@ fn row_line(
         .aria_label(row.title());
     for (k, c) in choices(e, row, mode).into_iter().enumerate() {
         let name = if c.selected {
-            format!("{}: {}, em uso", row.title(), c.label)
+            trf!("{}: {}, in use", "{}: {}, em uso", row.title(), c.label)
         } else {
             format!("{}: {}", row.title(), c.label)
         };
@@ -517,7 +584,11 @@ fn row_line(
 
 fn folders(s: &SettingsState, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
     let mut c = coluna(8.0).px(px(12.0));
-    for (i, (name, dir)) in s.folders.iter().enumerate() {
+    let names = [
+        tr("Adapters and squads", "Adaptadores e squads"),
+        tr("Canvas, history and log", "Canvas, histórico e log"),
+    ];
+    for (i, (name, dir)) in names.into_iter().zip(&s.folders).enumerate() {
         let open = dir.clone();
         c = c.child(
             linha(16.0)
@@ -527,7 +598,7 @@ fn folders(s: &SettingsState, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                         .flex_none()
                         .estilo(tipo::SMALL)
                         .text_color(t.text_muted)
-                        .child(*name),
+                        .child(name),
                 )
                 .child(
                     div()
@@ -541,11 +612,14 @@ fn folders(s: &SettingsState, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
                         ))),
                 )
                 .child(
-                    Botao::new(("settings-folder", i), "Abrir a pasta")
-                        .fantasma()
-                        .vao_do_foco(t.surface)
-                        .nome_acessivel(format!("Abrir a pasta: {name}"))
-                        .ao_clicar(cx.listener(move |_, _, _, cx| open_folder(open.clone(), cx))),
+                    Botao::new(
+                        ("settings-folder", i),
+                        tr("Open the folder", "Abrir a pasta"),
+                    )
+                    .fantasma()
+                    .vao_do_foco(t.surface)
+                    .nome_acessivel(trf!("Open the folder: {name}", "Abrir a pasta: {name}"))
+                    .ao_clicar(cx.listener(move |_, _, _, cx| open_folder(open.clone(), cx))),
                 ),
         );
     }
@@ -576,6 +650,17 @@ mod tests {
         assert!(pending.lock().unwrap().is_empty());
         let p = Preferences::load(&file);
         assert_eq!((p.theme.as_deref(), p.motion), (Some("light"), Some(false)));
+    }
+
+    #[test]
+    fn the_language_can_be_picked_unless_the_variable_fixed_it() {
+        let mut e = EstadoDoApp::default();
+        let v = choices(&e, Row::Language, ModoTema::Sistema);
+        assert_eq!(labels(&v), ["English", "Português (Brasil)"]);
+        assert!(v[1].selected && v.iter().all(|c| c.blocked.is_none()));
+        e.settings.language_from_env = true;
+        let v = choices(&e, Row::Language, ModoTema::Sistema);
+        assert!(v.iter().all(|c| c.blocked.is_some()));
     }
 
     fn labels(v: &[Choice]) -> Vec<&str> {

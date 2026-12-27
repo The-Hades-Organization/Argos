@@ -1,6 +1,8 @@
 //! O lançador de Recrutar, sem gpui: filtro, realce, campos copiados do último agente do projeto, nome sugerido e o
 //! pedido que sai no `Enter`. Regras de `design/telas/recrutar.html` e de `docs/proposta/uso.md` (Recrutar).
 
+use argos_core::tr;
+use argos_core::trf;
 use std::collections::BTreeSet;
 
 /// Se o tipo pode ser recrutado nesta máquina.
@@ -119,10 +121,10 @@ impl CampoDoLancador {
 
     pub fn rotulo(self) -> &'static str {
         match self {
-            CampoDoLancador::Diretorio => "Diretório",
-            CampoDoLancador::Modelo => "Modelo",
+            CampoDoLancador::Diretorio => tr("Directory", "Diretório"),
+            CampoDoLancador::Modelo => tr("Model", "Modelo"),
             CampoDoLancador::Prompt => "Prompt",
-            CampoDoLancador::Nome => "Nome",
+            CampoDoLancador::Nome => tr("Name", "Nome"),
         }
     }
 
@@ -263,9 +265,9 @@ impl Lancador {
     pub fn contagem(&self) -> Option<String> {
         let total = self.dados.tipos.len();
         if self.filtro.trim().is_empty() {
-            (total > LINHAS_VISIVEIS).then(|| format!("{total} tipos"))
+            (total > LINHAS_VISIVEIS).then(|| trf!("{total} types", "{total} tipos"))
         } else {
-            Some(format!("{} de {total}", self.linhas().len()))
+            Some(trf!("{} of {total}", "{} de {total}", self.linhas().len()))
         }
     }
 
@@ -279,12 +281,12 @@ impl Lancador {
     pub fn quando_do_tipo(&self, t: &TipoDeAgente) -> String {
         match self.ultimo_do_tipo(&t.id) {
             Some(a) => match &a.quando {
-                Quando::Hoje(h) => format!("último às {h}"),
-                Quando::Ontem => "último ontem".to_owned(),
-                Quando::Dia(d) => format!("último {d}"),
+                Quando::Hoje(h) => trf!("last at {h}", "último às {h}"),
+                Quando::Ontem => tr("last yesterday", "último ontem").to_owned(),
+                Quando::Dia(d) => trf!("last {d}", "último {d}"),
             },
-            None if t.generico => "de fábrica".to_owned(),
-            None => "nunca neste projeto".to_owned(),
+            None if t.generico => tr("built-in", "de fábrica").to_owned(),
+            None => tr("never in this project", "nunca neste projeto").to_owned(),
         }
     }
 
@@ -415,26 +417,41 @@ impl Lancador {
     pub fn texto_da_origem(&self) -> Option<String> {
         let c = self.campos.as_ref()?;
         let hora = |q: &Quando| match q {
-            Quando::Hoje(h) => format!("às {h}"),
-            Quando::Ontem => "ontem".to_owned(),
-            Quando::Dia(d) => format!("em {d}"),
+            Quando::Hoje(h) => trf!("at {h}", "às {h}"),
+            Quando::Ontem => tr("yesterday", "ontem").to_owned(),
+            Quando::Dia(d) => trf!("on {d}", "em {d}"),
         };
         Some(match &c.origem {
             Origem::MesmoTipo { nome, quando } => {
-                format!("Copiado de {nome}, recrutado {}", hora(quando))
+                trf!(
+                    "Copied from {nome}, recruited {}",
+                    "Copiado de {nome}, recrutado {}",
+                    hora(quando)
+                )
             }
             Origem::OutroTipo { nome, quando } => {
-                format!("Diretório e prompt copiados de {nome}, {}", hora(quando))
+                trf!(
+                    "Directory and prompt copied from {nome}, {}",
+                    "Diretório e prompt copiados de {nome}, {}",
+                    hora(quando)
+                )
             }
-            Origem::PrimeiraVez => "Primeiro agente neste projeto: nada para copiar".to_owned(),
+            Origem::PrimeiraVez => tr(
+                "First agent in this project: nothing to copy",
+                "Primeiro agente neste projeto: nada para copiar",
+            )
+            .to_owned(),
         })
     }
 
     /// Texto do prompt quando vazio: o shell abre o shell; os outros abrem ociosos.
     pub fn prompt_vazio(&self) -> &'static str {
         match self.tipo_realcado() {
-            Some(t) if t.generico => "Sem prompt: abre o shell",
-            _ => "Sem prompt: o agente abre ocioso",
+            Some(t) if t.generico => tr("No prompt: opens the shell", "Sem prompt: abre o shell"),
+            _ => tr(
+                "No prompt: the agent opens idle",
+                "Sem prompt: o agente abre ocioso",
+            ),
         }
     }
 
@@ -571,8 +588,10 @@ impl Lancador {
     /// O botão "Recrutar codex-2".
     pub fn rotulo_do_botao(&self) -> String {
         match &self.campos {
-            Some(c) if !c.nome.trim().is_empty() => format!("Recrutar {}", c.nome.trim()),
-            _ => "Recrutar".to_owned(),
+            Some(c) if !c.nome.trim().is_empty() => {
+                trf!("Recruit {}", "Recrutar {}", c.nome.trim())
+            }
+            _ => tr("Recruit", "Recrutar").to_owned(),
         }
     }
 }

@@ -1,5 +1,7 @@
 //! Balão de tarefa: aparece quando um squad cai no canvas. A tarefa, a worktree e o custo; Convocar.
 
+use argos_core::tr;
+use argos_core::trf;
 use std::rc::Rc;
 
 use gpui::{
@@ -88,15 +90,22 @@ impl RenderOnce for BalaoDeTarefa {
                     t.text
                 })
                 .child(SharedString::from(if vazio {
-                    "Descreva a tarefa ou cole a issue".to_owned()
+                    tr(
+                        "Describe the task or paste the issue",
+                        "Descreva a tarefa ou cole a issue",
+                    )
+                    .to_owned()
                 } else {
                     self.tarefa.clone().unwrap_or_default()
                 }))
                 .into_any_element()
         });
-        let mut tirar = Botao::new("tirar-do-canvas", "Tirar do canvas")
-            .fantasma()
-            .vao_do_foco(t.surface);
+        let mut tirar = Botao::new(
+            "tirar-do-canvas",
+            tr("Take off the canvas", "Tirar do canvas"),
+        )
+        .fantasma()
+        .vao_do_foco(t.surface);
         if let Some(f) = self.ao_tirar {
             tirar = tirar.ao_clicar(move |e, w, cx| f(e, w, cx));
         }
@@ -107,7 +116,7 @@ impl RenderOnce for BalaoDeTarefa {
             .carregando(convocando)
             .vao_do_foco(t.surface);
         if !vm.pode_convocar() && !convocando {
-            convocar = convocar.desativado("Escreva a tarefa primeiro");
+            convocar = convocar.desativado(tr("Write the task first", "Escreva a tarefa primeiro"));
         }
         if let Some(f) = self.ao_convocar {
             convocar = convocar.ao_clicar(move |e, w, cx| f(e, w, cx));
@@ -125,7 +134,11 @@ impl RenderOnce for BalaoDeTarefa {
                     .text_size(px(15.0))
                     .line_height(px(20.0))
                     .text_color(t.text)
-                    .child(SharedString::from(format!("Tarefa para {}", vm.squad))),
+                    .child(SharedString::from(trf!(
+                        "Task for {}",
+                        "Tarefa para {}",
+                        vm.squad
+                    ))),
             )
             .child(campo);
         if let Some(e) = erro {
