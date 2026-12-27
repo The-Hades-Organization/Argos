@@ -155,10 +155,11 @@ Supervisor rules:
   after **Accept**. Answering pending requests, writing to another agent's terminal, sending a prompt to an agent that
   is starting or waits for you, retiring a squad, `argos stop`, switching models and deciding proposals are refused. For
   a command to act at once, run it in a terminal outside Argos. This asks for your approval; it does not hold a program
-  that wants to go around it. Known ways stay open, among them running the command through any program that
-  already runs outside Argos and can start a command with your account (your systemd with `systemd-run --user`, cron or
-  atd, D-Bus, an open tmux or screen, an MCP server started before), and killing the supervisor (`kill -9`) to act with the next one. For an agent you do not trust, run
-  Argos in another user account, a container or a virtual machine. More in [the limits](SECURITY.md#limits).
+  that wants to go around it. Known ways stay open, among them running the command through any program that already runs
+  outside Argos and can start a command with your account (your systemd with `systemd-run --user`, cron or atd, D-Bus,
+  an open tmux or screen, an MCP server started before), and killing the supervisor (`kill -9`) to act with the next
+  one. For an agent you do not trust, run Argos in another user account, a container or a virtual machine. More in [the
+  limits](SECURITY.md#limits).
 - **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
   context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
