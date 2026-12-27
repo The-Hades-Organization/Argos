@@ -625,8 +625,12 @@ fn enter_on_a_button_in_squads_does_not_summon(cx: &mut TestAppContext) {
             tarefa: "y".into(),
         };
     };
-    let summons =
-        |j: &mut Janela<'_>| j.ler(|a| matches!(a.estado.squads.fase(), Fase::Convocando { .. }));
+    // The demo answers at once, so the phase has moved on by then: what counts is what was sent.
+    let summons = |j: &Janela<'_>| {
+        j.enviados()
+            .iter()
+            .any(|c| matches!(c, Comando::Convocar { .. }))
+    };
     j.argos.update(j.cx, |a, cx| {
         loose(a);
         cx.notify();
@@ -635,11 +639,11 @@ fn enter_on_a_button_in_squads_does_not_summon(cx: &mut TestAppContext) {
     j.teclas("tab");
     assert!(!root_has_the_keyboard(&mut j));
     j.teclas("enter");
-    assert!(!summons(&mut j), "only the button");
+    assert!(!summons(&j), "only the button");
 
     // With the keyboard on the screen itself, it does.
     j.cx.update(|window, cx| {
-        let root = j.argos.focus_handle(cx);
+        let root = gpui::Focusable::focus_handle(&j.argos, cx);
         window.focus(&root, cx);
         j.argos.update(cx, |a, cx| {
             loose(a);
@@ -648,7 +652,7 @@ fn enter_on_a_button_in_squads_does_not_summon(cx: &mut TestAppContext) {
     });
     andar(j.cx, 66);
     j.teclas("enter");
-    assert!(summons(&mut j));
+    assert!(summons(&j));
 }
 
 /// A click presses a button without leaving the keyboard on it: J, K and Enter go on answering.
