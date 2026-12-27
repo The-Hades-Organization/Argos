@@ -378,7 +378,18 @@ fn write_pending(
 }
 
 fn save(a: &mut Argos, set: &Set, cx: &mut Context<Argos>) {
+    remember(a, [(set.key(), set.value())], cx);
+}
+
+/// Saves keys of the preferences off the UI thread. All of them go through the same list, so two choices in a row are
+/// both kept, whichever thread writes last.
+pub fn remember(
+    a: &mut Argos,
+    keys: impl IntoIterator<Item = (&'static str, Value)>,
+    cx: &mut Context<Argos>,
+) {
     let s = &a.estado.settings;
+    // Without a file (the demo and the tests), the choice is of this window only.
     let Some(file) = s.file.clone() else {
         return;
     };
@@ -386,7 +397,7 @@ fn save(a: &mut Argos, set: &Set, cx: &mut Context<Argos>) {
     pending
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(set.key(), set.value());
+        .extend(keys);
     cx.spawn(async move |this, cx| {
         let done = cx
             .background_executor()

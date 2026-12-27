@@ -5,7 +5,7 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
@@ -70,13 +70,39 @@ impl Preferences {
     }
 }
 
-/// Changes the file in place, one writer at a time in this process. A missing file starts empty.
+/// How long a writer waits for another one.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Takes `<file>.lock`, which every Argos process that changes the file holds from the read to the write.
+fn lock(path: &Path) -> io::Result<hades_core::lock::FlockGuard> {
+    let mut lock = path.as_os_str().to_owned();
+    lock.push(".lock");
+    let end = Instant::now() + LOCK_TIMEOUT;
+    loop {
+        if let Some(held) = hades_core::lock::try_lock(Path::new(&lock))? {
+            return Ok(held);
+        }
+        if Instant::now() >= end {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "another Argos is writing it",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Changes the file in place, one writer at a time: two windows, or the app and another process, do not erase each
+/// other's keys. A missing file starts empty.
 ///
 /// # Errors
-/// The file cannot be read as a JSON object (nothing is written), or the write failed.
+/// The file cannot be read as a JSON object (nothing is written), another process holds it for too long, or the write
+/// failed.
 pub fn update(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> io::Result<()> {
-    static WRITER: Mutex<()> = Mutex::new(());
-    let _one = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let _held = lock(path)?;
     let mut keys = match std::fs::read_to_string(path) {
         Ok(t) if t.trim().is_empty() => Map::new(),
         Ok(t) => serde_json::from_str::<Map<String, Value>>(&t)
@@ -85,9 +111,6 @@ pub fn update(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> io::
         Err(e) => return Err(e),
     };
     change(&mut keys);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     let text = serde_json::to_string_pretty(&Value::Object(keys))?;
     hades_core::atomic::write_file_atomic(path, text.as_bytes())?;
     Ok(())
@@ -137,6 +160,28 @@ mod tests {
         assert_eq!(e.kind(), io::ErrorKind::InvalidData);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ \"theme\": ");
         assert_eq!(Preferences::load(&file), Preferences::default());
+    }
+
+    /// Another process that already read the file, and only now writes it.
+    #[test]
+    fn a_write_waits_for_the_one_in_course_and_keeps_both_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("preferencias.json");
+        let other = lock(&file).unwrap();
+        std::thread::scope(|s| {
+            let mine = s.spawn(|| {
+                update(&file, |k| {
+                    k.insert(THEME.into(), "light".into());
+                })
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(!mine.is_finished(), "it has to wait for its turn");
+            std::fs::write(&file, r#"{"motion": false}"#).unwrap();
+            drop(other);
+            mine.join().unwrap().unwrap();
+        });
+        let p = Preferences::load(&file);
+        assert_eq!((p.theme.as_deref(), p.motion), (Some("light"), Some(false)));
     }
 
     #[test]

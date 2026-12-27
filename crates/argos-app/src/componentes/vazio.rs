@@ -10,7 +10,7 @@ use gpui::{
 use hades_ui::{Icon, IconName};
 
 use super::botao::{Botao, Tamanho};
-use super::comum::{ComEstilo, coluna, linha};
+use super::comum::{ComEstilo, KeyboardTarget, coluna, linha};
 use crate::modelo::VazioVm;
 use crate::tema::{fonte, tema, tipo};
 
@@ -184,7 +184,7 @@ impl RenderOnce for Vazio {
                         .peso(600.0)
                         .text_color(t.text)
                         .cursor_pointer()
-                        .tab_stop(true)
+                        .keyboard_target()
                         .role(Role::Link)
                         .aria_label(SharedString::from(l.clone()))
                         .focus_visible(move |s| s.shadow(anel.clone()))

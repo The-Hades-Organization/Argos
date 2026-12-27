@@ -177,6 +177,10 @@ impl Argos {
         ));
         let foco = cx.focus_handle();
         window.focus(&foco, cx);
+        // The focused button left the screen, or a click took the keyboard from whoever had it.
+        assinaturas.push(cx.on_focus_lost(window, |this, window, cx| {
+            window.focus(&this.foco, cx);
+        }));
         telas::iniciar(cx);
 
         // As threads da fonte acordam a interface quando algo chega, sem esperar o próximo quadro.
@@ -1013,6 +1017,7 @@ impl Argos {
         let pedido = PedidoRecrutar {
             adaptador: a.resumo.adaptador.clone(),
             dir: a.resumo.dir.clone(),
+            dir_chosen: false,
             modelo: a.resumo.estado.modelo.clone(),
             esforco: a.esforco.clone(),
             nome: Some(a.resumo.nome.clone()),
@@ -1675,8 +1680,9 @@ impl Render for Argos {
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &AceitarRecomendada, w, cx| {
-                // In Settings the keyboard is of the rows and buttons: it never answers an agent.
-                if a.estado.area == Area::Settings {
+                // Enter on a button that Tab reached presses that button and nothing else. In Settings the keyboard
+                // is of the rows and buttons: it never answers an agent.
+                if a.estado.area == Area::Settings || !a.foco.is_focused(w) {
                     cx.propagate();
                     return;
                 }

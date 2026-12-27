@@ -1433,6 +1433,7 @@ impl Nucleo {
                 entregues: Default::default(),
                 bloqueios: BTreeMap::new(),
                 interrupted: BTreeMap::new(),
+                tried_again: Default::default(),
             },
         );
         let ids = self.nascer_liberados(n, &id);

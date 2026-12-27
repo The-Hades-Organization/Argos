@@ -105,6 +105,7 @@ pub fn load(file: &Path, now_ms: i64) -> BTreeMap<String, EmCurso> {
     };
     list.into_iter()
         .map(|mut s| {
+            s.try_unopened_again();
             s.interrupt(now_ms);
             (s.c.id.clone(), s)
         })
@@ -119,6 +120,25 @@ impl EmCurso {
                 self.interrupted.entry(m.papel.clone()).or_insert(now_ms);
             }
         }
+    }
+
+    /// The supervisor went down between writing that a member was being born and opening its terminal: nobody saw it, so
+    /// it is born again. Only once, in case opening it is what brings the supervisor down; after that it is an
+    /// interrupted role, and the owner decides.
+    fn try_unopened_again(&mut self) {
+        for m in &self.c.membros {
+            if self.is_unopened(&m.papel)
+                && !entregou(&m.entrega)
+                && self.tried_again.insert(m.papel.clone())
+            {
+                self.sessoes.remove(&m.papel);
+            }
+        }
+    }
+
+    /// Written as being born, but its session was never known.
+    pub(super) fn is_unopened(&self, role: &str) -> bool {
+        self.sessoes.get(role).is_some_and(String::is_empty)
     }
 
     /// Went down with the supervisor and may still be recruited again.
@@ -181,7 +201,9 @@ fn complete(summons: &BTreeMap<String, EmCurso>, r: &mut PedidoRecrutar) {
     if r.retomar_sessao.is_some() {
         return;
     }
-    r.dir.clone_from(&stored.dir);
+    if !r.dir_chosen {
+        r.dir.clone_from(&stored.dir);
+    }
     if r.prompt_inicial.is_none() {
         r.prompt_inicial.clone_from(&stored.prompt_inicial);
     }
@@ -295,6 +317,29 @@ mod tests {
     }
 
     #[test]
+    fn a_member_registered_but_not_opened_is_born_again_once() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("convocacoes.json");
+        let mut s = summons(d.path());
+        s.sessoes.insert("autor".into(), String::new());
+        std::fs::write(&file, to_text(&BTreeMap::from([("c".into(), s)])).unwrap()).unwrap();
+        let mut s = load(&file, 1_000).remove("c").unwrap();
+        assert!(!s.is_interrupted("autor", 1_000));
+        assert_eq!(s.liberados(), vec!["autor".to_owned()]);
+
+        // It went down at the same point again: now it waits for the owner, in sight.
+        s.sessoes.insert("autor".into(), String::new());
+        std::fs::write(&file, to_text(&BTreeMap::from([("c".into(), s)])).unwrap()).unwrap();
+        let s = load(&file, 2_000).remove("c").unwrap();
+        assert!(s.is_interrupted("autor", 2_000));
+        assert!(s.liberados().is_empty());
+        let author = &s.summary_at(2_000).membros[0];
+        assert_eq!(author.sessao, None);
+        let reason = author.bloqueio.as_deref().unwrap();
+        assert!(reason.contains("s · autor"), "{reason}");
+    }
+
+    #[test]
     fn who_delivered_before_the_fall_is_not_interrupted() {
         let d = tempfile::tempdir().unwrap();
         let file = d.path().join("convocacoes.json");
@@ -352,6 +397,18 @@ mod tests {
         let r = ask("shell", None);
         assert_eq!(r.convocacao.as_deref(), Some("c"));
         assert_eq!(r.dir, "/work");
+        assert_eq!(r.prompt_inicial.as_deref(), Some("the brief"));
+
+        // `--dir` is the owner's choice; the brief still comes along.
+        let mut r = PedidoRecrutar {
+            adaptador: "shell".into(),
+            dir: "/elsewhere".into(),
+            dir_chosen: true,
+            nome: Some("s · autor".into()),
+            ..Default::default()
+        };
+        complete(&all, &mut r);
+        assert_eq!(r.dir, "/elsewhere");
         assert_eq!(r.prompt_inicial.as_deref(), Some("the brief"));
 
         // A resumed session already knows its brief.

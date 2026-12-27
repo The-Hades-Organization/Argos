@@ -49,6 +49,8 @@ pub fn abrir(
     for k in SEM_HERANCA {
         cmd.env_remove(k);
     }
+    // The language of whoever started the supervisor is not a choice for the `argos` commands of every agent.
+    cmd.env_remove(argos_core::lang::ENV_LANG);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     for (k, v) in p.env.iter().chain(extra) {

@@ -936,6 +936,11 @@ impl Ambiente {
 
     /// Kills the supervisor with no goodbye and starts another.
     fn crash_and_restart(&self) {
+        self.crash();
+        self.ok(&["serve"]);
+    }
+
+    fn crash(&self) {
         let pid = self.pid_supervisor().to_string();
         Command::new("kill").args(["-KILL", &pid]).status().unwrap();
         let end = Instant::now() + Duration::from_secs(5);
@@ -943,7 +948,6 @@ impl Ambiente {
             assert!(Instant::now() < end, "the supervisor did not die");
             std::thread::sleep(Duration::from_millis(50));
         }
-        self.ok(&["serve"]);
     }
 
     fn wait_for_agent(&self, name: &str) -> ResumoSessao {
@@ -996,6 +1000,37 @@ fn a_wait_survives_a_supervisor_crash() {
     std::fs::write(&s.membros[0].entrega, "done\n").unwrap();
     let r = a.wait_for_agent("dupla · revisor");
     assert_eq!(r.convocacao.as_deref(), Some(before.convocacao.as_str()));
+}
+
+/// The state a fall leaves between writing that a member is being born and opening it.
+#[test]
+fn a_member_registered_but_not_opened_is_not_lost() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    let first = before.membros[0].sessao.clone().unwrap();
+    let edit = |a: &Ambiente| {
+        let text = std::fs::read_to_string(a.caminhos.waits()).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        v["convocacoes"][0]["sessoes"]["autor"] = "".into();
+        std::fs::write(a.caminhos.waits(), v.to_string()).unwrap();
+    };
+    a.crash();
+    edit(&a);
+    a.ok(&["serve"]);
+    let author = a.wait_for_agent("dupla · autor");
+    assert_ne!(author.sessao, first);
+    assert_eq!(author.convocacao, Some(before.convocacao.clone()));
+
+    // At the same point a second time: nobody is recruited on their own, and the summons is still there, with the way
+    // out in sight.
+    a.crash();
+    edit(&a);
+    a.ok(&["serve"]);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(a.sessoes().is_empty());
+    let m = a.summons().remove(0).membros.remove(0);
+    assert_eq!(m.sessao, None);
+    assert!(m.bloqueio.unwrap().contains("dupla · autor"));
 }
 
 #[test]
@@ -1057,6 +1092,44 @@ fn argos_recrutar_brings_an_interrupted_role_back_by_its_name() {
     let s = a.summons().remove(0);
     assert_eq!(s.membros[0].sessao, Some(author.sessao));
     assert_eq!(s.membros[1].bloqueio, None);
+
+    // `--dir` wins over the folder of the summons, also when it is relative to where the command runs.
+    a.crash_and_restart();
+    let other = a.raiz.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let o = a
+        .cmd(&[
+            "recruit",
+            "falso",
+            "--name",
+            "dupla · autor",
+            "--dir",
+            "other",
+        ])
+        .current_dir(&a.raiz)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{o:?}");
+    let author = a.wait_for_agent("dupla · autor");
+    assert_eq!(author.dir, other.to_string_lossy());
+    assert_eq!(a.summons()[0].membros[0].sessao, Some(author.sessao));
+}
+
+/// The supervisor of the tests runs with `ARGOS_LANG=pt-BR`; that is not a choice for what the agents run.
+#[test]
+fn agents_do_not_inherit_the_language_of_the_supervisor() {
+    let a = Ambiente::novo();
+    let id = a.ok(&["recruit", "shell", "--quiet"]);
+    a.ok(&["prompt", &id, "echo \"lang=[${ARGOS_LANG-unset}]\""]);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !a.ok(&["screen", &id]).contains("lang=[unset]") {
+        assert!(
+            Instant::now() < end,
+            "the agent saw a language: {}",
+            a.ok(&["screen", &id])
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 #[test]

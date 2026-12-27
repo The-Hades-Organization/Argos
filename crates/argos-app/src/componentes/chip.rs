@@ -7,7 +7,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::comum::ComEstilo;
+use super::comum::{ComEstilo, KeyboardTarget};
 use crate::tema::{tema, tipo};
 
 type AoClicar = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -94,7 +94,7 @@ impl RenderOnce for Chip {
                     .role(Role::Link)
                     .aria_label(self.texto)
                     .cursor_pointer()
-                    .tab_stop(true)
+                    .keyboard_target()
                     .hover(move |s| s.border_color(hover))
                     .focus_visible(move |s| s.shadow(anel.clone()))
                     .on_click(move |e, w, cx| f(e, w, cx))

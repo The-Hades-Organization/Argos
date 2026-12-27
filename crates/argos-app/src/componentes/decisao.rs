@@ -13,7 +13,7 @@ use hades_ui::{Icon, IconName};
 
 use super::botao::{Botao, Forcado, Tamanho, Variante};
 use super::chip::Chip;
-use super::comum::{ComEstilo, Tecla, coluna, linha};
+use super::comum::{ComEstilo, KeyboardTarget, Tecla, coluna, linha};
 use super::estado_do_agente::forma;
 use crate::modelo::{CartaoDaDecisao, DecisaoVm, Estado, Opcao, Pedido, Trecho};
 use crate::tema::{Tema, fonte, tema, tipo};
@@ -219,7 +219,7 @@ impl RenderOnce for OpcaoNumerada {
         let (hover, press, anel) = (t.border_hover, t.tint_pressed, t.anel_de_foco());
         let mut o = o
             .cursor_pointer()
-            .tab_stop(true)
+            .keyboard_target()
             .hover(move |s| s.border_color(hover))
             .active(move |s| s.bg(press))
             .focus_visible(move |s| s.shadow(anel.clone()));

@@ -12,7 +12,7 @@ use gpui::{
 use hades_ui::{Icon, IconName};
 
 use super::botao::Forcado;
-use super::comum::{ComEstilo, Tecla, colchetes, linha};
+use super::comum::{ComEstilo, KeyboardTarget, Tecla, colchetes, linha};
 use super::estado_do_agente::IndicadorDeEstado;
 use crate::modelo::{Estado, Leitura, LinhaDeTerminal, NoDeAgenteVm};
 use crate::tema::{Tema, medida, tema, tipo};
@@ -326,7 +326,7 @@ impl RenderOnce for NoDeAgente {
                 .peso(600.0)
                 .line_height(px(16.0))
                 .cursor_pointer()
-                .tab_stop(true)
+                .keyboard_target()
                 .role(Role::Button)
                 .aria_label(trf!(
                     "{n} new lines: go to the end",

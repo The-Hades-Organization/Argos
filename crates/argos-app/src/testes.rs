@@ -581,3 +581,48 @@ fn the_language_changes_on_the_spot_and_is_saved(cx: &mut TestAppContext) {
     assert_eq!(p.language(), Some(Lang::English));
     set_for_this_thread(None);
 }
+
+/// The window's root has the keyboard, so the shortcuts work.
+fn root_has_the_keyboard(j: &mut Janela) -> bool {
+    use gpui::Focusable;
+    let root = j.cx.read(|cx| j.argos.focus_handle(cx));
+    j.cx.update(|window, _| root.is_focused(window))
+}
+
+/// Outside Settings, Enter on a button that Tab reached presses the button. It must not also answer whoever waits.
+#[gpui::test]
+fn enter_on_a_button_reached_by_tab_only_presses_that_button(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::Padrao);
+    assert!(j.ler(|a| !a.estado.coluna.decisoes.is_empty()));
+    j.limpar();
+    // The rail comes first: the canvas, and then Squads.
+    j.teclas("tab tab");
+    assert!(!root_has_the_keyboard(&mut j), "Tab reaches the buttons");
+    j.teclas("enter");
+    j.cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    andar(j.cx, 66);
+    assert_eq!(j.ler(|a| a.estado.area), Area::Squads, "it was pressed");
+    let answered = j.enviados().into_iter().any(|c| {
+        matches!(
+            c,
+            Comando::Responder { .. } | Comando::DecidirProposta { .. } | Comando::Recrutar(_)
+        )
+    });
+    assert!(!answered, "{:?}", j.enviados());
+}
+
+/// A click presses a button without leaving the keyboard on it: J, K and Enter go on answering.
+#[gpui::test]
+fn a_click_on_a_button_leaves_the_keyboard_with_the_shortcuts(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::Padrao);
+    let mut y = 20.0;
+    while j.ler(|a| a.estado.area) == Area::Canvas && y < 600.0 {
+        j.cx.simulate_click(point(px(24.0), px(y)), Modifiers::default());
+        andar(j.cx, 66);
+        y += 16.0;
+    }
+    assert_ne!(j.ler(|a| a.estado.area), Area::Canvas, "the rail was hit");
+    assert!(root_has_the_keyboard(&mut j));
+}

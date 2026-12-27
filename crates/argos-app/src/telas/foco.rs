@@ -1077,24 +1077,10 @@ impl RolaSe for gpui::Stateful<gpui::Div> {
 
 // --- Ações do foco (chamadas pelo mapa de teclas em `telas::ligar_acoes`) ---
 
-/// Grava o lembrado em `preferencias.json`, fora da thread de UI.
-fn lembrar(a: &Argos, cx: &mut Context<Argos>) {
-    // Without a file (the demo and the tests), the choice is of this window only.
-    let Some(caminho) = a.estado.settings.file.clone() else {
-        return;
-    };
-    let l = a.estado.foco.lembrado();
-    cx.background_executor()
-        .spawn(async move {
-            let _ = argos_core::preferences::update(&caminho, |keys| {
-                let mut v = serde_json::Value::Object(std::mem::take(keys));
-                l.no_json(&mut v);
-                if let serde_json::Value::Object(o) = v {
-                    *keys = o;
-                }
-            });
-        })
-        .detach();
+/// Saves what the focus remembers, off the UI thread.
+fn lembrar(a: &mut Argos, cx: &mut Context<Argos>) {
+    let keys = a.estado.foco.lembrado().keys();
+    super::settings::remember(a, keys, cx);
 }
 
 /// Lê o lembrado ao subir o app (fora da thread de UI).

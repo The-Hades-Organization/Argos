@@ -324,15 +324,12 @@ impl Lembrado {
         }
     }
 
-    /// Escreve por cima das preferências, sem mexer nas outras chaves.
-    pub fn no_json(self, v: &mut serde_json::Value) {
-        if !v.is_object() {
-            *v = serde_json::Value::Object(Default::default());
-        }
-        if let Some(o) = v.as_object_mut() {
-            o.insert(Self::SESSAO.into(), self.sessao_recolhida.into());
-            o.insert(Self::PENDENCIA.into(), self.pendencia_recolhida.into());
-        }
+    /// The keys it owns in the preferences.
+    pub fn keys(self) -> [(&'static str, serde_json::Value); 2] {
+        [
+            (Self::SESSAO, self.sessao_recolhida.into()),
+            (Self::PENDENCIA, self.pendencia_recolhida.into()),
+        ]
     }
 }
 
@@ -454,14 +451,12 @@ mod tests {
     }
 
     #[test]
-    fn lembrado_preserva_as_outras_chaves() {
-        let mut v = serde_json::json!({"tema": "claro"});
+    fn what_the_focus_remembers_is_read_back() {
         let l = Lembrado {
             sessao_recolhida: true,
             pendencia_recolhida: false,
         };
-        l.no_json(&mut v);
-        assert_eq!(v["tema"], "claro");
+        let v = serde_json::Value::from_iter(l.keys());
         assert_eq!(Lembrado::de_json(&v), l);
         assert_eq!(
             Lembrado::de_json(&serde_json::json!(null)),

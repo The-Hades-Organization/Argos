@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tab** reaches the buttons, the options of a decision and the rail, with the focus ring, and **Enter** on one of them only presses it. Before, Enter answered the agent of the open decision, whatever had the focus.
+- A squad member is not lost when the supervisor goes down between registering it and opening its terminal: it starts when the supervisor is back. If that happens twice, it waits for you to recruit it again, and says so.
+- `argos recruit --name <name> --dir <folder>` uses that folder when it brings back a squad member that went down with the supervisor. A relative `--dir` starts from the folder where you run the command.
+- Two windows, or two choices in a row, no longer erase each other's preferences.
+- Agents no longer get the `ARGOS_LANG` of whoever started the supervisor. The `argos` commands they run follow Settings.
+
 ## [0.3.0] - 2026-12-27
 
 The app and the CLI are now in English, with Brazilian Portuguese to choose. See [Upgrading from 0.2.0](#upgrading-from-020).

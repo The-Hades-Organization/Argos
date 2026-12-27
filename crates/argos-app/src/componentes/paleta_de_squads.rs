@@ -12,7 +12,7 @@ use gpui::{
 use hades_ui::{Icon, IconName};
 
 use super::botao::{Botao, Forcado, Tamanho};
-use super::comum::{ComEstilo, coluna, linha};
+use super::comum::{ComEstilo, KeyboardTarget, coluna, linha};
 use crate::modelo::{ItemDeSquad, PaletaDeSquadsVm, UsoDoSquad};
 use crate::tema::{Tema, fonte, tema, tipo};
 
@@ -110,7 +110,7 @@ impl RenderOnce for ItemDaPaleta {
             .px(px(12.0))
             .py(px(10.0))
             .cursor_pointer()
-            .tab_stop(true)
+            .keyboard_target()
             .role(Role::ListItem)
             .aria_label(format!("{}: {}", it.nome, it.papeis))
             .aria_selected(self.selecionado)
