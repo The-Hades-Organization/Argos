@@ -15,6 +15,7 @@ use super::squads::{ConvocacaoPassada, Fase};
 use super::vazio_erro::{self, Problema};
 use crate::app::Argos;
 use crate::estado::Area;
+use crate::fonte::papel;
 use crate::galeria::dados;
 use crate::modelo::{Estado, EstadoDoAgente, LinhaDeTerminal};
 
@@ -126,14 +127,14 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
     vec![
         AgenteEmFoco {
             id: "autor".into(),
-            nome: "autor".into(),
+            nome: papel("autor").into(),
             tipo: "claude-code".into(),
             projeto: Some("Hades-Core".into()),
             estado: EstadoDoAgente::new(Estado::EsperandoVoce).com(tr("permission", "permissão")),
             sessao: sessao.clone(),
             detalhes: det.clone(),
             pendencia: Some(dados::permissao(
-                "autor",
+                papel("autor"),
                 "claude-code",
                 "Hades-Core",
                 "cargo test -p hades-core concorrencia",
@@ -250,6 +251,9 @@ fn in_this_language(manifest: &str) -> String {
             "issue #212: the lock is not released when its owner dies",
         ),
         ("Raiz do repositório", "Root of the repository"),
+        ("investigador", "investigator"),
+        ("autor", "author"),
+        ("revisor", "reviewer"),
         ("patch + teste de repro", "patch + repro test"),
         ("parecer: bloqueia ou não", "verdict: blocks or not"),
     ]
@@ -439,7 +443,7 @@ fn historico() -> Vec<EntradaHistorico> {
             "",
         ),
         e(
-            "investigador",
+            papel("investigador"),
             "claude-code",
             agora - dia + 30 * min,
             38,
@@ -452,7 +456,7 @@ fn historico() -> Vec<EntradaHistorico> {
             ),
         ),
         e(
-            "autor",
+            papel("autor"),
             "codex",
             agora - dia + 70 * min,
             41,
@@ -465,7 +469,7 @@ fn historico() -> Vec<EntradaHistorico> {
             ),
         ),
         e(
-            "revisor",
+            papel("revisor"),
             "gemini-cli",
             agora - dia + 80 * min,
             9,
@@ -478,7 +482,7 @@ fn historico() -> Vec<EntradaHistorico> {
             ),
         ),
         e(
-            "revisor",
+            papel("revisor"),
             "gemini-cli",
             agora - 6 * dia,
             4,
@@ -491,7 +495,7 @@ fn historico() -> Vec<EntradaHistorico> {
             ),
         ),
         e(
-            "autor",
+            papel("autor"),
             "claude-code",
             agora - 6 * dia + 10 * min,
             22,

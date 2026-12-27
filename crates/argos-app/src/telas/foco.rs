@@ -322,6 +322,10 @@ fn cabecalho(
     // footer has the reason of an ended agent.
     if !largo {
         estado_ag.complemento = None;
+        // The decision box below says it too.
+        if a.pendencia.is_some() && a.erro.is_none() {
+            estado_ag.inferido = false;
+        }
     }
     if a.reconectando {
         esq = esq.child(
@@ -360,7 +364,8 @@ fn cabecalho(
     }
     // Switch model: button with the models of the adapter; while switching, the deadline; disabled with the reason.
     let mut acoes = linha(6.0).flex_none();
-    if !a.coordenador {
+    // An ended agent cannot switch: in a narrow window the disabled button leaves the place to the state.
+    if !a.coordenador && (largo || !encerrado) {
         acoes = acoes.child(controle_de_troca(f, a, largo, t, cx));
     }
     let contexto_cheio = a

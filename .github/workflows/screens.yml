@@ -1,0 +1,37 @@
+name: Screens
+# Captures of the demo in both languages, with the binary of a Release run. By hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of the Release run that built the binary
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screens:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb openbox xdotool imagemagick \
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libwayland-client0 fonts-dejavu-core
+      # The token stays out of the step that runs the downloaded binary.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          gh run download "$RUN" -n argos -D dist
+          cd dist && find . -name '*.tar.gz' -exec tar -xzf {} \;
+      - run: ./scripts/screens.sh "$(find dist -name argos-app -type f | head -1)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: shots
+          retention-days: 3

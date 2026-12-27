@@ -219,8 +219,22 @@ fn proposta_aberta(id: &str, proposta: Proposta, desde: i64) -> PropostaAberta {
     PropostaAberta {
         id: id.to_owned(),
         proposta,
-        autor: Some("coordenador".into()),
+        autor: Some(tr("coordinator", "coordenador").into()),
         pendencia: p,
+    }
+}
+
+/// The name of a sample role in the current language.
+pub(crate) fn papel(nome: &'static str) -> &'static str {
+    match nome {
+        "investigador" => tr("investigator", nome),
+        "autor" => tr("author", nome),
+        "revisor" => tr("reviewer", nome),
+        "testador" => tr("tester", nome),
+        "revisor-claude" => tr("reviewer-claude", nome),
+        "revisor-codex" => tr("reviewer-codex", nome),
+        "revisor-gemini" => tr("reviewer-gemini", nome),
+        _ => nome,
     }
 }
 
@@ -654,7 +668,7 @@ impl FonteDemo {
         // Squad convocado.
         let inv = self.agente(
             a(
-                "investigador",
+                papel("investigador"),
                 "claude-code",
                 Some("Hades-Core"),
                 Estado::Encerrado {
@@ -680,7 +694,7 @@ impl FonteDemo {
         p_autor.inferida = false;
         let autor = self.agente(
             a(
-                "autor",
+                papel("autor"),
                 "claude-code",
                 Some("Hades-Core"),
                 Estado::EsperandoVoce { pendencia: p_autor },
@@ -709,14 +723,14 @@ impl FonteDemo {
             .canvas
             .nos
             .iter_mut()
-            .find(|n| n.id == "no-investigador")
+            .find(|n| n.id == format!("no-{}", papel("investigador")))
             && let argos_core::canvas::TipoNo::Agente(a) = &mut n.tipo
         {
             a.encerrado_em_ms = Some(agora - 3 * MIN);
         }
         let _ = self.m.canvas.ligar(
-            "no-investigador",
-            "no-autor",
+            &format!("no-{}", papel("investigador")),
+            &format!("no-{}", papel("autor")),
             FormaCabo::Reto,
             Some("causa.md".into()),
         );
@@ -730,25 +744,25 @@ impl FonteDemo {
             nota: Some(tr("repro 0 of 1000", "repro 0 de 1000").into()),
             membros: vec![
                 MembroConvocado {
-                    papel: "investigador".into(),
+                    papel: papel("investigador").into(),
                     sessao: Some(inv),
                     aguarda: None,
                     entregue: true,
                 },
                 MembroConvocado {
-                    papel: "autor".into(),
+                    papel: papel("autor").into(),
                     sessao: Some(autor),
                     aguarda: None,
                     entregue: false,
                 },
                 MembroConvocado {
-                    papel: "revisor".into(),
+                    papel: papel("revisor").into(),
                     sessao: None,
                     aguarda: Some(tr("Waiting for the patch", "Aguarda o patch").into()),
                     entregue: false,
                 },
                 MembroConvocado {
-                    papel: "testador".into(),
+                    papel: papel("testador").into(),
                     sessao: None,
                     aguarda: Some(tr("Waiting for the patch", "Aguarda o patch").into()),
                     entregue: false,
@@ -1026,6 +1040,7 @@ impl FonteDemo {
         // Squad com três trabalhando.
         let mut membros = Vec::new();
         for (i, papel) in ["investigador", "autor", "revisor", "testador"]
+            .map(papel)
             .iter()
             .enumerate()
         {
@@ -1144,6 +1159,7 @@ impl FonteDemo {
         }
         let mut membros = Vec::new();
         for (i, papel) in ["investigador", "autor", "revisor", "testador"]
+            .map(papel)
             .iter()
             .enumerate()
         {
@@ -1323,18 +1339,18 @@ impl FonteDemo {
             Proposta::Recrutar {
                 agentes: vec![
                     revisor(
-                        "revisor-claude",
+                        papel("revisor-claude"),
                         "claude-code",
                         "sonnet",
                         Some(tr("high", "alto")),
                     ),
                     revisor(
-                        "revisor-codex",
+                        papel("revisor-codex"),
                         "codex",
                         "gpt-5",
                         Some(tr("medium", "médio")),
                     ),
-                    revisor("revisor-gemini", "gemini-cli", "2.5 pro", None),
+                    revisor(papel("revisor-gemini"), "gemini-cli", "2.5 pro", None),
                 ],
                 custo_estimado_usd: Some(1.30),
             },
@@ -1857,13 +1873,13 @@ impl FonteDemo {
                     Proposta::Recrutar {
                         agentes: vec![
                             revisor(
-                                "revisor-claude",
+                                papel("revisor-claude"),
                                 "claude-code",
                                 "sonnet",
                                 Some(tr("high", "alto")),
                             ),
                             revisor(
-                                "revisor-codex",
+                                papel("revisor-codex"),
                                 "codex",
                                 "gpt-5",
                                 Some(tr("medium", "médio")),

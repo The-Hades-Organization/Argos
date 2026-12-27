@@ -270,7 +270,11 @@ pub fn decisao(e: &Espera, m: &ModeloDoApp, ultimas: &[String]) -> DecisaoVm {
                 .map(|_| "squad".to_owned())
                 .or_else(|| a.resumo.projeto.clone()),
         ),
-        None => ("coordenador".into(), "coordenador".into(), None),
+        None => (
+            tr("coordinator", "coordenador").into(),
+            tr("coordinator", "coordenador").into(),
+            None,
+        ),
     };
     let idade = formato::idade(segundos(e.desde_ms(), m.agora_ms));
     let (pedido, inferido) = match e {
