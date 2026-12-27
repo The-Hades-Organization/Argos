@@ -82,7 +82,8 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
 
 O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
 `<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
-`~/.local/state/argos`).
+`~/.local/state/argos`). O arquivo do canvas leva o número do formato: o
+salvo por um Argos mais novo é recusado e nunca é gravado por cima.
 
 ## Supervisor e CLI
 

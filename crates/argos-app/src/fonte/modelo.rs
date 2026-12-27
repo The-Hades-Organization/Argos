@@ -115,7 +115,7 @@ pub enum SituacaoCanvas {
         minha: Box<Canvas>,
         em_disco: Box<Canvas>,
     },
-    /// O arquivo é de um Argos mais novo.
+    /// Saved by a newer Argos: not opened and never overwritten.
     VersaoMaior {
         versao: u32,
     },

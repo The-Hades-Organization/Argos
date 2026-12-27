@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A canvas saved by a newer Argos is refused with a clear message instead of being read as the current format or reported as unreadable. Nothing writes over it, not even "keep this one" or the last good copy. Canvas files from 0.1.0 and 0.2.0 open as before.
+
 ## [0.2.0] - 2026-12-27
 
 First release with binaries. The commands, the app and the file formats are the same as in 0.1.0.

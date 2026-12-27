@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::proposta::AlvoEnquadrar;
 
-/// Versão do formato do arquivo do canvas.
+/// Format of the canvas file. It goes up only when an older Argos could no longer read the file or would lose data by
+/// saving it; every earlier format stays readable. Argos 0.1.0 to 0.3.0 write format 1.
 pub const VERSAO_CANVAS: u32 = 1;
 /// Quanto tempo um nó encerrado fica no canvas antes de ir para o Histórico.
 pub const ENCERRADO_NO_CANVAS_MS: i64 = 10 * 60 * 1000;
