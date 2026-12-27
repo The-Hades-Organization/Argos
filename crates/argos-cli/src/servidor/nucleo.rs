@@ -36,6 +36,7 @@ use argos_core::{Env, diario};
 use serde_json::{Map, json};
 
 use super::hades::{self, Tarefa};
+use super::origin::Origin;
 use super::processo;
 use super::tela;
 
@@ -85,7 +86,8 @@ const FULL_QUEUE_RETRY_MAX: Duration = Duration::from_secs(2);
 /// Um cliente conectado.
 pub struct ClienteReg {
     pub tipo: TipoCliente,
-    pub pid: Option<u32>,
+    /// `None`: the owner. Otherwise it runs inside an agent: the session, when it is known.
+    inside: Option<Option<String>>,
     tx: SyncSender<Arc<str>>,
     atrasado: bool,
     assinaturas: BTreeMap<String, (bool, bool)>,
@@ -365,14 +367,15 @@ impl Nucleo {
 
     // ------------------------------------------------------------------ clientes
 
-    pub fn novo_cliente(&mut self, tx: SyncSender<Arc<str>>, pid: Option<u32>) -> u64 {
+    pub fn novo_cliente(&mut self, tx: SyncSender<Arc<str>>, origin: Origin) -> u64 {
+        let inside = self.inside(&origin);
         let id = self.proximo_cliente;
         self.proximo_cliente += 1;
         self.clientes.insert(
             id,
             ClienteReg {
                 tipo: TipoCliente::Cli,
-                pid,
+                inside,
                 tx,
                 atrasado: false,
                 assinaturas: BTreeMap::new(),
@@ -420,14 +423,35 @@ impl Nucleo {
         }
     }
 
-    /// O cliente descende do processo do coordenador? Devolve a sessão do coordenador.
-    fn coordenador_do_cliente(&self, cliente: u64) -> Option<String> {
-        let pid = self.clientes.get(&cliente)?.pid?;
-        self.sessoes
-            .values()
-            .filter(|s| s.coordenador && s.viva())
-            .find(|s| s.pid.is_some_and(|p| processo::descende_de(pid, p)))
-            .map(|s| s.id.clone())
+    /// The agent a client runs in. A process whose agent ended, or that cannot be placed, is of no agent, and still not
+    /// the owner.
+    fn inside(&self, origin: &Origin) -> Option<Option<String>> {
+        let Origin::Inside(pids) = origin else {
+            return None;
+        };
+        let session = pids.iter().find_map(|pid| {
+            self.sessoes
+                .values()
+                .find(|s| s.viva() && s.pid == Some(*pid))
+                .map(|s| s.id.clone())
+        });
+        Some(session)
+    }
+
+    /// Neither starting nor waiting for the owner, by what is on its screen now and not at the last reading.
+    fn takes_prompts(&mut self, session: &str) -> bool {
+        let now = self.agora();
+        let Some(s) = self.sessoes.get_mut(session) else {
+            // Unknown: the request itself says so.
+            return true;
+        };
+        if s.tela_mudou {
+            s.maquina.aplicar(Sinal::Tela(tela::texto(&s.tela)), now);
+        }
+        !matches!(
+            s.maquina.estado().estado,
+            Estado::Iniciando | Estado::EsperandoVoce { .. }
+        )
     }
 
     // ------------------------------------------------------------------ pedidos
@@ -436,7 +460,11 @@ impl Nucleo {
     pub fn tratar(n: &Compartilhado, cliente: u64, p: Pedido) -> Reply {
         let id = p.id;
         let mut g = travar(n);
-        let coord = g.coordenador_do_cliente(cliente);
+        // A client that is no longer registered is nobody's.
+        let inside = g
+            .clientes
+            .get(&cliente)
+            .map_or(Some(None), |c| c.inside.clone());
         let r = match p.corpo {
             CorpoPedido::Tchau => return Reply::Close,
             CorpoPedido::Ola { cliente: tipo, .. } => {
@@ -446,6 +474,7 @@ impl Nucleo {
                 Ok(CorpoServidor::Ola {
                     versao: VERSAO_PROTOCOLO,
                     pid: std::process::id(),
+                    inside: Some(inside.is_some()),
                 })
             }
             CorpoPedido::Ping => Ok(CorpoServidor::Ok),
@@ -483,30 +512,39 @@ impl Nucleo {
                 colunas,
                 linhas,
             } => g.redimensionar(cliente, &sessao, colunas, linhas),
-            CorpoPedido::Recrutar { pedido } => match coord {
-                Some(c) => Ok(g.propor(
+            CorpoPedido::Recrutar { pedido } => match inside {
+                Some(author) => Ok(g.propor(
                     Proposta::Recrutar {
                         agentes: vec![pedido],
                         custo_estimado_usd: None,
                     },
-                    Some(c),
+                    author,
                 )),
                 None => g
                     .recrutar(n, pedido, false)
                     .map(|sessao| CorpoServidor::Recrutado { sessao }),
             },
-            CorpoPedido::Coordenador { pedido } => match coord {
-                Some(_) => Err(falha(
-                    CodigoErro::PedidoInvalido,
-                    tr(
-                        "The coordinator does not recruit another coordinator",
-                        "O coordenador não recruta outro coordenador",
-                    ),
-                )),
+            CorpoPedido::Coordenador { pedido } => match inside {
+                Some(_) => Err(so_o_dono(tr(
+                    "start the coordinator",
+                    "abrir o coordenador",
+                ))),
                 None => g.coordenador(n, pedido),
             },
+            // The keys that send a prompt would also answer what is on the screen.
+            CorpoPedido::MandarPrompt { sessao, .. }
+                if inside.is_some() && !g.takes_prompts(&sessao) =>
+            {
+                Err(falha(
+                    CodigoErro::PedidoInvalido,
+                    tr(
+                        "That agent is starting or has a request for the owner; try again when it is working or idle",
+                        "Esse agente está iniciando ou tem um pedido para o dono; tente de novo quando ele estiver trabalhando ou ocioso",
+                    ),
+                ))
+            }
             CorpoPedido::MandarPrompt { sessao, texto } => g.mandar_prompt(&sessao, &texto),
-            CorpoPedido::Escrever { sessao, bytes } => match coord {
+            CorpoPedido::Escrever { sessao, bytes } => match inside {
                 Some(_) => Err(so_o_dono(tr(
                     "write in the terminal of an agent",
                     "escrever no terminal de um agente",
@@ -518,41 +556,49 @@ impl Nucleo {
                 pendencia,
                 escolha,
                 quem,
-            } => match coord {
+            } => match inside {
                 Some(_) => Err(so_o_dono(tr("answer requests", "responder pendências"))),
                 None => g.responder(&sessao, &pendencia, &escolha, quem),
             },
-            CorpoPedido::Dispensar { sessao } => match coord {
+            CorpoPedido::Dispensar { sessao } => match inside {
                 Some(c) => {
                     let s = g.achar(&sessao).map(|s| s.id.clone());
-                    s.map(|s| g.propor(Proposta::Dispensar { sessoes: vec![s] }, Some(c)))
+                    s.map(|s| g.propor(Proposta::Dispensar { sessoes: vec![s] }, c))
                 }
                 None => g.dispensar(&sessao),
             },
-            CorpoPedido::Desfazer { token } => g.desfazer(&token),
-            CorpoPedido::TrocarModelo { sessao, modelo } => match coord {
+            CorpoPedido::Desfazer { token } => match inside {
+                Some(_) => Err(so_o_dono(tr("undo a dismissal", "desfazer uma dispensa"))),
+                None => g.desfazer(&token),
+            },
+            CorpoPedido::TrocarModelo { sessao, modelo } => match inside {
                 Some(_) => Err(so_o_dono(tr(
                     "switch the model of an agent",
                     "trocar o modelo de um agente",
                 ))),
                 None => g.trocar_modelo(n, &sessao, &modelo),
             },
-            CorpoPedido::Propor { proposta, autor } => Ok(g.propor(proposta, coord.or(autor))),
-            CorpoPedido::DecidirProposta { proposta, escolha } => match coord {
+            CorpoPedido::Propor { proposta, autor } => {
+                Ok(g.propor(proposta, inside.unwrap_or(autor)))
+            }
+            CorpoPedido::DecidirProposta { proposta, escolha } => match inside {
                 Some(_) => Err(so_o_dono(tr("decide proposals", "decidir propostas"))),
                 None => g.decidir(n, &proposta, &escolha),
             },
-            CorpoPedido::Executar { proposta } => match coord {
-                Some(c) => Ok(g.propor(proposta, Some(c))),
+            CorpoPedido::Executar { proposta } => match inside {
+                Some(author) => Ok(g.propor(proposta, author)),
                 None => g
                     .executar(n, proposta, None)
                     .map(|(sessoes, mensagem)| CorpoServidor::Executado { sessoes, mensagem }),
             },
-            CorpoPedido::TestarAdaptador { adaptador, dir } => match coord {
+            CorpoPedido::TestarAdaptador { adaptador, dir } => match inside {
                 Some(_) => Err(so_o_dono(tr("test adapters", "testar adaptadores"))),
                 None => g.testar_adaptador(n, &adaptador, dir),
             },
-            CorpoPedido::PararTeste { teste } => g.parar_teste(&teste),
+            CorpoPedido::PararTeste { teste } => match inside {
+                Some(_) => Err(so_o_dono(tr("stop a test", "parar um teste"))),
+                None => g.parar_teste(&teste),
+            },
             CorpoPedido::ListarConvocacoes => Ok(CorpoServidor::Convocacoes {
                 convocacoes: g
                     .convocacoes
@@ -1433,6 +1479,7 @@ impl Nucleo {
                 entregues: Default::default(),
                 bloqueios: BTreeMap::new(),
                 interrupted: BTreeMap::new(),
+                tried_again: Default::default(),
             },
         );
         let ids = self.nascer_liberados(n, &id);
@@ -1526,6 +1573,8 @@ impl Nucleo {
         s.maquina.aplicar(Sinal::ProcessoSaiu { codigo }, agora_ms);
         s.escrita = None;
         s.mestre = None;
+        // The number is free for another process from here on.
+        s.pid = None;
         self.publicar(sessao);
         let motivo = motivo_fim(self.sessoes.get(sessao).map(|s| &s.maquina.estado().estado));
         self.encerrar_sessao(sessao, motivo);
@@ -1820,10 +1869,9 @@ impl Nucleo {
 
     /// Encerramento limpo: cada agente vai a "Encerrado" com o motivo, os clientes sabem, e os processos recebem
     /// `SIGHUP` (e `SIGKILL` se não saírem no prazo).
-    pub fn encerrar_tudo(&mut self) -> Vec<u32> {
+    pub fn encerrar_tudo(&mut self) {
         let agora_ms = self.agora();
         let ids: Vec<String> = self.sessoes.keys().cloned().collect();
-        let mut pids = Vec::new();
         for id in ids {
             let Some(s) = self.sessoes.get_mut(&id) else {
                 continue;
@@ -1835,7 +1883,6 @@ impl Nucleo {
             s.escrita = None;
             if let Some(p) = s.pid {
                 processo::sinalizar(p, rustix::process::Signal::HUP);
-                pids.push(p);
             }
             self.publicar(&id);
             self.encerrar_sessao(
@@ -1843,7 +1890,6 @@ impl Nucleo {
                 tr("The supervisor stopped", "O supervisor parou").into(),
             );
         }
-        pids
     }
 }
 
@@ -1851,8 +1897,8 @@ fn so_o_dono(o_que: &str) -> Falha {
     falha(
         CodigoErro::PedidoInvalido,
         trf!(
-            "Only the owner can {o_que}; the coordinator proposes with `argos proposal`",
-            "Só o dono pode {o_que}; o coordenador propõe pelo `argos proposal`"
+            "Only the owner can {o_que}, in the app or in a terminal outside Argos; from inside an agent, use `argos proposal`",
+            "Só o dono pode {o_que}, no app ou num terminal fora do Argos; de dentro de um agente, use `argos proposal`"
         ),
     )
 }

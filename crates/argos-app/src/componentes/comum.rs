@@ -1,8 +1,8 @@
 //! Peças pequenas que os componentes dividem: estilo de texto, tecla, contador, colchetes de seleção e giro.
 
 use gpui::{
-    AnyElement, App, Div, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, px,
+    AnyElement, App, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use hades_ui::components::Spinner;
 
@@ -32,6 +32,24 @@ pub trait ComEstilo: Styled + Sized {
 }
 
 impl<T: Styled> ComEstilo for T {}
+
+/// What **Tab** reaches. gpui only gives the focus to an element that is a tab stop and also focusable.
+pub trait KeyboardTarget {
+    /// Takes the focus from **Tab**, never from the mouse: after a click the keyboard goes back to the root of the
+    /// window ([`crate::app::Argos`] takes it when nobody has it), and the shortcuts go on.
+    fn keyboard_target(self) -> Self;
+}
+
+impl KeyboardTarget for Stateful<Div> {
+    fn keyboard_target(self) -> Self {
+        self.focusable()
+            .tab_stop(true)
+            .on_any_mouse_down(|_, window, cx| {
+                window.prevent_default();
+                window.blur(cx);
+            })
+    }
+}
 
 /// Texto numa caixa com o estilo.
 pub fn texto(e: Estilo, s: impl Into<SharedString>) -> Div {

@@ -61,7 +61,7 @@ impl EstadoDosSquads {
         self.fase.as_ref().unwrap_or(&LIVRE)
     }
 
-    fn fase_mut(&mut self) -> &mut Fase {
+    pub(crate) fn fase_mut(&mut self) -> &mut Fase {
         self.fase.get_or_insert(Fase::Livre)
     }
 

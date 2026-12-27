@@ -10,7 +10,7 @@ use gpui::{
 use hades_ui::{Icon, IconName};
 
 use super::botao::Forcado;
-use super::comum::{ComEstilo, coluna, giro, linha};
+use super::comum::{ComEstilo, KeyboardTarget, coluna, giro, linha};
 use crate::modelo::{EstadoDoAdaptador, GrupoDeAdaptadores, ItemDeAdaptador, TomDoEstado};
 use crate::tema::{Tema, fonte, tema, tipo};
 
@@ -134,7 +134,7 @@ impl RenderOnce for ItemDaLista {
             .px(px(10.0))
             .py(px(6.0))
             .cursor_pointer()
-            .tab_stop(true)
+            .keyboard_target()
             .role(Role::ListItem)
             .aria_label(format!("{}, {}", it.nome, it.texto_estado()))
             .aria_selected(self.selecionado)

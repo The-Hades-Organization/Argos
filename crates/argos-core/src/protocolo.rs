@@ -415,6 +415,9 @@ pub enum CorpoServidor {
     Ola {
         versao: u32,
         pid: u32,
+        /// The client runs inside an agent: what it asks becomes a proposal. Absent in supervisors before 0.3.1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inside: Option<bool>,
     },
     Sessoes {
         sessoes: Vec<ResumoSessao>,
@@ -890,7 +893,14 @@ mod tests {
             3,
         );
         for m in [
-            MensagemServidor::resposta(1, CorpoServidor::Ola { versao: 1, pid: 9 }),
+            MensagemServidor::resposta(
+                1,
+                CorpoServidor::Ola {
+                    versao: 1,
+                    pid: 9,
+                    inside: Some(true),
+                },
+            ),
             MensagemServidor::resposta(
                 2,
                 CorpoServidor::Sessoes {

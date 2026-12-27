@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::time::Duration;
 
+use super::origin;
 use argos_core::adaptador::ProcessoAgente;
 use argos_core::responder::COLAGEM_FIM;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -49,6 +50,8 @@ pub fn abrir(
     for k in SEM_HERANCA {
         cmd.env_remove(k);
     }
+    // The language of whoever started the supervisor is not a choice for the `argos` commands of every agent.
+    cmd.env_remove(argos_core::lang::ENV_LANG);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     for (k, v) in p.env.iter().chain(extra) {
@@ -98,55 +101,19 @@ pub fn sinalizar(pid: u32, sinal: rustix::process::Signal) {
 
 /// Encerra o agente: `SIGHUP` ao grupo (como fechar o terminal) e, se em `prazo` ele não sair, `SIGKILL`.
 pub fn encerrar(pid: u32, prazo: Duration) {
+    let born = origin::read(pid).map(|p| p.start);
     sinalizar(pid, rustix::process::Signal::HUP);
     std::thread::spawn(move || {
         let fim = std::time::Instant::now() + prazo;
         while std::time::Instant::now() < fim {
-            if !vivo(pid) {
+            // The same number with another start is somebody else.
+            if origin::read(pid).is_none_or(|p| p.ended() || Some(p.start) != born) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(50));
         }
         sinalizar(pid, rustix::process::Signal::KILL);
     });
-}
-
-/// O processo existe (e não é zumbi)?
-pub fn vivo(pid: u32) -> bool {
-    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(s) => !matches!(estado_e_pai(&s), Some(('Z', _))),
-        Err(_) => false,
-    }
-}
-
-/// Estado e pai, do `/proc/<pid>/stat` (o nome do comando pode ter espaços e parênteses).
-fn estado_e_pai(stat: &str) -> Option<(char, u32)> {
-    let resto = &stat[stat.rfind(')')? + 1..];
-    let mut it = resto.split_whitespace();
-    let estado = it.next()?.chars().next()?;
-    let pai = it.next()?.parse().ok()?;
-    Some((estado, pai))
-}
-
-/// `pid` descende de `ancestral` (ou é ele)?
-pub fn descende_de(pid: u32, ancestral: u32) -> bool {
-    let mut atual = pid;
-    for _ in 0..64 {
-        if atual == ancestral {
-            return true;
-        }
-        if atual <= 1 {
-            return false;
-        }
-        let Ok(s) = std::fs::read_to_string(format!("/proc/{atual}/stat")) else {
-            return false;
-        };
-        match estado_e_pai(&s) {
-            Some((_, pai)) => atual = pai,
-            None => return false,
-        }
-    }
-    false
 }
 
 /// Escreve no PTY o que chega pelo canal. Depois do fim de uma colagem, espera um pouco antes da tecla de envio:
@@ -189,28 +156,4 @@ pub fn raiz_projeto(dir: &Path) -> std::path::PathBuf {
         .filter(|s| !s.is_empty())
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| dir.to_path_buf())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stat_com_parenteses_no_nome() {
-        assert_eq!(
-            estado_e_pai("123 (meu (prog) x) S 77 123 123 0"),
-            Some(('S', 77))
-        );
-        assert_eq!(estado_e_pai("lixo"), None);
-    }
-
-    #[test]
-    fn o_proprio_processo_descende_do_pai() {
-        let eu = std::process::id();
-        let pai = std::os::unix::process::parent_id();
-        assert!(descende_de(eu, eu));
-        assert!(descende_de(eu, pai));
-        assert!(!descende_de(pai, eu));
-        assert!(vivo(eu));
-    }
 }

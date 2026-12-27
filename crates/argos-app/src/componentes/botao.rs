@@ -9,7 +9,7 @@ use gpui::{
 use gpui_component::tooltip::Tooltip;
 use hades_ui::{Icon, IconName};
 
-use super::comum::{ComEstilo, Tecla, giro};
+use super::comum::{ComEstilo, KeyboardTarget, Tecla, giro};
 use crate::modelo::PapelDoBotao;
 use crate::tema::{Tema, medida, tema};
 
@@ -417,7 +417,7 @@ impl RenderOnce for Botao {
         let anel = t.anel_de_foco_sobre(vao_do_foco);
         let mut b = b
             .cursor_pointer()
-            .tab_stop(true)
+            .keyboard_target()
             .hover(move |s| {
                 let mut s = s.text_color(h.texto);
                 if let Some(f) = h.fio {

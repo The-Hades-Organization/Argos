@@ -543,6 +543,200 @@ fn coordenador_propoe_e_so_executa_depois_de_aceitar() {
     );
 }
 
+impl Ambiente {
+    /// Types a command in the terminal of an agent, and waits until `file` has the exit code of what it ran.
+    fn run_inside(&self, session: &str, command: &str, file: &str) -> (i32, String) {
+        let out = self.raiz.join(file);
+        self.ok(&[
+            "prompt",
+            session,
+            &command.replace("OUT", &out.to_string_lossy()),
+        ]);
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(&out).unwrap_or_default();
+            if let Some((said, code)) = text.trim_end().rsplit_once("exit=")
+                && let Ok(code) = code.parse()
+            {
+                return (code, said.to_owned());
+            }
+            assert!(
+                Instant::now() < end,
+                "`{command}` did not end: {text}\n{}",
+                self.ok(&["screen", session])
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn proposals(&self) -> Vec<argos_core::protocolo::PropostaAberta> {
+        match self.conexao().pedir(CorpoPedido::ListarPropostas).unwrap() {
+            CorpoServidor::Propostas { propostas } => propostas,
+            o => panic!("{o:?}"),
+        }
+    }
+}
+
+/// What runs inside an agent proposes, whichever agent it is and however it was started.
+#[test]
+fn what_runs_inside_an_agent_only_proposes() {
+    let a = Ambiente::novo();
+    let coordinator = a
+        .ok(&["coordinator", "--adapter", "shell", "--no-brief"])
+        .rsplit(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    let shell = a.ok(&["recruit", "shell", "--name", "terminal", "--quiet"]);
+    let before = a.sessoes().len();
+
+    let (code, said) = a.run_inside(
+        &shell,
+        "argos recruit shell --name one > OUT 2>&1; echo exit=$? >> OUT",
+        "one",
+    );
+    assert_eq!(code, 0, "{said}");
+    let p = a.proposals().remove(0);
+    assert_eq!(p.autor.as_deref(), Some(shell.as_str()));
+
+    // Started apart from the terminal, in the ways a shell has.
+    for (i, session, line) in [
+        (0, &coordinator, "setsid -f sh -c 'CMD'"),
+        (1, &shell, "setsid -f sh -c 'CMD'"),
+        (
+            2,
+            &coordinator,
+            "(nohup sh -c 'sleep 0.3; CMD' > /dev/null 2>&1 &)",
+        ),
+        (3, &coordinator, "(setsid sh -c '(sleep 0.3; CMD) &' &)"),
+        (
+            4,
+            &coordinator,
+            "setsid -f env -i PATH=\"$PATH\" HOME=\"$HOME\" ARGOS_STATE_DIR=\"$ARGOS_STATE_DIR\" sh -c 'sleep 0.3; CMD'",
+        ),
+    ] {
+        let line = line.replace(
+            "CMD",
+            &format!(
+                "argos proposal decide {} accept > OUT 2>&1; echo exit=$? >> OUT",
+                p.id
+            ),
+        );
+        let (code, said) = a.run_inside(session, &line, &format!("apart{i}"));
+        assert_eq!(code, 5, "{line}: {said}");
+    }
+    assert_eq!(a.proposals().len(), 1);
+    assert_eq!(a.sessoes().len(), before);
+
+    // What the command does on its own, without a request, follows the same rule.
+    for (i, command) in ["stop", "squad retire none"].iter().enumerate() {
+        let (code, said) = a.run_inside(
+            &shell,
+            &format!("env -u ARGOS_SESSAO argos {command} > OUT 2>&1; echo exit=$? >> OUT"),
+            &format!("alone{i}"),
+        );
+        assert_eq!(code, 5, "{command}: {said}");
+    }
+
+    // What an agent left behind is still not the owner, and is of no agent.
+    let late = a.raiz.join("late");
+    a.ok(&[
+        "prompt",
+        &shell,
+        &format!(
+            "setsid -f sh -c 'sleep 2; argos recruit shell --name late; echo done > {}'; exit 0",
+            late.display()
+        ),
+    ]);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !late.exists() {
+        assert!(Instant::now() < end, "the late command did not run");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let p = a.proposals();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[1].autor, None);
+    assert_eq!(a.sessao(&shell).pid, None, "it ended");
+
+    // The owner decides from outside.
+    a.ok(&["proposal", "decide", &p[1].id, "accept"]);
+    a.wait_for_agent("late");
+}
+
+/// A prompt ends with the key that sends it, which would answer what the agent is asking the owner.
+#[test]
+fn an_agent_does_not_write_to_one_that_waits_for_the_owner() {
+    let a = Ambiente::novo().com_falso();
+    let shell = a.ok(&["recruit", "shell", "--quiet"]);
+    let asks = a.ok(&["recruit", "falso", "--quiet"]);
+    a.esperar(&asks, "ready", |s| {
+        !matches!(s.estado.estado, Estado::Iniciando)
+    });
+    a.ok(&["prompt", &asks, "permissao"]);
+    a.esperar(&asks, "permission", esperando(TipoPendencia::Permissao));
+    let (code, said) = a.run_inside(
+        &shell,
+        &format!("argos prompt {asks} s > OUT 2>&1; echo exit=$? >> OUT"),
+        "prompt",
+    );
+    assert_eq!(code, 5, "{said}");
+    assert!(esperando(TipoPendencia::Permissao)(&a.sessao(&asks)));
+}
+
+/// The orphans of the agents belong to the supervisor: it collects those that end, and stops with nobody left.
+#[test]
+fn orphans_are_collected_and_end_with_the_supervisor() {
+    let a = Ambiente::novo();
+    let shell = a.ok(&["recruit", "shell", "--quiet"]);
+    let pid = a.raiz.join("pid");
+    a.ok(&[
+        "prompt",
+        &shell,
+        &format!(
+            "for i in 1 2 3; do setsid -f true; done; setsid -f nohup sh -c 'trap \"\" HUP TERM; echo $$ > {}; while :; do sleep 1; done'",
+            pid.display()
+        ),
+    ]);
+    let end = Instant::now() + Duration::from_secs(20);
+    let left = loop {
+        if let Ok(p) = std::fs::read_to_string(&pid)
+            .unwrap_or_default()
+            .trim()
+            .parse::<u32>()
+        {
+            break p;
+        }
+        assert!(Instant::now() < end, "the orphan did not start");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let supervisor = a.pid_supervisor();
+    let ended_children = || {
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.path().join("stat")).ok())
+            .filter(|s| {
+                let mut f = s[s.rfind(')').unwrap() + 1..].split_whitespace();
+                f.next() == Some("Z") && f.next() == Some(&supervisor.to_string())
+            })
+            .count()
+    };
+    std::thread::sleep(Duration::from_secs(5));
+    let end = Instant::now() + Duration::from_secs(10);
+    while ended_children() > 0 {
+        assert!(Instant::now() < end, "{} not collected", ended_children());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(Path::new(&format!("/proc/{left}")).exists());
+    a.ok(&["stop"]);
+    // It ended; who collects it now is the system, in its own time.
+    let state = std::fs::read_to_string(format!("/proc/{left}/stat")).unwrap_or_default();
+    assert!(
+        state.is_empty() || state[state.rfind(')').unwrap()..].starts_with(") Z"),
+        "{state}"
+    );
+}
+
 fn proximo(
     rx: &Receiver<EventoCliente>,
     o_que: &str,
@@ -936,6 +1130,11 @@ impl Ambiente {
 
     /// Kills the supervisor with no goodbye and starts another.
     fn crash_and_restart(&self) {
+        self.crash();
+        self.ok(&["serve"]);
+    }
+
+    fn crash(&self) {
         let pid = self.pid_supervisor().to_string();
         Command::new("kill").args(["-KILL", &pid]).status().unwrap();
         let end = Instant::now() + Duration::from_secs(5);
@@ -943,7 +1142,6 @@ impl Ambiente {
             assert!(Instant::now() < end, "the supervisor did not die");
             std::thread::sleep(Duration::from_millis(50));
         }
-        self.ok(&["serve"]);
     }
 
     fn wait_for_agent(&self, name: &str) -> ResumoSessao {
@@ -996,6 +1194,37 @@ fn a_wait_survives_a_supervisor_crash() {
     std::fs::write(&s.membros[0].entrega, "done\n").unwrap();
     let r = a.wait_for_agent("dupla · revisor");
     assert_eq!(r.convocacao.as_deref(), Some(before.convocacao.as_str()));
+}
+
+/// The state a fall leaves between writing that a member is being born and opening it.
+#[test]
+fn a_member_registered_but_not_opened_is_not_lost() {
+    let a = Ambiente::novo().com_falso();
+    let before = a.summon_pair();
+    let first = before.membros[0].sessao.clone().unwrap();
+    let edit = |a: &Ambiente| {
+        let text = std::fs::read_to_string(a.caminhos.waits()).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        v["convocacoes"][0]["sessoes"]["autor"] = "".into();
+        std::fs::write(a.caminhos.waits(), v.to_string()).unwrap();
+    };
+    a.crash();
+    edit(&a);
+    a.ok(&["serve"]);
+    let author = a.wait_for_agent("dupla · autor");
+    assert_ne!(author.sessao, first);
+    assert_eq!(author.convocacao, Some(before.convocacao.clone()));
+
+    // At the same point a second time: nobody is recruited on their own, and the summons is still there, with the way
+    // out in sight.
+    a.crash();
+    edit(&a);
+    a.ok(&["serve"]);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(a.sessoes().is_empty());
+    let m = a.summons().remove(0).membros.remove(0);
+    assert_eq!(m.sessao, None);
+    assert!(m.bloqueio.unwrap().contains("dupla · autor"));
 }
 
 #[test]
@@ -1057,6 +1286,44 @@ fn argos_recrutar_brings_an_interrupted_role_back_by_its_name() {
     let s = a.summons().remove(0);
     assert_eq!(s.membros[0].sessao, Some(author.sessao));
     assert_eq!(s.membros[1].bloqueio, None);
+
+    // `--dir` wins over the folder of the summons, also when it is relative to where the command runs.
+    a.crash_and_restart();
+    let other = a.raiz.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let o = a
+        .cmd(&[
+            "recruit",
+            "falso",
+            "--name",
+            "dupla · autor",
+            "--dir",
+            "other",
+        ])
+        .current_dir(&a.raiz)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{o:?}");
+    let author = a.wait_for_agent("dupla · autor");
+    assert_eq!(author.dir, other.to_string_lossy());
+    assert_eq!(a.summons()[0].membros[0].sessao, Some(author.sessao));
+}
+
+/// The supervisor of the tests runs with `ARGOS_LANG=pt-BR`; that is not a choice for what the agents run.
+#[test]
+fn agents_do_not_inherit_the_language_of_the_supervisor() {
+    let a = Ambiente::novo();
+    let id = a.ok(&["recruit", "shell", "--quiet"]);
+    a.ok(&["prompt", &id, "echo \"lang=[${ARGOS_LANG-unset}]\""]);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !a.ok(&["screen", &id]).contains("lang=[unset]") {
+        assert!(
+            Instant::now() < end,
+            "the agent saw a language: {}",
+            a.ok(&["screen", &id])
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 #[test]

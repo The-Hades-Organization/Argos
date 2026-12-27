@@ -29,6 +29,9 @@ pub struct EmCurso {
     /// Role → since when, of those that went down with a previous supervisor and did not deliver.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub interrupted: BTreeMap<String, i64>,
+    /// Roles already born a second time, after a fall before their terminal opened.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub tried_again: BTreeSet<String>,
 }
 
 /// The deliverable exists and has content.
@@ -74,6 +77,15 @@ impl EmCurso {
     /// What the clients see. A member waiting for an interrupted role says so, since only the owner can bring the
     /// role back.
     pub fn summary_at(&self, now_ms: i64) -> ResumoConvocacao {
+        let unopened = |role: &str| {
+            let name = self.agent_name(role);
+            (self.is_unopened(role) && self.is_interrupted(role, now_ms)).then(|| {
+                trf!(
+                    "the supervisor stopped before it opened; recruit it again with the name \"{name}\"",
+                    "o supervisor parou antes de ele abrir; recrute de novo com o nome \"{name}\""
+                )
+            })
+        };
         let lost = |role: &str| {
             let d = self
                 .deps(role)
@@ -103,7 +115,11 @@ impl EmCurso {
                 .map(|m| MembroDaConvocacao {
                     papel: m.papel.clone(),
                     adaptador: m.recrutar.adaptador.clone(),
-                    sessao: self.sessoes.get(&m.papel).cloned(),
+                    sessao: self
+                        .sessoes
+                        .get(&m.papel)
+                        .filter(|s| !s.is_empty())
+                        .cloned(),
                     aguarda: self
                         .deps(&m.papel)
                         .into_iter()
@@ -115,6 +131,7 @@ impl EmCurso {
                         .bloqueios
                         .get(&m.papel)
                         .cloned()
+                        .or_else(|| unopened(&m.papel))
                         .or_else(|| lost(&m.papel)),
                 })
                 .collect(),
@@ -136,8 +153,8 @@ impl Nucleo {
                     .find(|m| m.papel == papel)
                     .map(|m| m.recrutar.clone())
                     .expect("the released role exists");
-            // On disk before the agent exists: after a crash in between, the role is interrupted and waits for the
-            // owner, instead of being recruited twice.
+            // On disk before the agent exists, and again with its session: after a crash in between, the role is born
+            // once more, and then left to the owner (`try_unopened_again`).
             if !self.save_birth(conv, &papel) {
                 break;
             }
@@ -147,6 +164,7 @@ impl Nucleo {
                     if let Some(ec) = self.convocacoes.get_mut(conv) {
                         ec.sessoes.insert(papel, s);
                     }
+                    self.save_waits();
                 }
                 Err((_, m)) => {
                     if let Some(ec) = self.convocacoes.get_mut(conv) {
@@ -210,11 +228,12 @@ impl Nucleo {
                 continue;
             };
             let depois = ec.summary_at(now_ms);
-            // Over: nobody else waits to be born, and everyone who was born has ended.
-            let ninguem_espera =
-                ec.c.membros.iter().all(|m| {
-                    ec.sessoes.contains_key(&m.papel) || ec.bloqueios.contains_key(&m.papel)
-                });
+            // Over: nobody else waits to be born, and everyone who was born has ended. A member that never opened left
+            // no node behind, so the summons stays while the owner can bring it back.
+            let ninguem_espera = ec.c.membros.iter().all(|m| {
+                (ec.sessoes.contains_key(&m.papel) || ec.bloqueios.contains_key(&m.papel))
+                    && !(ec.is_unopened(&m.papel) && ec.is_interrupted(&m.papel, now_ms))
+            });
             let todos_encerrados = ec
                 .sessoes
                 .values()
@@ -273,6 +292,7 @@ pub(super) mod tests {
             entregues: BTreeSet::new(),
             bloqueios: BTreeMap::new(),
             interrupted: BTreeMap::new(),
+            tried_again: BTreeSet::new(),
         }
     }
 

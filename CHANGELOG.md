@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+Updating is recommended. Replace both binaries and run `argos stop`: a supervisor that is already running stays on the old version until then.
+
+### Changed
+
+- What runs inside an agent proposes, and you decide, for every agent and not only for the coordinator. This includes the terminals you open in Argos: for a command to act at once, run it in a terminal outside Argos or use the app.
+- `argos stop` also ends what the agents left running in the background.
+- `argos prompt` from inside an agent is refused while the other one is starting or shows a request for you.
+- `argos stop` and `argos squad retire` from inside any agent are refused, as they already were from the coordinator.
+
+### Fixed
+
+- **Tab** reaches the buttons, the options of a decision and the rail, with the focus ring, and **Enter** on one of them only presses it. Before, Enter answered the agent of the open decision, whatever had the focus.
+- A squad member is not lost when the supervisor goes down between registering it and opening its terminal: it starts when the supervisor is back. If that happens twice, it waits for you to recruit it again, and says so.
+- `argos recruit --name <name> --dir <folder>` uses that folder when it brings back a squad member that went down with the supervisor. A relative `--dir` starts from the folder where you run the command.
+- Two windows, or two choices in a row, no longer erase each other's preferences.
+- Agents no longer get the `ARGOS_LANG` of whoever started the supervisor. The `argos` commands they run follow Settings.
+
 ## [0.3.0] - 2026-12-27
 
 The app and the CLI are now in English, with Brazilian Portuguese to choose. See [Upgrading from 0.2.0](#upgrading-from-020).
@@ -67,7 +86,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/The-Hades-Organization/Argos/tree/v0.1.0

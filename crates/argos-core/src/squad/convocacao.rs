@@ -171,6 +171,7 @@ pub fn planejar_convocacao(
                 recrutar: PedidoRecrutar {
                     adaptador: mb.adaptador.clone(),
                     dir: pedido.dir.to_string_lossy().into_owned(),
+                    dir_chosen: false,
                     prompt_inicial: Some(prompt),
                     modelo: Some(mb.modelo.clone()),
                     esforco: mb.esforco.clone(),

@@ -272,17 +272,7 @@ fn testar(id: &str, dir: Option<String>) -> Resultado {
         passo(Some(false), tr("Start", "Iniciar"), &motivo);
         return Err(Falha::nova(codigo::RECUSADO, motivo));
     }
-    let dir = match dir {
-        Some(d) => d,
-        None => std::env::current_dir()
-            .map(|d| d.to_string_lossy().into_owned())
-            .map_err(|e| {
-                Falha::nova(
-                    codigo::FALHA,
-                    trf!("current directory: {e}", "diretório atual: {e}"),
-                )
-            })?,
-    };
+    let dir = super::agentes::dir_ou_atual(dir)?;
     let mut c = conectar(true)?;
     let pedido = PedidoRecrutar {
         adaptador: id.to_owned(),

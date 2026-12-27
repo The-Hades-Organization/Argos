@@ -125,6 +125,8 @@ pub struct Conexao {
     pub pid: u32,
     /// Versão do protocolo do supervisor.
     pub versao: u32,
+    /// The supervisor places this process inside an agent. `None`: it does not say.
+    pub inside: Option<bool>,
     eventos: VecDeque<CorpoServidor>,
 }
 
@@ -156,14 +158,20 @@ impl Conexao {
             proximo_id: 1,
             pid: 0,
             versao: 0,
+            inside: None,
             eventos: VecDeque::new(),
         };
         match conn.pedir(CorpoPedido::Ola {
             cliente,
             nome: nome.map(str::to_owned),
         })? {
-            CorpoServidor::Ola { versao, pid } => {
+            CorpoServidor::Ola {
+                versao,
+                pid,
+                inside,
+            } => {
                 conn.versao = versao;
+                conn.inside = inside;
                 conn.pid = pid;
                 Ok(conn)
             }

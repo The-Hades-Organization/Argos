@@ -12,7 +12,7 @@ use clap::{Args, ValueEnum};
 
 use super::{
     Falha, Resultado, achar, codigo, conectar, conectar_e_achar, dolares, ha, imprimir_json,
-    inesperada, no_coordenador, palavra_do_estado, sessoes, tabela, texto_ou_stdin,
+    inesperada, inside_an_agent, palavra_do_estado, sessoes, tabela, texto_ou_stdin,
 };
 use crate::servidor::tela::texto_do_trecho;
 
@@ -21,18 +21,20 @@ fn arquivo_ultimo_token() -> std::path::PathBuf {
     super::caminhos().1.estado.join("ultima-dispensa")
 }
 
-fn dir_ou_atual(dir: Option<String>) -> Result<String, Falha> {
-    match dir {
-        Some(d) => Ok(d),
-        None => std::env::current_dir()
-            .map(|d| d.to_string_lossy().into_owned())
-            .map_err(|e| {
-                Falha::nova(
-                    codigo::FALHA,
-                    trf!("current directory: {e}", "diretório atual: {e}"),
-                )
-            }),
-    }
+/// The folder of the agent, complete: the supervisor runs in another one, and would read a relative path from there.
+/// `~` is left for it to expand.
+pub(super) fn dir_ou_atual(dir: Option<String>) -> Result<String, Falha> {
+    let dir = match dir {
+        Some(d) if d.starts_with('~') => return Ok(d),
+        Some(d) => std::path::absolute(d),
+        None => std::env::current_dir(),
+    };
+    dir.map(|d| d.to_string_lossy().into_owned()).map_err(|e| {
+        Falha::nova(
+            codigo::FALHA,
+            trf!("current directory: {e}", "diretório atual: {e}"),
+        )
+    })
 }
 
 /// Explica a proposta registrada no lugar da ação (quando o pedido veio do coordenador).
@@ -80,6 +82,7 @@ impl OpcoesRecrutar {
         Ok(PedidoRecrutar {
             adaptador: self.tipo.clone(),
             dir: dir_ou_atual(self.dir.clone())?,
+            dir_chosen: self.dir.is_some(),
             prompt_inicial: self.prompt.as_deref().map(texto_ou_stdin).transpose()?,
             modelo: self.modelo.clone(),
             esforco: self.esforco.clone(),
@@ -588,12 +591,12 @@ pub fn enquadrar(tipo: TipoAlvo, id: &str) -> Resultado {
 
 pub fn parar() -> Resultado {
     let (_, cam) = super::caminhos();
-    if no_coordenador() {
+    if inside_an_agent() {
         return Err(Falha::nova(
             codigo::RECUSADO,
             tr(
-                "The coordinator does not stop the supervisor",
-                "O coordenador não para o supervisor",
+                "An agent does not stop the supervisor; use a terminal outside Argos",
+                "Um agente não para o supervisor; use um terminal fora do Argos",
             ),
         ));
     }

@@ -14,6 +14,9 @@ pub struct PedidoRecrutar {
     pub adaptador: String,
     /// Diretório de trabalho.
     pub dir: String,
+    /// The owner picked `dir` for this request (`--dir`), so nothing stored replaces it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dir_chosen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_inicial: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

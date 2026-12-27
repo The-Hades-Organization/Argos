@@ -17,7 +17,7 @@ use argos_core::squad::{
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::agentes::executar;
-use super::{Falha, Resultado, caminhos, codigo, conectar, imprimir_json, no_coordenador, tabela};
+use super::{Falha, Resultado, caminhos, codigo, conectar, imprimir_json, inside_an_agent, tabela};
 use crate::servidor::raiz_projeto;
 
 #[derive(Subcommand)]
@@ -223,7 +223,7 @@ pub fn rodar(c: ComandoSquad) -> Resultado {
         ComandoSquad::Listar { dir: d, json } => listar(d, json),
         ComandoSquad::Mostrar { id, dir: d } => mostrar(&id, d),
         ComandoSquad::Salvar { salvar } => {
-            if no_coordenador() {
+            if inside_an_agent() {
                 let p = salvar.proposta()?;
                 let mut c = conectar(false)?;
                 return executar(&mut c, p);
@@ -250,12 +250,12 @@ pub fn rodar(c: ComandoSquad) -> Resultado {
             Ok(())
         }
         ComandoSquad::Aposentar { id, dir: d } => {
-            if no_coordenador() {
+            if inside_an_agent() {
                 return Err(Falha::nova(
                     codigo::RECUSADO,
                     tr(
-                        "Retiring is for the owner, in the library; the coordinator does not retire squads",
-                        "Aposentar é do dono, pela biblioteca; o coordenador não aposenta squads",
+                        "Retiring is for the owner, in the library; agents do not retire squads",
+                        "Aposentar é do dono, pela biblioteca; agentes não aposentam squads",
                     ),
                 ));
             }

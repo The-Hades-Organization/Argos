@@ -188,6 +188,7 @@ pub fn pedido(p: &PedidoDeRecrutar) -> argos_core::proposta::PedidoRecrutar {
     argos_core::proposta::PedidoRecrutar {
         adaptador: p.tipo.clone(),
         dir: p.diretorio.clone(),
+        dir_chosen: false,
         prompt_inicial: p.prompt.clone().filter(|x| !x.trim().is_empty()),
         modelo: p.modelo.clone(),
         esforco: p.esforco.clone(),
@@ -204,6 +205,7 @@ pub fn pedido_de_novo(a: &Agente) -> argos_core::proposta::PedidoRecrutar {
     argos_core::proposta::PedidoRecrutar {
         adaptador: r.adaptador.clone(),
         dir: r.dir.clone(),
+        dir_chosen: false,
         prompt_inicial: None,
         modelo: r.estado.modelo.clone(),
         esforco: a.esforco.clone(),

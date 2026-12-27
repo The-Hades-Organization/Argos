@@ -12,7 +12,7 @@ use gpui_component::tooltip::Tooltip;
 use hades_ui::{Icon, IconName};
 
 use super::botao::Forcado;
-use super::comum::ComEstilo;
+use super::comum::{ComEstilo, KeyboardTarget};
 use crate::tema::{medida, tema};
 
 /// Destinos do trilho. Configuração fica no pé.
@@ -117,7 +117,7 @@ impl RenderOnce for Trilho {
                     d.nome().to_owned()
                 })
                 .cursor_pointer()
-                .tab_stop(true)
+                .keyboard_target()
                 .child(
                     div()
                         .opacity(if atual || forcado == Some(Forcado::Hover) {
