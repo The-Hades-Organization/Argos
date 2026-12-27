@@ -45,7 +45,8 @@ pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<(
             .append(true)
             .mode(0o600)
             .open(caminho)?;
-        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        // A file system without permissions is no reason to lose the entry.
+        let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
         f.write_all(linha.as_bytes())
     })?
 }

@@ -997,6 +997,78 @@ mod tests {
         assert_eq!(options(&c), [(1, "Abort", true), (2, "Proceed", false)]);
     }
 
+    /// Written by hand from the layout of the snapshots: Allow would answer the highlighted option, or type a letter.
+    #[test]
+    fn a_question_that_is_not_read_is_not_a_permission_either() {
+        for screen in [
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ ← □ Tests │ □ Styling │ ≡ Review →                                           │
+│                                                                              │
+│ The tests fail. Do you want to proceed?                                      │
+│                                                                              │
+│ ● 1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│   2.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ←/→ to switch questions · Esc to cancel                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│   1.  Yes                                                                    │
+│ ● 2.  No                                                                     │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+            "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│   1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│ ● 2.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+",
+        ] {
+            assert_eq!(casar_tela(&builtin(GEMINI), screen), None, "{screen}");
+        }
+        let notes = "
+  Question 1/1 (1 unanswered)
+  Would you like to run the following command?
+
+  › 1. Yes  First choice.
+    2. No   Second choice.
+
+  › Add notes
+
+  tab or esc to clear notes | enter to submit answer
+";
+        assert_eq!(casar_tela(&builtin(CODEX), notes), None);
+        // The permissions themselves are still read.
+        for (adapter, screen) in [
+            (
+                CODEX,
+                "  Would you like to run the following command?\n\n  $ ls\n",
+            ),
+            (GEMINI, "│ Allow execution of: 'ls'?  │\n"),
+        ] {
+            let c = casar_tela(&builtin(adapter), screen).unwrap();
+            assert_eq!(c.pendencia, Some(TipoPendencia::Permissao));
+        }
+    }
+
     /// Where a digit would be typed as text, or means something else.
     #[test]
     fn codex_screens_that_a_digit_does_not_answer() {

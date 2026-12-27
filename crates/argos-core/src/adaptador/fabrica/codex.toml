@@ -95,6 +95,14 @@ pendencia = "pergunta"
 regex = '''^\s*Question \d+/\d+[^\n]*\n(?P<resumo>[\s\S]*\S[^\n]*)\n\s*\n(?:[^\n]*\S[^\n]*\n)*? {2}› [1-9]\. [\s\S]*?^ *(?:option \d+/\d+ \| )?tab to add notes'''
 opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*)?$'''
 
+# Every other screen of a question: nothing reads as an option, so it is no request, not even a permission whose words are
+# in the question.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^\s*Question \d+/\d+(?P<resumo>)'''
+opcoes = '''(?P<n>[^\s\S])(?P<rotulo>)'''
+
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "permissao"

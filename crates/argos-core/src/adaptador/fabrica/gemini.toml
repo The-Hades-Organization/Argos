@@ -89,6 +89,14 @@ pendencia = "pergunta"
 regex = '''^│ Answer Questions .*\n│ +│\n(?P<resumo>│ +[^\s│←].*\n(?:│.*\n)*)│ +│\n(?:│ +[^\s│].*\n)*?│ ● +\d\.  \S.*\n│ {6,}[^\s│][\s\S]*?^│ Enter to select '''
 opcoes = '''^│ (?:(?P<marca>●)| ) +(?P<n>[1-9])\.  (?P<rotulo>\S.*?) +│\n│ {6,}[^\s│]'''
 
+# Every other screen of a question: nothing reads as an option, so it is no request, not even a permission whose words are
+# in the question.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^│ Answer Questions (?P<resumo>)'''
+opcoes = '''(?P<n>[^\s\S])(?P<rotulo>)'''
+
 # A radio list of options; the first one ("Allow once") starts highlighted.
 [[ler_estado.tela]]
 estado = "esperando"
