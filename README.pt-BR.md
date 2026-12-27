@@ -144,7 +144,8 @@ Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado del
   Os testes automáticos usam o shell e um agente falso, não os programas de verdade.
 - "Recrutar de novo" continua a mesma conversa no Claude Code e no Gemini CLI, e no Codex quando o Argos sabe qual era:
   só uma conversa começou naquela pasta enquanto o agente rodava, e nenhum outro Codex do Argos estava nela. Fora disso,
-  o Codex começa uma nova. O OpenCode sempre começa uma nova.
+  o Codex começa uma nova. Enquanto um agente do Codex ainda não tem conversa, uma que você começar fora do Argos, na
+  mesma pasta, pode ser tomada pela dele. O OpenCode sempre começa uma nova.
 - Para mudar um adaptador ou criar outro, ponha `<id>.toml` em `<config>/adapters`. Um arquivo com o id de um adaptador de
   fábrica vale no lugar dele. Os [arquivos de fábrica](crates/argos-core/src/adaptador/fabrica) servem de exemplo.
 

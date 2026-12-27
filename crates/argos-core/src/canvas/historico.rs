@@ -1,7 +1,7 @@
 //! History of the ended agents that left the canvas: JSONL in `<state>/historico.jsonl`, append only.
 
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -39,13 +39,14 @@ pub fn registrar_historico(caminho: &Path, e: &EntradaHistorico) -> io::Result<(
     lock.push(".lock");
     let linha = format!("{}\n", serde_json::to_string(e).map_err(io::Error::other)?);
     hades_core::lock::with_flock(Path::new(&lock), || {
-        std::fs::OpenOptions::new()
+        // Only for the owner: it has what the agents wrote. The mode is for a new file; 1.0.0 left one that others can read.
+        let mut f = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            // It has what the agents wrote.
             .mode(0o600)
-            .open(caminho)?
-            .write_all(linha.as_bytes())
+            .open(caminho)?;
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        f.write_all(linha.as_bytes())
     })?
 }
 
@@ -104,7 +105,11 @@ mod tests {
             custo_usd: Some(0.5),
             resumo: None,
         };
+        let mode = || std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
         registrar_historico(&p, &e).unwrap();
+        assert_eq!(mode(), 0o600);
+        // As 1.0.0 left it.
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
         std::fs::OpenOptions::new()
             .append(true)
             .open(&p)
@@ -112,6 +117,7 @@ mod tests {
             .write_all(b"lixo\n")
             .unwrap();
         registrar_historico(&p, &e).unwrap();
+        assert_eq!(mode(), 0o600);
         assert_eq!(ler_historico(&p), vec![e.clone(), e]);
     }
 }

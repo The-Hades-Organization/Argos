@@ -140,7 +140,8 @@ An adapter is a TOML file that says how to start an agent, read its state and an
   The automated tests use the shell and a fake agent, not the real programs.
 - "Recruit again" goes on with the same conversation in Claude Code and Gemini CLI, and in Codex when Argos can tell
   which one it was: only one conversation started in that folder while the agent ran, and no other Codex of Argos was
-  there. Otherwise, Codex starts a new one. OpenCode always starts a new one.
+  there. Otherwise, Codex starts a new one. While a Codex agent has no conversation yet, one that you start outside Argos
+  in the same folder can be taken for its own. OpenCode always starts a new one.
 - To change an adapter or add one, put `<id>.toml` in `<config>/adapters`. A file with the id of a built-in adapter is
   used instead of it. The [built-in files](crates/argos-core/src/adaptador/fabrica) are the examples to start from.
 

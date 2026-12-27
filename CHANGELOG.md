@@ -16,10 +16,10 @@ Fixes for 1.0.0. The commands and the formats on disk are the same. To update, r
 
 ### Fixed
 
-- The History keeps the start of the last answer of Claude Code and Codex agents, up to 300 characters in one line, with what looks like a password or token replaced by `***`. It always said that there was no summary. The text is stored in `historico.jsonl`, and `--json` shows it in the new key `ultima_resposta`. Entries that are already in the History stay as they are ([#24](https://github.com/The-Hades-Organization/Argos/issues/24)).
+- The History keeps the start of the last answer of Claude Code and Codex agents, up to 300 characters in one line, with what looks like a password or token replaced by `***`. It always said that there was no summary. The text is stored in `historico.jsonl`, which from now on only you can read, and `--json` shows it in the new key `ultima_resposta`. Entries that are already in the History stay as they are ([#24](https://github.com/The-Hades-Organization/Argos/issues/24)).
 - Questions with options from Codex, and single questions with options from Gemini CLI, reach the queue. They were checked against the sample screens in the code of those programs, not with the programs running. Those of Claude Code and OpenCode still have to be answered in the terminal ([#25](https://github.com/The-Hades-Organization/Argos/issues/25)).
 - When the options of a question change on the screen, the queue shows the new ones.
-- "Recruit again" resumes the conversation of a Codex agent, when only one conversation started in its folder while it ran and no other Codex of Argos was there. Otherwise it starts a new one, as before ([#26](https://github.com/The-Hades-Organization/Argos/issues/26)).
+- "Recruit again" resumes the conversation of a Codex agent, when only one conversation started in its folder while it ran and no other Codex of Argos was there. Otherwise it starts a new one, as before. While the agent has no conversation yet, one that you start outside Argos in the same folder can be taken for its own ([#26](https://github.com/The-Hades-Organization/Argos/issues/26)).
 - The context and the state of a Codex agent no longer come from a Codex that runs in another folder.
 - The cost of the day, and the limit that warns about it, include the coordinator while it runs, and after it ends until you close the app. An agent that ended on another day and is still on the canvas no longer counts ([#27](https://github.com/The-Hades-Organization/Argos/issues/27)).
 

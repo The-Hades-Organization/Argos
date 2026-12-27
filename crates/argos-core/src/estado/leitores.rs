@@ -82,9 +82,17 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
                             marcada: c.name("marca").is_some(),
                         })
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        // The options come after the text. Numbers out of order mean that a list of the text was read with them, and the
+        // answer could be another one. No other pattern may take the screen either.
+        if c.name("resumo").is_some()
+            && p.opcoes.is_some()
+            && (opcoes.is_empty() || opcoes.windows(2).any(|w| w[0].n >= w[1].n))
+        {
+            return None;
+        }
         return Some(CasamentoTela {
             estado: p.estado,
             pendencia: p.pendencia,
@@ -923,6 +931,70 @@ mod tests {
                 (4, "Refactor", true),
             ]
         );
+    }
+
+    /// Written by hand from the layout of the snapshots, to have a list and the words of a permission in the question.
+    #[test]
+    fn the_text_of_a_question_is_not_an_option_nor_a_permission() {
+        let screen = "
+  Question 1/1 (1 unanswered)
+  Two plans exist.
+
+  1. Drop the table
+  2. Keep the table
+
+  Would you like to run the following command?
+
+  › 1. Keep the table  Nothing changes.
+    2. Drop the table  The data is lost.
+
+  tab to add notes | enter to submit answer | esc to interrupt
+";
+        let c = casar_tela(&builtin(CODEX), screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(
+            c.trecho,
+            "Two plans exist. 1. Drop the table 2. Keep the table Would you like to run the following command?"
+        );
+        assert_eq!(
+            options(&c),
+            [(1, "Keep the table", true), (2, "Drop the table", false)]
+        );
+        // Without the blank line, the list cannot be told from the options.
+        let mixed = "
+  Question 1/1 (1 unanswered)
+  Would you like to run the following command?
+
+  1. Drop the table
+  2. Keep the table
+  › 1. Keep the table  Nothing changes.
+    2. Drop the table  The data is lost.
+
+  tab to add notes | enter to submit answer | esc to interrupt
+";
+        assert_eq!(casar_tela(&builtin(CODEX), mixed), None);
+
+        let screen = "\
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Answer Questions                                                             │
+│                                                                              │
+│ The tests fail.                                                              │
+│                                                                              │
+│ Do you want to proceed?                                                      │
+│                                                                              │
+│ ● 1.  Abort                                                                  │
+│       Leaves everything as it is                                             │
+│   2.  Proceed                                                                │
+│       Ignores the tests                                                      │
+│   3.  Enter a custom value                                                   │
+│                                                                              │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+";
+        let c = casar_tela(&builtin(GEMINI), screen).unwrap();
+        assert_eq!(c.pendencia, Some(TipoPendencia::Pergunta));
+        assert_eq!(c.trecho, "The tests fail. Do you want to proceed?");
+        assert_eq!(options(&c), [(1, "Abort", true), (2, "Proceed", false)]);
     }
 
     /// Where a digit would be typed as text, or means something else.

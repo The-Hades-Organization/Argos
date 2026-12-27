@@ -79,19 +79,21 @@ separador = ":"
 [ler_estado]
 saida_trabalhando_s = 3
 
+# One question with options (`ask_user`), as in the snapshots of v0.74.1. The last option, without a description, opens a
+# text field, so it is left out. Several questions, several answers and yes or no are answered in the terminal.
+# Before the permission: the text of a question can have the words of one. The options are the last block, the one with
+# the highlight; a list in the text of the question is part of it.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^│ Answer Questions .*\n│ +│\n(?P<resumo>│ +[^\s│←].*\n(?:│.*\n)*)│ +│\n(?:│ +[^\s│].*\n)*?│ ● +\d\.  \S.*\n│ {6,}[^\s│][\s\S]*?^│ Enter to select '''
+opcoes = '''^│ (?:(?P<marca>●)| ) +(?P<n>[1-9])\.  (?P<rotulo>\S.*?) +│\n│ {6,}[^\s│]'''
+
 # A radio list of options; the first one ("Allow once") starts highlighted.
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "permissao"
 regex = "Allow execution of|Apply this change\\?|Do you want to proceed\\?"
-
-# One question with options (`ask_user`), as in the snapshots of v0.74.1. The last option, without a description, opens a
-# text field, so it is left out. Several questions, several answers and yes or no are answered in the terminal.
-[[ler_estado.tela]]
-estado = "esperando"
-pendencia = "pergunta"
-regex = '''^│ Answer Questions .*\n│ +│\n(?P<resumo>│ +[^\s│←].*\n(?:│ +[^\s│].*\n)*)│ +│\n[\s\S]*?^│ (?:●| ) +\d\.  \S.*\n│ {6,}[^\s│][\s\S]*?^│ Enter to select '''
-opcoes = '''^│ (?:(?P<marca>●)| ) +(?P<n>[1-9])\.  (?P<rotulo>\S.*?) +│\n│ {6,}[^\s│]'''
 
 [responder.permissao]
 permitir = "<enter>"

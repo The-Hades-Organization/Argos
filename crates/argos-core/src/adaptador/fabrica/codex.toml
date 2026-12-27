@@ -85,18 +85,20 @@ saida_trabalhando_s = 3
 arquivo = "{casa}/.codex/sessions/*/*/*/rollout-*.jsonl"
 leitor = "codex-jsonl"
 
+# A question with options (`request_user_input`), as in the snapshots of rust-v0.180.0. The hint about the notes is only
+# there while a digit picks an option. A question without options is answered in the terminal.
+# Before the permission: the text of a question can have the words of one. The options are the last block, the one with
+# the highlight; a list in the text of the question is part of it.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = '''^\s*Question \d+/\d+[^\n]*\n(?P<resumo>[\s\S]*\S[^\n]*)\n\s*\n(?:[^\n]*\S[^\n]*\n)*? {2}› [1-9]\. [\s\S]*?^ *(?:option \d+/\d+ \| )?tab to add notes'''
+opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*)?$'''
+
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "permissao"
 regex = "Would you like to (run the following command|make the following edits)\\?|Do you want to approve network access"
-
-# A question with options (`request_user_input`), as in the snapshots of rust-v0.180.0. The hint about the notes is only
-# there while a digit picks an option. A question without options is answered in the terminal.
-[[ler_estado.tela]]
-estado = "esperando"
-pendencia = "pergunta"
-regex = '''^\s*Question \d+/\d+[^\n]*\n(?P<resumo>[^\n]*\S[^\n]*(?:\n[^\n]*\S[^\n]*)*)\n\s*\n[\s\S]*?^ *(?:option \d+/\d+ \| )?tab to add notes'''
-opcoes = '''^ {2}(?:(?P<marca>›)| ) (?P<n>[1-9])\. (?P<rotulo>\S.*?)(?: {2,}.*)?$'''
 
 [responder.permissao]
 permitir = "y"
