@@ -122,7 +122,7 @@ impl RenderOnce for BalaoDeTarefa {
             convocar = convocar.ao_clicar(move |e, w, cx| f(e, w, cx));
         }
         let mut c = coluna(12.0)
-            .w(px(560.0))
+            .w(px(600.0))
             .p(px(16.0))
             .bg(t.surface)
             .border_1()

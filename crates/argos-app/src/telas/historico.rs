@@ -520,7 +520,7 @@ fn convocacao(
 }
 
 pub(crate) fn search_placeholder() -> &'static str {
-    tr("Name, type or what it did", "Nome, tipo ou o que fez")
+    tr("Name, type or what it did", "Nome, tipo ou resumo")
 }
 
 fn garantir_busca(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {

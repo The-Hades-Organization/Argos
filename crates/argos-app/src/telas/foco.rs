@@ -376,7 +376,8 @@ fn cabecalho(
             })),
     );
     if encerrado || erro {
-        let rotulo = if a.retoma {
+        // The long label takes the place of the name and the state in a narrow window.
+        let rotulo = if a.retoma && largo {
             tr(
                 "Recruit again with the same session",
                 "Recrutar de novo com a mesma sessão",
