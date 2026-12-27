@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-24
+## [0.2.0] - 2026-12-27
 
 First release with binaries. The commands, the app and the file formats are the same as in 0.1.0.
 
