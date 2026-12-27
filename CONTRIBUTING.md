@@ -8,7 +8,7 @@ Issues and pull requests are welcome in English or Brazilian Portuguese.
 
 - For a bug, open an issue with what you did, what you got, what you expected and the output of `argos --version`. For the app, add the distribution and whether you use Wayland or X11. Remove tokens and private terminal output first.
 - For a new feature or a behavior change, open an issue first so we can agree on the design before you write code.
-- Security problems go through [SECURITY.md](SECURITY.md), never through a public issue.
+- Report security problems as [SECURITY.md](SECURITY.md) says. Never describe one in a public issue.
 
 ## Development
 
@@ -54,7 +54,7 @@ Issues e pull requests são bem-vindos em português ou inglês.
 
 - **Bug:** abra uma issue com o que você fez, o que saiu, o que era esperado e a saída de `argos --version`. Para o app, diga a distribuição e se usa Wayland ou X11. Tire antes tokens e saídas privadas de terminal.
 - **Funcionalidade nova ou mudança de comportamento:** abra uma issue antes, para combinarmos o desenho antes do código.
-- **Segurança:** pelo [SECURITY.md](SECURITY.md), nunca por issue pública.
+- **Segurança:** como o [SECURITY.md](SECURITY.md#política-de-segurança) diz. Nunca descreva o problema numa issue pública.
 - **Desenvolvimento:** o `rust-toolchain.toml` fixa a versão do Rust. Só o app precisa das bibliotecas de sistema que o `scripts/linux-deps.sh` instala no Debian e no Ubuntu. Os comandos que a CI roda estão na seção em inglês acima. Os testes do app iniciam o binário `argos` de `target/`: compile a CLI antes de rodá-los.
 - **Testar sem tocar no seu canvas:** aponte `ARGOS_CONFIG_DIR`, `ARGOS_STATE_DIR` e `HADES_WORK_ROOT` (o diário do Hades-Core) para pastas temporárias ou abra o app com `argos-app --demo`. O teste de adaptador (`argos adapters test`) inicia o agente de verdade e pode custar dinheiro; o adaptador `shell` não custa.
 - **Pull request:** uma mudança por PR, com testes. Mudança no arquivo do canvas, no contrato de adaptador, nos arquivos de squad ou no protocolo do supervisor precisa continuar lendo o que a versão anterior gravou. Todo texto que o usuário lê passa por `tr("English", "Português")`, ou `trf!` quando tem argumentos (`argos-core/src/lang.rs`). Atualize os dois READMEs quando mexer no que eles descrevem e acrescente uma linha ao `CHANGELOG.md` em `Unreleased`. Código, comentários, testes e mensagens de log são em inglês. Boa parte do código atual ainda está em português: traduza os comentários e nomes privados em que tocar e deixe o resto para uma PR própria. Nomes que vão para um arquivo ou para o protocolo do supervisor ficam como estão, para os arquivos antigos continuarem abrindo.

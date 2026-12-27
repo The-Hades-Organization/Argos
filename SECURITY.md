@@ -6,7 +6,12 @@ Argos starts command-line agents with your user account, types into their termin
 
 ## Reporting a vulnerability
 
-Report it privately through GitHub Security Advisories: **Security → Report a vulnerability** on this repository ([direct link](https://github.com/The-Hades-Organization/Argos/security/advisories/new)). If that button is not available to you, open an issue that only says you have a security report and asks for a private contact. Do not describe the problem in a public issue, pull request or discussion.
+Report it privately, in one of these two ways:
+
+1. **Security → Report a vulnerability** on this repository ([direct link](https://github.com/The-Hades-Organization/Argos/security/advisories/new)).
+2. If that form does not open for you, open an [issue](https://github.com/The-Hades-Organization/Argos/issues/new) that says only that you have a security report, with no detail at all. We open a private draft advisory and invite you to it, and you describe the problem there.
+
+Do not describe the problem in a public issue, pull request or discussion.
 
 Include the version (`argos --version`), the part involved (app, CLI, supervisor or adapter), the steps that reproduce the problem, what happened and what you expected. Remove tokens, prompts and terminal output that you do not want to share.
 
@@ -18,7 +23,7 @@ What to expect:
 
 ## Supported versions
 
-Only the latest release receives security fixes. A release candidate gets them in the next candidate.
+Only the latest 1.x release receives security fixes. The 0.x versions and the candidates of 1.0.0 no longer do: update to the latest release. What an update keeps is in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## What is in scope
 
@@ -57,7 +62,12 @@ O Argos inicia agentes de linha de comando com a sua conta, digita nos terminais
 
 ## Reportando uma vulnerabilidade
 
-Reporte de forma privada pelos GitHub Security Advisories: **Security → Report a vulnerability** neste repositório ([link direto](https://github.com/The-Hades-Organization/Argos/security/advisories/new)). Se esse botão não aparecer para você, abra uma issue dizendo só que tem um relato de segurança e pedindo um contato privado. Não descreva o problema em issue, pull request ou discussão pública.
+Reporte de forma privada, por um destes dois caminhos:
+
+1. **Security → Report a vulnerability** neste repositório ([link direto](https://github.com/The-Hades-Organization/Argos/security/advisories/new)).
+2. Se esse formulário não abrir para você, abra uma [issue](https://github.com/The-Hades-Organization/Argos/issues/new) dizendo só que tem um relato de segurança, sem nenhum detalhe. Abrimos um rascunho privado de advisory e convidamos você, e é lá que você descreve o problema.
+
+Não descreva o problema em issue, pull request ou discussão pública.
 
 Inclua a versão (`argos --version`), a parte envolvida (app, CLI, supervisor ou adaptador), os passos que reproduzem o problema, o que aconteceu e o que era esperado. Tire tokens, prompts e saídas de terminal que não queira compartilhar.
 
@@ -69,7 +79,7 @@ O que esperar:
 
 ## Versões suportadas
 
-Só a última release recebe correções de segurança. Uma candidata as recebe na candidata seguinte.
+Só a última release 1.x recebe correções de segurança. As versões 0.x e as candidatas da 1.0.0 não recebem mais: atualize para a última release. O que uma atualização mantém está no [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).
 
 ## O que está no escopo
 
