@@ -139,7 +139,7 @@ argos proposal recruit <type> --count 3 --cost 2.5 | dismiss … | frame … | s
 
 `<agent>` accepts the session id, the node name or the beginning of either. Exit codes: 0 ok, 1 failure, 2 invalid
 usage, 3 supervisor down, 4 not found, 5 refused (the adapter does not declare it, the window expired, only the owner
-can do it).
+can do it). What scripts can count on, with the codes in `--json`: [COMPATIBILITY.md](COMPATIBILITY.md).
 
 Supervisor rules:
 

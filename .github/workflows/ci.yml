@@ -43,6 +43,17 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --exclude argos-app --all-targets --locked -- -D warnings
       - run: cargo test --workspace --exclude argos-app --locked
+      # Real state of the released versions, read by this one.
+      - name: Upgrade from the released versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for v in 0.2.0 0.3.0; do
+            mkdir -p "$RUNNER_TEMP/$v"
+            gh release download "v$v" --dir "$RUNNER_TEMP/$v"
+            (cd "$RUNNER_TEMP/$v" && sha256sum --check SHA256SUMS && tar -xzf ./*.tar.gz --strip-components=1)
+            ./scripts/upgrade-test.sh "$RUNNER_TEMP/$v/argos" target/debug/argos
+          done
 
   app:
     name: App (gpui)

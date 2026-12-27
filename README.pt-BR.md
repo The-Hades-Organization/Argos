@@ -140,6 +140,7 @@ argos proposal recruit <tipo> --count 3 --cost 2.5 | dismiss … | frame … | s
 
 `<agente>` aceita o id da sessão, o nome do nó ou o começo de um deles. Códigos de saída: 0 ok, 1 falha, 2 uso
 inválido, 3 supervisor fora, 4 não achou, 5 recusado (o adaptador não declara, a janela venceu, só o dono pode).
+Com o que um script pode contar, e os códigos do `--json`: [COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).
 
 Regras do supervisor:
 
