@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=0.3.0
+V=0.3.1
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 0.3.0
+argos --version     # argos 0.3.1
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -148,11 +148,12 @@ Regras do supervisor:
 - **Tamanho do terminal.** O PTY tem um tamanho, o do último cliente que pediu `redimensionar` entre os conectados (o
   app pede quando um terminal ganha o foco); quando ele sai, volta o do anterior. Cada cliente pede o trecho visível no
   próprio tamanho: linhas a mais vêm do histórico de rolagem (10 mil linhas por agente).
-- **Coordenador.** O supervisor confere o processo de quem conecta (`SO_PEERCRED`): se ele descende do processo do
-  coordenador, tudo o que muda o canvas ou o disco (recrutar, dispensar, enquadrar, salvar ou convocar squad) vira
-  proposta na caixa de decisões e só executa depois de **Aceitar**; responder pendências, escrever no terminal de
-  outro agente, trocar modelo e decidir propostas são recusados. `ARGOS_SESSAO` e `ARGOS_PAPEL` entram no ambiente dos
-  agentes só como informação.
+- **Quem propõe.** O supervisor confere o processo de quem conecta (`SO_PEERCRED`). Se ele roda dentro de um agente (o
+  coordenador, outro agente, um terminal aberto no Argos), tudo o que muda o canvas ou o disco (recrutar, dispensar,
+  enquadrar, salvar ou convocar squad) vira proposta na caixa de decisões e só executa depois de **Aceitar**. Responder
+  pendências, escrever no terminal de outro agente, mandar prompt a um agente que espera você, trocar modelo e decidir
+  propostas são recusados. Para um comando agir na hora, rode num terminal fora do Argos.
+- **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com ele.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos
   recrutas. Versão que não carrega deixa os vivos na última válida, e o app recebe o erro.
@@ -164,7 +165,7 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 0.3.0, com binários para Linux x86_64. O Argos está antes da 1.0: comandos e formatos de
+Versão 0.3.1, com binários para Linux x86_64. O Argos está antes da 1.0: comandos e formatos de
 arquivo ainda podem mudar entre versões, e o [CHANGELOG.md](CHANGELOG.md) diz o que mudou. A interface e a CLI são em
 inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,

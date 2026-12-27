@@ -543,6 +543,185 @@ fn coordenador_propoe_e_so_executa_depois_de_aceitar() {
     );
 }
 
+impl Ambiente {
+    /// Types a command in the terminal of an agent, and waits until `file` has the exit code of what it ran.
+    fn run_inside(&self, session: &str, command: &str, file: &str) -> (i32, String) {
+        let out = self.raiz.join(file);
+        self.ok(&[
+            "prompt",
+            session,
+            &command.replace("OUT", &out.to_string_lossy()),
+        ]);
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(&out).unwrap_or_default();
+            if let Some((said, code)) = text.trim_end().rsplit_once("exit=")
+                && let Ok(code) = code.parse()
+            {
+                return (code, said.to_owned());
+            }
+            assert!(
+                Instant::now() < end,
+                "`{command}` did not end: {text}\n{}",
+                self.ok(&["screen", session])
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn proposals(&self) -> Vec<argos_core::protocolo::PropostaAberta> {
+        match self.conexao().pedir(CorpoPedido::ListarPropostas).unwrap() {
+            CorpoServidor::Propostas { propostas } => propostas,
+            o => panic!("{o:?}"),
+        }
+    }
+}
+
+/// What runs inside an agent proposes, whichever agent it is and however it was started.
+#[test]
+fn what_runs_inside_an_agent_only_proposes() {
+    let a = Ambiente::novo();
+    let coordinator = a
+        .ok(&["coordinator", "--adapter", "shell", "--no-brief"])
+        .rsplit(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    let shell = a.ok(&["recruit", "shell", "--name", "terminal", "--quiet"]);
+    let before = a.sessoes().len();
+
+    let (code, said) = a.run_inside(
+        &shell,
+        "argos recruit shell --name one > OUT 2>&1; echo exit=$? >> OUT",
+        "one",
+    );
+    assert_eq!(code, 0, "{said}");
+    let p = a.proposals().remove(0);
+    assert_eq!(p.autor.as_deref(), Some(shell.as_str()));
+
+    // Started apart from the terminal, in the ways a shell has.
+    for (i, session, line) in [
+        (0, &coordinator, "setsid -f sh -c 'CMD'"),
+        (1, &shell, "setsid -f sh -c 'CMD'"),
+        (
+            2,
+            &coordinator,
+            "(nohup sh -c 'sleep 0.3; CMD' > /dev/null 2>&1 &)",
+        ),
+        (3, &coordinator, "(setsid sh -c '(sleep 0.3; CMD) &' &)"),
+        (
+            4,
+            &coordinator,
+            "setsid -f env -i PATH=\"$PATH\" HOME=\"$HOME\" ARGOS_STATE_DIR=\"$ARGOS_STATE_DIR\" sh -c 'sleep 0.3; CMD'",
+        ),
+    ] {
+        let line = line.replace(
+            "CMD",
+            &format!(
+                "argos proposal decide {} accept > OUT 2>&1; echo exit=$? >> OUT",
+                p.id
+            ),
+        );
+        let (code, said) = a.run_inside(session, &line, &format!("apart{i}"));
+        assert_eq!(code, 5, "{line}: {said}");
+    }
+    assert_eq!(a.proposals().len(), 1);
+    assert_eq!(a.sessoes().len(), before);
+
+    // What an agent left behind is still not the owner, and is of no agent.
+    let late = a.raiz.join("late");
+    a.ok(&[
+        "prompt",
+        &shell,
+        &format!(
+            "setsid -f sh -c 'sleep 2; argos recruit shell --name late; echo done > {}'; exit 0",
+            late.display()
+        ),
+    ]);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !late.exists() {
+        assert!(Instant::now() < end, "the late command did not run");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let p = a.proposals();
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[1].autor, None);
+    assert_eq!(a.sessao(&shell).pid, None, "it ended");
+
+    // The owner decides from outside.
+    a.ok(&["proposal", "decide", &p[1].id, "accept"]);
+    a.wait_for_agent("late");
+}
+
+/// A prompt ends with the key that sends it, which would answer what the agent is asking the owner.
+#[test]
+fn an_agent_does_not_write_to_one_that_waits_for_the_owner() {
+    let a = Ambiente::novo().com_falso();
+    let shell = a.ok(&["recruit", "shell", "--quiet"]);
+    let asks = a.ok(&["recruit", "falso", "--quiet"]);
+    a.esperar(&asks, "ready", |s| {
+        !matches!(s.estado.estado, Estado::Iniciando)
+    });
+    a.ok(&["prompt", &asks, "permissao"]);
+    a.esperar(&asks, "permission", esperando(TipoPendencia::Permissao));
+    let (code, said) = a.run_inside(
+        &shell,
+        &format!("argos prompt {asks} s > OUT 2>&1; echo exit=$? >> OUT"),
+        "prompt",
+    );
+    assert_eq!(code, 5, "{said}");
+    assert!(esperando(TipoPendencia::Permissao)(&a.sessao(&asks)));
+}
+
+/// The orphans of the agents belong to the supervisor: it collects those that end, and stops with nobody left.
+#[test]
+fn orphans_are_collected_and_end_with_the_supervisor() {
+    let a = Ambiente::novo();
+    let shell = a.ok(&["recruit", "shell", "--quiet"]);
+    let pid = a.raiz.join("pid");
+    a.ok(&[
+        "prompt",
+        &shell,
+        &format!(
+            "for i in 1 2 3; do setsid -f true; done; setsid -f nohup sh -c 'trap \"\" HUP TERM; echo $$ > {}; while :; do sleep 1; done'",
+            pid.display()
+        ),
+    ]);
+    let end = Instant::now() + Duration::from_secs(20);
+    let left = loop {
+        if let Ok(p) = std::fs::read_to_string(&pid)
+            .unwrap_or_default()
+            .trim()
+            .parse::<u32>()
+        {
+            break p;
+        }
+        assert!(Instant::now() < end, "the orphan did not start");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let supervisor = a.pid_supervisor();
+    let ended_children = || {
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.path().join("stat")).ok())
+            .filter(|s| {
+                let mut f = s[s.rfind(')').unwrap() + 1..].split_whitespace();
+                f.next() == Some("Z") && f.next() == Some(&supervisor.to_string())
+            })
+            .count()
+    };
+    std::thread::sleep(Duration::from_secs(5));
+    let end = Instant::now() + Duration::from_secs(10);
+    while ended_children() > 0 {
+        assert!(Instant::now() < end, "{} not collected", ended_children());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(Path::new(&format!("/proc/{left}")).exists());
+    a.ok(&["stop"]);
+    assert!(!Path::new(&format!("/proc/{left}")).exists());
+}
+
 fn proximo(
     rx: &Receiver<EventoCliente>,
     o_que: &str,

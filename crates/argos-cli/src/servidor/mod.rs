@@ -10,6 +10,7 @@
 
 mod hades;
 mod nucleo;
+mod origin;
 mod processo;
 pub mod tela;
 
@@ -62,6 +63,13 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     if o.desacoplar {
         let _ = rustix::process::setsid();
     }
+    // Before anything is started: whoever connects is placed by what is above it.
+    origin::adopt_orphans().map_err(|e| {
+        trf!(
+            "could not keep the processes of the agents together: {e}",
+            "não deu para manter juntos os processos dos agentes: {e}"
+        )
+    })?;
     let guarda = tomar_pidfile(&caminhos)?;
     let ouvinte = abrir_socket(&caminhos.socket())?;
     let parar = Arc::new(AtomicBool::new(false));
@@ -91,19 +99,23 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
                 "não deu para abrir a thread do socket: {e}"
             )
         })?;
+    let _ = std::thread::Builder::new()
+        .name("argos-orphans".into())
+        .spawn(|| {
+            let mut seen = Default::default();
+            loop {
+                std::thread::sleep(origin::REAP_EVERY);
+                origin::reap(&mut seen);
+            }
+        });
     while !parar.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(100));
         travar(&n).tique(&n);
     }
     eprintln!("argos serve: stopping");
-    let pids = travar(&n).encerrar_tudo();
-    let fim = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < fim && pids.iter().any(|p| processo::vivo(*p)) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    for p in pids.iter().filter(|p| processo::vivo(**p)) {
-        processo::sinalizar(*p, rustix::process::Signal::KILL);
-    }
+    travar(&n).encerrar_tudo();
+    // Still answering the socket: whoever is left is inside until the end.
+    origin::end_descendants(Duration::from_secs(3));
     // dá tempo às filas dos clientes de levar o "encerrado"
     std::thread::sleep(Duration::from_millis(200));
     let _ = std::fs::remove_file(caminhos.socket());
@@ -251,11 +263,13 @@ fn aceitar(ouvinte: UnixListener, n: Compartilhado) {
     let meu_uid = rustix::process::getuid();
     for conexao in ouvinte.incoming() {
         let Ok(s) = conexao else { continue };
-        let cred = rustix::net::sockopt::socket_peercred(&s).ok();
-        if cred.as_ref().is_some_and(|c| c.uid != meu_uid) {
+        let Ok(cred) = rustix::net::sockopt::socket_peercred(&s) else {
+            continue;
+        };
+        if cred.uid != meu_uid {
             continue;
         }
-        let pid = cred.map(|c| c.pid.as_raw_nonzero().get() as u32);
+        let pid = u32::try_from(cred.pid.as_raw_nonzero().get()).ok();
         let n = n.clone();
         let _ = std::thread::Builder::new()
             .name("argos-cliente".into())
@@ -264,6 +278,9 @@ fn aceitar(ouvinte: UnixListener, n: Compartilhado) {
 }
 
 fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
+    // Once, at the start: it holds for the whole connection, whoever is using it later.
+    let state_dir = travar(&n).caminhos.estado.clone();
+    let origin = origin::of(pid, std::process::id(), &state_dir);
     let (tx, rx) = std::sync::mpsc::sync_channel::<Arc<str>>(FILA_CLIENTE);
     let Ok(mut escritor) = s.try_clone() else {
         return;
@@ -279,7 +296,7 @@ fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado) {
             }
             let _ = escritor.shutdown(std::net::Shutdown::Both);
         });
-    let id = travar(&n).novo_cliente(tx.clone(), pid);
+    let id = travar(&n).novo_cliente(tx.clone(), origin);
     let mut leitor = BufReader::new(s);
     loop {
         let r = match protocolo::ler::<_, Pedido>(&mut leitor) {
