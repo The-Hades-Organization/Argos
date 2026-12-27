@@ -308,7 +308,6 @@ mod tests {
                 inferido: false,
                 desde_ms: 0,
                 ultimo_sinal_ms: 0,
-                reason: None,
                 modelo: None,
                 custo_usd: None,
                 contexto: None,

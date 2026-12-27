@@ -446,10 +446,8 @@ fn shell_supervisor_sobrevive_ao_cliente_e_erros_tem_codigo() {
             .iter()
             .find(|x| x["id"] == "shell")
             .unwrap();
-        assert_eq!(
-            (&shell["source"], &shell["state"]),
-            (&"built_in".into(), &"ready".into())
-        );
+        assert_eq!(shell["source"], "built_in");
+        assert_eq!(shell["state"], "ready");
     }
 
     // erros com código: agente inexistente (4), adaptador inexistente (5), troca sem declarar (5)
