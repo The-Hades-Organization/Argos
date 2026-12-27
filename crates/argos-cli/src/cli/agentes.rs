@@ -477,7 +477,14 @@ pub fn enquadrar(tipo: TipoAlvo, id: &str) -> Resultado {
 
 pub fn parar() -> Resultado {
     let (_, cam) = super::caminhos();
+    if no_coordenador() {
+        return Err(Falha::nova(
+            codigo::RECUSADO,
+            "O coordenador não para o supervisor",
+        ));
+    }
     let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(&cam) else {
+        cancel_waits(&cam);
         println!("O supervisor não está rodando.");
         return Ok(());
     };
@@ -487,14 +494,11 @@ pub fn parar() -> Resultado {
             "O pidfile do supervisor não tem pid",
         ));
     };
-    if no_coordenador() {
-        return Err(Falha::nova(
-            codigo::RECUSADO,
-            "O coordenador não para o supervisor",
-        ));
-    }
+    // Before the signal: an open app starts another supervisor as soon as this one is gone.
+    cancel_waits(&cam);
     if let Some(p) = rustix::process::Pid::from_raw(pid as i32) {
         rustix::process::kill_process(p, rustix::process::Signal::TERM).map_err(|e| {
+            let _ = std::fs::remove_file(cam.waits_cancelled());
             Falha::nova(
                 codigo::FALHA,
                 format!("não deu para sinalizar o pid {pid}: {e}"),
@@ -503,16 +507,36 @@ pub fn parar() -> Resultado {
     }
     let fim = Instant::now() + Duration::from_secs(10);
     while Instant::now() < fim {
-        if argos_sessao::vida(&cam) == argos_sessao::Vida::Morto {
+        // Another pid is the supervisor that an open app started in the meantime: this one is gone too.
+        let gone = match argos_sessao::vida(&cam) {
+            argos_sessao::Vida::Morto => true,
+            argos_sessao::Vida::Vivo { pid: now } => now.is_some_and(|now| now != pid),
+        };
+        if gone {
             println!("Supervisor parado; os agentes foram encerrados.");
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    let _ = std::fs::remove_file(cam.waits_cancelled());
     Err(Falha::nova(
         codigo::SUPERVISOR,
         format!("O supervisor (pid {pid}) não parou em 10 s"),
     ))
+}
+
+/// The owner stopped everything: whoever waited for a deliverable does not show up when a supervisor comes back.
+/// The supervisor removes the file, on its way out or when the next one starts.
+fn cancel_waits(c: &argos_core::caminhos::Caminhos) {
+    if !c.waits().exists() {
+        return;
+    }
+    if let Err(e) = std::fs::write(c.waits_cancelled(), "") {
+        eprintln!(
+            "argos: as esperas de squad não foram canceladas ({}: {e})",
+            c.waits_cancelled().display()
+        );
+    }
 }
 
 #[cfg(test)]

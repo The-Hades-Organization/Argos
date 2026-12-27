@@ -92,6 +92,8 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     // dá tempo às filas dos clientes de levar o "encerrado"
     std::thread::sleep(Duration::from_millis(200));
     let _ = std::fs::remove_file(caminhos.socket());
+    // Still holding the pidfile: the next supervisor only reads the file after this.
+    nucleo::waits::drop_cancelled(&caminhos);
     drop(guarda);
     Ok(())
 }

@@ -1,38 +1,42 @@
-//! Convocação com espera por entrega: só nascem os membros cujos papéis de `depende_de` já entregaram (o arquivo de
-//! entrega existe e não está vazio). O supervisor confere as entregas a cada segundo e recruta quem ficou liberado. Um
-//! papel que encerra sem entregar bloqueia quem depende dele, com o motivo à vista; nada nasce pela metade em
-//! silêncio.
+//! Summons that wait for deliverables: a member is only born once the roles in its `depende_de` delivered (the
+//! deliverable's file exists and is not empty). The supervisor checks the deliverables every second and recruits
+//! whoever was released. A role that ends without delivering blocks those who depend on it, with the reason in sight;
+//! nothing is silently left half done.
 //!
-//! Limite conhecido: a espera vive na memória do supervisor. Se ele parar, os membros que ainda esperavam não nascem
-//! sozinhos depois; a convocação fica registrada na pasta dela (`convocacao.json`).
+//! The waits are kept on disk ([`super::waits`]) and survive the supervisor.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use argos_core::protocolo::{CorpoServidor, MembroDaConvocacao, ResumoConvocacao};
 use argos_core::squad::Convocacao;
+use serde::{Deserialize, Serialize};
 
 use super::{Compartilhado, Nucleo};
 
-/// Uma convocação em curso.
+/// A summons in course.
+#[derive(Serialize, Deserialize)]
 pub struct EmCurso {
     pub c: Convocacao,
     pub nome: String,
     pub inicio_ms: i64,
-    /// Papel → sessão, dos que já nasceram.
+    /// Role → session, of those already born.
     pub sessoes: BTreeMap<String, String>,
     pub entregues: BTreeSet<String>,
-    /// Papel → motivo, dos que não vão nascer sozinhos.
+    /// Role → reason, of those that will not be born on their own.
     pub bloqueios: BTreeMap<String, String>,
+    /// Role → since when, of those that went down with a previous supervisor and did not deliver.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub interrupted: BTreeMap<String, i64>,
 }
 
-/// A entrega existe e tem conteúdo.
+/// The deliverable exists and has content.
 pub fn entregou(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
 impl EmCurso {
-    /// Papéis de que `papel` depende e que existem no squad (dependência desconhecida não segura ninguém).
+    /// Roles that `papel` depends on and that exist in the squad (an unknown dependency holds nobody).
     fn deps(&self, papel: &str) -> Vec<String> {
         let papeis: BTreeSet<&str> = self.c.membros.iter().map(|m| m.papel.as_str()).collect();
         self.c
@@ -49,7 +53,7 @@ impl EmCurso {
             .unwrap_or_default()
     }
 
-    /// Os que ainda não nasceram e já podem nascer.
+    /// Those not yet born that may be born now.
     pub fn liberados(&self) -> Vec<String> {
         self.c
             .membros
@@ -66,7 +70,21 @@ impl EmCurso {
             .collect()
     }
 
-    pub fn resumo(&self) -> ResumoConvocacao {
+    /// What the clients see. A member waiting for an interrupted role says so, since only the owner can bring the
+    /// role back.
+    pub fn summary_at(&self, now_ms: i64) -> ResumoConvocacao {
+        let lost = |role: &str| {
+            let d = self
+                .deps(role)
+                .into_iter()
+                .find(|d| !self.entregues.contains(d) && self.is_interrupted(d, now_ms))?;
+            let name = self.agent_name(&d);
+            (!self.sessoes.contains_key(role)).then(|| {
+                format!(
+                    "espera {d}, que parou com o supervisor; recrute de novo com o nome \"{name}\""
+                )
+            })
+        };
         ResumoConvocacao {
             convocacao: self.c.id.clone(),
             squad: self.c.squad.clone(),
@@ -91,7 +109,11 @@ impl EmCurso {
                         .collect(),
                     entregue: self.entregues.contains(&m.papel),
                     entrega: m.entrega.to_string_lossy().into_owned(),
-                    bloqueio: self.bloqueios.get(&m.papel).cloned(),
+                    bloqueio: self
+                        .bloqueios
+                        .get(&m.papel)
+                        .cloned()
+                        .or_else(|| lost(&m.papel)),
                 })
                 .collect(),
         }
@@ -99,7 +121,7 @@ impl EmCurso {
 }
 
 impl Nucleo {
-    /// Recruta os liberados de uma convocação; devolve as sessões que nasceram.
+    /// Recruits the released members of a summons; returns the sessions that were born.
     pub(super) fn nascer_liberados(&mut self, n: &Compartilhado, conv: &str) -> Vec<String> {
         let mut nasceram = Vec::new();
         while let Some(ec) = self.convocacoes.get(conv) {
@@ -112,6 +134,11 @@ impl Nucleo {
                     .find(|m| m.papel == papel)
                     .map(|m| m.recrutar.clone())
                     .expect("papel liberado existe");
+            // On disk before the agent exists: after a crash in between, the role is interrupted and waits for the
+            // owner, instead of being recruited twice.
+            if !self.save_birth(conv, &papel) {
+                break;
+            }
             match self.recrutar(n, pedido, false) {
                 Ok(s) => {
                     nasceram.push(s.clone());
@@ -121,6 +148,7 @@ impl Nucleo {
                 }
                 Err((_, m)) => {
                     if let Some(ec) = self.convocacoes.get_mut(conv) {
+                        ec.sessoes.remove(&papel);
                         ec.bloqueios.insert(papel, format!("não nasceu: {m}"));
                     }
                 }
@@ -129,11 +157,12 @@ impl Nucleo {
         nasceram
     }
 
-    /// Confere entregas, bloqueios e quem ficou liberado (a cada segundo, no tique).
+    /// Checks deliverables, blocks and who was released (every second, in the tick).
     pub(super) fn andar_convocacoes(&mut self, n: &Compartilhado) {
+        let now_ms = self.agora();
         let ids: Vec<String> = self.convocacoes.keys().cloned().collect();
         for id in ids {
-            let antes = self.convocacoes.get(&id).map(EmCurso::resumo);
+            let antes = self.convocacoes.get(&id).map(|s| s.summary_at(now_ms));
             {
                 let vivas: BTreeSet<String> = self
                     .sessoes
@@ -149,7 +178,8 @@ impl Nucleo {
                         ec.entregues.insert(m.papel.clone());
                     }
                 }
-                // Quem depende de um papel que encerrou sem entregar fica bloqueado, com o motivo.
+                // Whoever depends on a role that ended without delivering is blocked, with the reason. An interrupted
+                // role did not end by itself: it may still be recruited again.
                 let papeis: Vec<String> = ec.c.membros.iter().map(|m| m.papel.clone()).collect();
                 for p in &papeis {
                     if ec.sessoes.contains_key(p) || ec.bloqueios.contains_key(p) {
@@ -157,6 +187,7 @@ impl Nucleo {
                     }
                     let morto = ec.deps(p).into_iter().find(|d| {
                         !ec.entregues.contains(d)
+                            && !ec.is_interrupted(d, now_ms)
                             && (ec.bloqueios.contains_key(d)
                                 || ec.sessoes.get(d).is_some_and(|s| !vivas.contains(s)))
                     });
@@ -172,8 +203,8 @@ impl Nucleo {
             let Some(ec) = self.convocacoes.get(&id) else {
                 continue;
             };
-            let depois = ec.resumo();
-            // Terminou: ninguém mais espera nascer e todos os que nasceram encerraram.
+            let depois = ec.summary_at(now_ms);
+            // Over: nobody else waits to be born, and everyone who was born has ended.
             let ninguem_espera =
                 ec.c.membros.iter().all(|m| {
                     ec.sessoes.contains_key(&m.papel) || ec.bloqueios.contains_key(&m.papel)
@@ -191,11 +222,12 @@ impl Nucleo {
                 self.gerais(CorpoServidor::ConvocacaoMudou { convocacao: depois });
             }
         }
+        self.save_waits();
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use argos_core::proposta::{Escopo, PedidoRecrutar};
     use argos_core::squad::{MembroConvocado, PedidoConvocacao};
@@ -205,6 +237,7 @@ mod tests {
             papel: papel.into(),
             recrutar: PedidoRecrutar {
                 adaptador: "shell".into(),
+                nome: Some(format!("s · {papel}")),
                 ..Default::default()
             },
             entrega: entrega.to_path_buf(),
@@ -212,20 +245,19 @@ mod tests {
         }
     }
 
-    #[test]
-    fn so_libera_quem_tem_as_entregas_e_ignora_papel_desconhecido() {
-        let d = tempfile::tempdir().unwrap();
-        let ec = EmCurso {
+    /// `autor`, who depends on a role that does not exist, and `revisor`, who depends on `autor`; nobody born yet.
+    pub(crate) fn summons(d: &Path) -> EmCurso {
+        EmCurso {
             c: Convocacao {
                 id: "c".into(),
                 squad: "s".into(),
                 revisao: 1,
                 escopo: Escopo::Global,
-                pasta: d.path().to_path_buf(),
+                pasta: d.to_path_buf(),
                 pedido: PedidoConvocacao::default(),
                 membros: vec![
-                    membro("autor", &["fantasma"], &d.path().join("a.md")),
-                    membro("revisor", &["autor"], &d.path().join("r.md")),
+                    membro("autor", &["fantasma"], &d.join("a.md")),
+                    membro("revisor", &["autor"], &d.join("r.md")),
                 ],
                 orcamento: None,
             },
@@ -234,13 +266,36 @@ mod tests {
             sessoes: BTreeMap::new(),
             entregues: BTreeSet::new(),
             bloqueios: BTreeMap::new(),
-        };
+            interrupted: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_member_waiting_for_an_interrupted_role_says_so() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = summons(d.path());
+        s.sessoes.insert("autor".into(), "old".into());
+        assert_eq!(s.summary_at(0).membros[1].bloqueio, None);
+        s.interrupted.insert("autor".into(), 0);
+        let r = s.summary_at(0);
+        let reason = r.membros[1].bloqueio.as_deref().unwrap();
+        assert!(reason.contains("autor"), "{reason}");
+        assert_eq!(r.membros[0].bloqueio, None);
+    }
+
+    #[test]
+    fn only_releases_who_has_the_deliverables_and_ignores_an_unknown_role() {
+        let d = tempfile::tempdir().unwrap();
+        let ec = summons(d.path());
         assert_eq!(ec.liberados(), vec!["autor".to_string()]);
-        let r = ec.resumo();
+        let r = ec.summary_at(0);
         assert_eq!(r.membros[1].aguarda, vec!["autor".to_string()]);
         assert!(!entregou(&d.path().join("a.md")));
         std::fs::write(d.path().join("a.md"), "").unwrap();
-        assert!(!entregou(&d.path().join("a.md")), "vazio não é entrega");
+        assert!(
+            !entregou(&d.path().join("a.md")),
+            "an empty file is no deliverable"
+        );
         std::fs::write(d.path().join("a.md"), "ok").unwrap();
         assert!(entregou(&d.path().join("a.md")));
     }

@@ -80,11 +80,13 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
   stops the test.
 - **Squads**: **S** opens the palette; choosing a squad and dropping it on the board asks for the task; the confirmation
   shows the estimated cost before summoning. Members with `depende_de` (depends on) wait for the declared deliverable
-  (the file must exist and not be empty).
+  (the file must exist and not be empty). The wait survives a supervisor crash: if the agent that owes the deliverable went
+  down with it, recruit it again within 24 h. `argos parar` cancels the waits.
 
 The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
 `<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default
-`~/.local/state/argos`).
+`~/.local/state/argos`). The canvas file carries a format
+number: a file saved by a newer Argos is refused and never overwritten.
 
 ## Supervisor and CLI
 
@@ -163,8 +165,6 @@ with the supervisor in temporary folders.
 
 Known limits:
 
-- The `depende_de` wait lives in the supervisor's memory: if it crashes midway, the members that were waiting are not
-  created; the summoning disappears from the strip and you have to summon again.
 - When you reopen the app, each terminal comes back with the visible screen (the section the supervisor keeps); earlier
   scrollback stays in the supervisor (`argos tela <agent> --linhas N`), but it is not repainted in the app.
 - The coordinator needs the `claude-code` adapter to be available (or `ARGOS_COORDENADOR`); without it, the column says
