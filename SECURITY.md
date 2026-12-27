@@ -18,7 +18,7 @@ What to expect:
 
 ## Supported versions
 
-Argos is pre-1.0: only the latest release receives security fixes.
+Only the latest release receives security fixes. Until 1.0.0 is out, that is the latest 1.0.0 candidate.
 
 ## What is in scope
 
@@ -65,7 +65,7 @@ O que esperar:
 
 ## Versões suportadas
 
-O Argos está antes da 1.0: só a última release recebe correções de segurança.
+Só a última release recebe correções de segurança. Até a 1.0.0 sair, ela é a última candidata à 1.0.0.
 
 ## O que está no escopo
 

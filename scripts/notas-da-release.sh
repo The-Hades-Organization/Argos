@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Escreve a seção do CHANGELOG.md da versão pedida. Falha se ela não existe ou não tem nenhum item.
+# Prints the CHANGELOG.md section of the version asked for. Fails if there is none, or if it has no items.
 set -euo pipefail
-versao="${1:?uso: notas-da-release.sh <versão>}"
+versao="${1:?usage: notas-da-release.sh <version>}"
 arquivo="$(dirname "$0")/../CHANGELOG.md"
 notas="$(awk -v t="## [$versao]" '
   index($0, t) == 1 { dentro = 1; next }
@@ -9,7 +9,7 @@ notas="$(awk -v t="## [$versao]" '
   dentro { print }
 ' "$arquivo")"
 if ! grep -q '^- ' <<< "$notas"; then
-  echo "CHANGELOG.md não tem a seção [$versao] com itens" >&2
+  echo "CHANGELOG.md has no [$versao] section with items" >&2
   exit 1
 fi
 printf '%s\n' "$notas"
