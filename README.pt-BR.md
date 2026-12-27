@@ -155,8 +155,8 @@ Regras do supervisor:
   pendências, escrever no terminal de outro agente, mandar prompt a um agente que está iniciando ou espera você,
   aposentar squad, `argos stop`, trocar modelo e decidir propostas são recusados. Para um comando agir na hora, rode num
   terminal fora do Argos. Isso pede a sua aprovação; não segura um programa que queira dar a volta. Há caminhos
-  conhecidos que continuam abertos: rodar o comando por qualquer programa seu que já rode fora do Argos (o seu systemd,
-  com `systemd-run --user`, cron ou atd, D-Bus, um tmux ou screen aberto, um servidor MCP iniciado antes) e matar o
+  conhecidos que continuam abertos, entre eles rodar o comando por qualquer programa que já rode fora do Argos e
+  possa iniciar um comando com a sua conta (o seu systemd, com `systemd-run --user`, cron ou atd, D-Bus, um tmux ou screen aberto, um servidor MCP iniciado antes) e matar o
   supervisor (`kill -9`) para agir com o próximo. Para um agente em que você não confia, rode o Argos em outra conta de
   usuário, um contêiner ou uma máquina virtual. Mais em [os limites](SECURITY.md#limites).
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.

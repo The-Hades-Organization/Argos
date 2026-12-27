@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for v in 0.2.0 0.3.0 0.3.1; do
+          for v in 0.2.0 0.3.0 0.3.1 1.0.0-rc.1; do
             mkdir -p "$RUNNER_TEMP/$v"
             gh release download "v$v" --dir "$RUNNER_TEMP/$v"
             (cd "$RUNNER_TEMP/$v" && sha256sum --check SHA256SUMS && tar -xzf ./*.tar.gz --strip-components=1)

@@ -10,7 +10,7 @@ The second candidate for 1.0. To update from 1.0.0-rc.1, replace both binaries a
 
 ### Changed
 
-- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits) and the READMEs say it in full: the approval does not hold an agent that acts through any program of yours that already runs outside Argos, and not only the user's systemd. They also say what you can do about it. This limit is not new: 0.3.1 and 1.0.0-rc.1 have it too.
+- [SECURITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/SECURITY.md#limits) and the READMEs say it in full: the approval does not hold an agent that acts through any program that already runs outside Argos and can start a command with your account, and not only the user's systemd. They also say what you can do about it. This limit is not new: 0.3.1 and 1.0.0-rc.1 have it too.
 
 ### Fixed
 
