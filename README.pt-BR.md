@@ -2,14 +2,16 @@
 
 [English](README.md) · **Português (Brasil)**
 
-Argos: canvas de agentes do Hades, reescrito em Rust. Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
+O Argos é um app de desktop para Linux, feito para quem roda vários agentes de código de linha de comando ao mesmo
+tempo. Cada agente tem o terminal dele ao vivo num canvas só, e os pedidos que o Argos reconhece vão para uma fila única,
+onde você responde sem procurar o terminal certo. Um supervisor em segundo plano é dono dos terminais: fechar o app não
+encerra os agentes, e o comando `argos` recruta, lista e responde por um shell ou script.
 
-## Crates
+Traz adaptadores para Claude Code, Codex, Gemini CLI, OpenCode, agy e qualquer shell, e aceita outros agentes de linha
+de comando por um arquivo TOML. O que ele reconhece em cada um está em [Agentes e adaptadores](#agentes-e-adaptadores). Faz parte das
+ferramentas do Hades e também funciona sem elas.
 
-- `crates/argos-core`: regra de negócio, sem interface.
-- `crates/argos-cli`: binário `argos` (clap): a CLI e o supervisor de sessões (`argos serve`).
-- `crates/argos-sessao`: cliente do supervisor, sem gpui (o app e a CLI usam).
-- `crates/argos-app`: view gpui exportada e binário `argos-app`.
+Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
 
 ## Instalar
 
@@ -31,9 +33,14 @@ argos --version     # argos 1.0.0
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
 na sessão.
 
-Os binários são compilados no Ubuntu 22.04 e pedem glibc 2.35 ou mais nova. A CLI e o supervisor não precisam de mais nada. O app
-também carrega do sistema o xcb, o xkbcommon (com a parte de X11), o cliente Wayland e o carregador do Vulkan, e precisa
-de um driver Vulkan e de uma fonte. No Ubuntu 22.04 (`mesa-vulkan-drivers` atende AMD e Intel; a NVIDIA tem driver próprio):
+Para atualizar, instale a versão nova por cima da antiga e rode `argos stop` quando os seus agentes puderem encerrar: um
+supervisor que já está rodando fica na versão antiga até lá. Se você vem da 0.x, leia o
+[changelog](CHANGELOG.md#upgrading-from-03x), em inglês.
+
+Os binários são compilados no Ubuntu 22.04 e pedem glibc 2.35 ou mais nova. A CLI e o supervisor não precisam de mais
+nada. O app também carrega do sistema o xcb, o xkbcommon (com a parte de X11), o cliente Wayland e o carregador do
+Vulkan, e precisa de um driver Vulkan e de uma fonte. No Ubuntu 22.04 (`mesa-vulkan-drivers` atende AMD e Intel; a
+NVIDIA tem driver próprio):
 
 ```sh
 sudo apt install libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
@@ -56,36 +63,48 @@ cargo install --locked --path crates/argos-app     # binário `argos-app`: o can
 Deixe os dois binários na mesma pasta, ou o `argos` no `PATH`: o app sobe o supervisor (`argos serve`) quando não acha um
 vivo.
 
-## Usar o app
+## Primeiro uso
 
-```sh
-argos-app                 # abre o canvas sobre o supervisor de verdade (sobe um se preciso)
-argos-app --demo          # dados de mentira, sem supervisor nem agentes: para conhecer as telas
-```
+1. Rode `argos-app --demo` para conhecer as telas. Os dados são de mentira, nenhum agente inicia e nada é cobrado.
+2. Rode `argos-app`. Ele abre o canvas e sobe o supervisor, se não houver um.
+3. Para usar em português, abra **Settings**, no pé do trilho, e escolha **Português (Brasil)**.
+4. Aperte **R**, digite duas letras do agente (`cl` para o Claude Code) e aperte **Enter**. O programa do agente precisa
+   estar instalado e com a conta conectada; os tipos cujo programa não está no `PATH` aparecem desativados, com o motivo.
+5. Quando um pedido aparecer na coluna da esquerda, **Enter** aceita a opção recomendada e **1** a **9** escolhem outra.
+   Num erro, **Enter** recruta o agente de novo.
 
-- **R** abre o Recrutar: duas letras filtram o tipo, **Enter** recruta com os campos do último agente daquele tipo
-  no projeto, **Tab** edita antes.
+## O app
+
+Este texto usa os nomes das telas em português.
+
+- **R** abre o Recrutar: duas letras filtram o tipo, **Enter** recruta com os campos do último agente daquele tipo no
+  projeto, **Tab** edita antes.
 - Cada agente é um nó com o terminal dele. Clicar no terminal dá o teclado a ele (todas as teclas vão ao agente,
   inclusive **Esc**); **Ctrl+]** devolve o teclado ao canvas. **P** abre o campo de prompt do nó selecionado
   (**Enter** quebra a linha, **Ctrl+Enter** envia, **Esc** fecha).
-- A caixa de decisões, na coluna da esquerda, junta quem espera você: **J**/**K** andam, **Enter** aceita a
-  recomendada, **1**–**9** escolhem a opção. **T** abre o terminal do agente da decisão.
-- **F** abre o agente em foco (tela cheia); **Esc** volta ao canvas no mesmo enquadramento. No foco, **D** dispensa
-  (5 s para desfazer).
-- Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o cabeçalho de um nó move o nó.
+- A caixa de decisões, na coluna da esquerda, junta os pedidos, os erros e as propostas, do mais antigo ao mais novo:
+  **J**/**K** andam, **Enter** aceita a recomendada, **1**–**9** escolhem a opção. **T** abre o terminal do agente da
+  decisão.
+- **F** abre o agente em foco, no lugar do canvas; **Esc** volta ao canvas no mesmo enquadramento. No foco, **D**
+  dispensa (5 s para desfazer).
+- O agente que terminou fica 10 minutos no canvas e depois vai para o **Histórico**, com o motivo do fim, o tempo que
+  rodou e, quando o Argos sabe, o custo.
+- A barra no pé do canvas cria notas. Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o
+  cabeçalho de um nó move o nó.
 - "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
-  escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele aparece à parte na barra.
+  escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele
+  aparece à parte na barra.
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
-- **Squads**: **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação mostra o custo
-  estimado antes de convocar. O `orcamento` do manifesto (em US$) só aparece: o Argos não para nem avisa quando o
-  custo passa dele. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar vazio).
-  A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h. `argos stop`
-  cancela as esperas.
+- **Squads**: na tela Squads, **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação
+  mostra o custo estimado antes de convocar. O `orcamento` do manifesto (em US$) só aparece: o Argos não para nem
+  avisa quando o custo passa dele. Quem tem `depende_de` espera a entrega declarada (o arquivo existir e não estar
+  vazio). A espera sobrevive à queda do supervisor: se quem deve a entrega caiu junto, recrute-o de novo em até 24 h.
+  `argos stop` cancela as esperas.
 - **Configuração** (no pé do trilho) tem o tema, o movimento, o adaptador do coordenador, um limite de custo por dia,
-  que só avisa na barra de estado, e o idioma. **↑**/**↓** andam pelas linhas e **←**/**→** trocam a escolha, que vale e é gravada na
-  hora em `<estado>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0` e `ARGOS_LANG` vencem o
-  arquivo (no supervisor, o arquivo vence `ARGOS_LANG`).
+  que só avisa na barra de estado, e o idioma. **↑**/**↓** andam pelas linhas e **←**/**→** trocam a escolha, que vale
+  e é gravada na hora em `<estado>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0` e
+  `ARGOS_LANG` vencem o arquivo (no supervisor, o arquivo vence `ARGOS_LANG`).
 
 O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
 `<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão
@@ -102,7 +121,29 @@ nos dois idiomas, e os nomes em português da 0.2.0 (`argos listar`, `argos adap
 aceitos. O que vai dentro dos arquivos (`depende_de`, as seções do brief de squad, as chaves do `--json`) não muda com o
 idioma.
 
-Este texto usa os nomes das telas em português.
+## Agentes e adaptadores
+
+Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado dele e responder a ele. O Argos traz seis:
+
+| Adaptador | Pedidos que reconhece | Custo e contexto |
+| --- | --- | --- |
+| `claude-code` | permissão, plano e se você confia na pasta | o contexto e, para os modelos da tabela de preços dele, o custo |
+| `codex` | permissão | só o contexto |
+| `gemini`, `opencode` | permissão | nenhum dos dois |
+| `agy` | permissão, só com o hook do Hades gravando no diário do Hades-Core | nenhum dos dois |
+| `shell` | nenhum: iniciando, trabalhando, ocioso e encerrado | nenhum dos dois |
+
+- Um pedido que o Argos não reconhece não chega à fila. Responda no terminal do agente.
+- A maior parte dos pedidos é lida do texto na tela. Eles aparecem com "(inferido)" e um botão para abrir o terminal e
+  conferir antes. Uma versão nova de um agente pode mudar esse texto.
+- Os adaptadores `codex`, `gemini` e `opencode` foram escritos pela documentação e pelo código desses programas, sem
+  rodá-los. `argos adapters test <id>` confere um adaptador com um agente de verdade, o que pode custar dinheiro.
+  Os testes automáticos usam o shell e um agente falso, não os programas de verdade.
+- Para mudar um adaptador ou criar outro, ponha `<id>.toml` em `<config>/adapters`. Um arquivo com o id de um adaptador de
+  fábrica vale no lugar dele. Os [arquivos de fábrica](crates/argos-core/src/adaptador/fabrica) servem de exemplo.
+
+Um squad é uma pasta com um `squad.toml` e um `membros/<papel>.md` para cada membro. `argos squad save <pasta>` confere e
+grava para você (em `<config>/squads`) ou, com `--scope project`, para o projeto (em `.argos/squads`).
 
 ## Supervisor e CLI
 
@@ -117,7 +158,8 @@ argos serve --foreground         # roda neste terminal
 argos stop                       # encerra o supervisor e os agentes
 ```
 
-A CLI sobe o supervisor sozinha quando um comando precisa dele (`recruit`, `coordinator`, `summon`).
+A CLI sobe o supervisor sozinha quando um comando precisa dele (`recruit`, `coordinator`, `squad summon`,
+`adapters test` e os que propõem).
 
 ```sh
 argos recruit claude-code --dir ~/proj --model sonnet --prompt "revise a PR 12"
@@ -171,38 +213,47 @@ Regras do supervisor:
   `<orch>/agents/argos-<sessão>.json` (`"origem": "argos"`, sem `worktree`, para o hook não desviar o diário de outras
   sessões do mesmo diretório).
 
-## Estado
+## Limites conhecidos
 
-Versão 1.0.0, com binários para Linux x86_64. O que toda 1.x mantém está no
-[COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade), e como atualizar está no [changelog](CHANGELOG.md#upgrading-from-03x),
-em inglês. A interface e a CLI são em
-inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
-Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,
-o responder, o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor, a CLI
-e o cliente (`argos-sessao`) têm testes de integração sobre PTYs reais. O app abre sobre o supervisor de verdade: o
-canvas, os terminais, a caixa de decisões, o foco, o Recrutar, os Adaptadores (com teste pelo supervisor e recarga),
-os Squads (convocação com espera de `depende_de`), o Histórico e a Configuração leem e escrevem pelo supervisor e pelo disco, fora da
-thread de interface. Há testes de interação do gpui (teclado e mouse) e testes ponta a ponta do app com o supervisor
-em pastas temporárias.
-
-Limites conhecidos:
-
-- O Argos não é isolamento. Todo agente roda com a sua conta: pode gravar nos arquivos do Argos, encerrar o supervisor
-  ou agir por um programa de fora do Argos. Veja o [SECURITY.md](SECURITY.md#limites).
-- Depois de um `kill -9` no supervisor, um programa que um agente deixou para trás e que limpou o próprio ambiente conta
-  como seu para o supervisor seguinte.
+- O Argos pede a sua aprovação; ele não é isolamento. Todo agente roda com a sua conta: pode gravar nos arquivos do
+  Argos, encerrar o supervisor ou agir por um programa de fora do Argos. Veja o [SECURITY.md](SECURITY.md#limites).
+- Depois de um `kill -9` no supervisor, um programa que um agente deixou para trás e que limpou o próprio ambiente
+  conta como seu para o supervisor seguinte.
 - Só Linux x86_64: não há binários para outros sistemas ou arquiteturas, e o Argos não é testado neles.
 - O orçamento de um squad (`orcamento`) é só referência: o Argos não para nem avisa acima dele.
+- O custo, e o limite por dia que avisa sobre ele, só contam os agentes cujo adaptador tem preços. Entre os de
+  fábrica, é o Claude Code. O custo do coordenador aparece à parte e não entra no limite por dia enquanto ele roda.
+- O app usa versões do zbus com o [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html): outro
+  programa no barramento da sua sessão pode desligar o app do barramento. A CLI e o supervisor não usam o zbus
+  ([#21](https://github.com/The-Hades-Organization/Argos/issues/21)).
 - O coordenador precisa do adaptador `claude-code` disponível (ou outro, escolhido na Configuração ou em
   `ARGOS_COORDENADOR`); sem ele, a coluna diz por quê e o resto do app funciona.
-- A galeria de componentes (`argos-app --gallery`, para desenvolvimento) tem os dados de exemplo em português.
 - Não há: mandar prompt por argumento (recriar o processo a cada prompt; nenhum adaptador de fábrica usa), acesso pelo
   celular e o backend herdr.
 
-## Relação com o Hades-Skill
+## Estado
 
-Faz parte da reescrita em Rust das ferramentas do [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill). O Hades-Skill continua sendo a fonte até o corte, quando passa a chamar o binário.
+Versão 1.0.0, estável, com binários para Linux x86_64. Toda 1.x mantém funcionando os seus comandos, as chaves do
+`--json`, os adaptadores, os squads e o estado salvo, salvo correção de segurança que não possa ser feita de outro
+jeito. A volta a uma versão mais antiga não é prometida. Os detalhes estão no
+[COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade).
+
+O supervisor, a CLI e o app têm testes de integração em terminais reais, e a CI atualiza a CLI e o supervisor da 0.2.0 e
+de cada versão depois dela para esta. A release é experimentada num Ubuntu 22.04 limpo; outras distribuições não fazem parte dos testes.
+
+## Mais
+
+- [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão e como atualizar, em inglês.
+- [SECURITY.md](SECURITY.md#política-de-segurança): os limites por extenso e como relatar uma vulnerabilidade em privado.
+- [CONTRIBUTING.md](CONTRIBUTING.md#contribuindo-com-o-argos): como relatar um bug, compilar e mandar uma mudança.
+
+O código está em quatro crates: `crates/argos-core` (regras, sem interface), `crates/argos-cli` (o binário `argos`: CLI e
+supervisor), `crates/argos-sessao` (cliente do supervisor) e `crates/argos-app` (o app em gpui). A galeria de componentes
+(`argos-app --gallery`) serve ao desenvolvimento e tem os dados de exemplo em português.
+
+O Argos reescreve em Rust o canvas de agentes do [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill), que
+mantém a própria versão até passar a chamar este binário.
 
 ## Licença
 
-GPL-3.0. Veja `LICENSE`.
+GPL-3.0-or-later. Veja [LICENSE](LICENSE).
