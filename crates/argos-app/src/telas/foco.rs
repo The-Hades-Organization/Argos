@@ -1,8 +1,8 @@
-//! Foco de um agente (direção A): abre no lugar do canvas, com a coluna do coordenador ao lado. Cabeçalho, linha da
-//! sessão de 30 px (curta abaixo de 900 px, com `I` para Detalhes), o terminal ocupando o espaço e a pendência no pé
-//! até metade da altura. `L`/`M` recolhem e o app lembra; `P` manda prompt, `/` busca na saída, `D` dispensa com 5 s
-//! para desfazer, `J`/`K` passam ao próximo que espera, `Esc` volta ao canvas no mesmo enquadramento. Agente
-//! encerrado fica cinza, só leitura. "Trocar modelo" é a parte 8 do contrato (decisão do dono, 21/12).
+//! Focus on one agent: opens in place of the canvas, with the coordinator's column beside it. Header, session line of
+//! 30 px (short below 900 px, with `I` for Details), the terminal taking the space and the request at the foot, up to
+//! half of the height. `L`/`M` collapse and the app remembers; `P` sends a prompt, `/` searches the output, `D`
+//! dismisses with 5 s to undo, `J`/`K` go to the next one waiting, `Esc` goes back to the canvas with the same
+//! framing. An ended agent is grey and read only. "Switch model" is part 8 of the contract.
 
 pub mod modelo;
 
@@ -34,33 +34,33 @@ use crate::modelo::{Estado, FaixaVm, FormaDaLinha, Pedido, TomDaFaixa, VazioVm};
 use crate::telas::vazio_erro::centralizado;
 use crate::tema::{Tema, fonte, medida, tema, tipo};
 
-/// O pedaço do estado do app que é do foco.
+/// The piece of the state of the app that belongs to focus.
 #[derive(Clone, Debug, Default)]
 pub struct EstadoDoFoco {
-    /// Id do agente em foco.
+    /// Id of the agent in focus.
     pub agente: Option<String>,
-    /// `L`: lembrado para todos os agentes.
+    /// `L`: remembered for every agent.
     pub sessao_recolhida: bool,
-    /// `M`: lembrado para todos os agentes.
+    /// `M`: remembered for every agent.
     pub pendencia_recolhida: bool,
-    /// `I`: balão de Detalhes.
+    /// `I`: Details balloon.
     pub detalhes_abertos: bool,
-    /// Os agentes que a fonte entrega (vivos e encerrados há pouco).
+    /// The agents the source delivers (alive and recently ended).
     pub agentes: Vec<AgenteEmFoco>,
-    /// Ids na ordem da caixa de decisões (para "1 de 4 esperando").
+    /// Ids in the order of the decision box (for "1 of 4 waiting").
     pub fila: Vec<String>,
     pub busca: Option<Busca>,
     pub prompt_aberto: bool,
     pub dispensa: Option<Dispensa>,
     pub troca: Option<Troca>,
-    /// "Copiado" por 2 s depois de copiar o diretório.
+    /// "Copied" for 2 s after copying the directory.
     pub copiado: bool,
     pub entradas: Option<EntradasDoFoco>,
-    /// O terminal de verdade do agente em foco (tela vt100 da fonte, fonte 13/17), com o id da sessão.
+    /// The real terminal of the agent in focus (vt100 screen of the source, font 13/17), with the id of the session.
     pub vivo: Option<(String, Entity<crate::terminal::Terminal>)>,
 }
 
-/// As entradas de texto do foco, criadas ao abrir a busca ou o prompt.
+/// The text inputs of focus, created when the search or the prompt opens.
 #[derive(Clone, Debug)]
 pub struct EntradasDoFoco {
     pub busca: Entity<InputState>,
@@ -73,7 +73,7 @@ impl EstadoDoFoco {
         self.agentes.iter().find(|a| a.id == id)
     }
 
-    /// O que se lembra, para gravar.
+    /// What is remembered, to be saved.
     pub fn lembrado(&self) -> Lembrado {
         Lembrado {
             sessao_recolhida: self.sessao_recolhida,
@@ -81,7 +81,7 @@ impl EstadoDoFoco {
         }
     }
 
-    /// Troca de agente (J/K ou outro foco): busca, prompt, menu e detalhes fecham; o lembrado fica.
+    /// Change of agent (J/K or another focus): search, prompt, menu and details close; what is remembered stays.
     pub fn focar(&mut self, agente: &str) {
         if self.agente.as_deref() != Some(agente) {
             self.agente = Some(agente.to_owned());
@@ -94,7 +94,7 @@ impl EstadoDoFoco {
         }
     }
 
-    /// `Esc` no foco: fecha o que está por cima. `false` quando não havia nada (então volta ao canvas).
+    /// `Esc` in focus: closes what is on top. `false` when there was nothing (then it goes back to the canvas).
     pub fn fechar_o_de_cima(&mut self) -> bool {
         if matches!(self.troca, Some(Troca::Menu { .. })) {
             self.troca = None;
@@ -111,7 +111,7 @@ impl EstadoDoFoco {
     }
 }
 
-/// Largura da área do foco (janela menos trilho e coluna).
+/// Width of the focus area (window minus rail and column).
 fn largura_da_area(window: &Window) -> f32 {
     f32::from(window.viewport_size().width) - medida::TRILHO - medida::COLUNA
 }
@@ -251,7 +251,7 @@ pub fn render(estado: &EstadoDoApp, window: &mut Window, cx: &mut Context<Argos>
     pilha.child(corpo).into_any_element()
 }
 
-/// Cabeçalho de 48 px: voltar, nome, tipo e projeto, estado, posição na fila, Trocar modelo, Sessão e Dispensar.
+/// Header of 48 px: back, name, type and project, state, place in the queue, Switch model, Session and Dismiss.
 fn cabecalho(
     estado: &EstadoDoApp,
     a: &AgenteEmFoco,
@@ -338,7 +338,7 @@ fn cabecalho(
                 .child(IndicadorDeEstado::new("foco-estado", &estado_ag)),
         );
     }
-    // Na janela estreita a posição na fila sai: J e K seguem valendo, e o estado diz que espera.
+    // In a narrow window the place in the queue leaves: J and K still work, and the state says it is waiting.
     if largo
         && esperando
         && let Some(p) = posicao_na_fila(&f.fila, &a.id)
@@ -356,7 +356,7 @@ fn cabecalho(
                 .child(Tecla::new("K")),
         );
     }
-    // Trocar modelo: botão com os modelos do adaptador; trocando, o prazo; desabilitado com o motivo.
+    // Switch model: button with the models of the adapter; while switching, the deadline; disabled with the reason.
     let mut acoes = linha(6.0).flex_none();
     if !a.coordenador {
         acoes = acoes.child(controle_de_troca(f, a, largo, t, cx));
@@ -486,7 +486,7 @@ fn controle_de_troca(
             .into_any_element();
     }
     let aberto = matches!(f.troca, Some(Troca::Menu { .. }));
-    // Na janela estreita o rótulo encurta; o nome acessível segue inteiro.
+    // In a narrow window the label gets shorter; the accessible name stays whole.
     let mut b = Botao::new(
         "trocar-modelo",
         if largo {
@@ -521,8 +521,8 @@ fn controle_de_troca(
     b.into_any_element()
 }
 
-/// Menu de modelos no estilo do menu do Hades-UI: fundo de superfície, 4 px de respiro, linha de base `primary` de
-/// 2 px e a sombra flutuante. O atual leva o visto; `↑ ↓` passam e `Enter` troca.
+/// Menu of models in the style of the Hades-UI menu: surface background, 4 px of padding, a 2 px `primary` base line
+/// and the floating shadow. The current one has the check mark; `↑ ↓` move and `Enter` switches.
 fn menu_de_modelos(
     a: &AgenteEmFoco,
     realce: usize,
@@ -616,7 +616,7 @@ fn menu_de_modelos(
         ],
         t,
     )));
-    // Linha de base `primary` de 2 px, como no menu do Hades-UI.
+    // A 2 px `primary` base line, as in the Hades-UI menu.
     m = m.child(
         div()
             .absolute()
@@ -635,8 +635,8 @@ fn menu_de_modelos(
     .into_any_element()
 }
 
-/// O terminal do agente. Até o terminal desenhado do canvas entrar, mostra as linhas que a fonte entrega, com os
-/// achados da busca marcados.
+/// The terminal of the agent, or the lines the source delivers while there is no terminal, with the search matches
+/// marked.
 fn terminal(
     estado: &EstadoDoApp,
     a: &AgenteEmFoco,
@@ -698,7 +698,8 @@ fn terminal(
                 )),
         );
     }
-    // Com a tela da fonte, o foco mostra o terminal de verdade (cores, cursor, rolagem, seleção e teclado).
+    // With the screen of the source, focus shows the real terminal (colors, cursor, scrolling, selection and
+    // keyboard).
     if let Some((id, term)) = &f.vivo
         && *id == a.id
         && f.busca.is_none()
@@ -799,7 +800,8 @@ fn terminal(
     saida.into_any_element()
 }
 
-/// Pé do terminal: contagem, e Buscar / Prompt; ou o campo de busca; ou o campo de prompt; ou "Teclado no terminal".
+/// Foot of the terminal: count, and Search / Prompt; or the search field; or the prompt field; or "Keyboard in the
+/// terminal".
 fn pe_do_terminal(
     estado: &EstadoDoApp,
     a: &AgenteEmFoco,
@@ -980,7 +982,8 @@ fn pe_do_terminal(
     p.into_any_element()
 }
 
-/// A pendência deitada no pé, até metade da altura (acima disso, rola por dentro); ou o motivo do erro.
+/// The request laid out at the foot, up to half of the height (above that, it scrolls inside); or the reason of the
+/// error.
 fn pe_da_pendencia(
     estado: &EstadoDoApp,
     a: &AgenteEmFoco,
@@ -1067,7 +1070,7 @@ fn pe_da_pendencia(
     )
 }
 
-/// Rola por dentro quando o conteúdo pode passar da metade.
+/// Scrolls inside when the content can go over half.
 trait RolaSe {
     fn when_some_scroll(self, rola: bool) -> Self;
 }
@@ -1078,7 +1081,7 @@ impl RolaSe for gpui::Stateful<gpui::Div> {
     }
 }
 
-// --- Ações do foco (chamadas pelo mapa de teclas em `telas::ligar_acoes`) ---
+// --- Actions of focus (called by the key map in `telas::ligar_acoes`) ---
 
 /// Saves what the focus remembers, off the UI thread.
 fn lembrar(a: &mut Argos, cx: &mut Context<Argos>) {
@@ -1086,7 +1089,7 @@ fn lembrar(a: &mut Argos, cx: &mut Context<Argos>) {
     super::settings::remember(a, keys, cx);
 }
 
-/// Lê o lembrado ao subir o app (fora da thread de UI).
+/// Reads what is remembered when the app starts (outside the UI thread).
 pub fn carregar_lembrado(cx: &mut Context<Argos>) {
     cx.spawn(async move |this, cx| {
         let l = cx
@@ -1225,7 +1228,7 @@ fn garantir_entradas(
     e
 }
 
-/// `/` no foco, com o teclado fora do terminal.
+/// `/` in focus, with the keyboard outside the terminal.
 pub fn abrir_busca(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     let e = garantir_entradas(a, window, cx);
     a.estado.foco.prompt_aberto = false;
@@ -1234,7 +1237,7 @@ pub fn abrir_busca(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) 
     cx.notify();
 }
 
-/// `P` no foco.
+/// `P` in focus.
 pub fn abrir_prompt(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     if !a
         .estado
@@ -1251,7 +1254,7 @@ pub fn abrir_prompt(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>)
     cx.notify();
 }
 
-/// `Esc` com a busca aberta fecha a busca (e devolve o teclado ao app).
+/// `Esc` with the search open closes the search (and gives the keyboard back to the app).
 pub fn esc(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> bool {
     if a.estado.foco.fechar_o_de_cima() {
         let fh = gpui::Focusable::focus_handle(a, cx);
@@ -1263,7 +1266,7 @@ pub fn esc(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> bool 
     }
 }
 
-/// `D`: dispensa com 5 s para desfazer; depois a sessão fecha.
+/// `D`: dismisses with 5 s to undo; then the session closes.
 pub fn dispensar(a: &mut Argos, cx: &mut Context<Argos>) {
     let Some(ag) = a.estado.foco.agente_em_foco() else {
         return;
@@ -1311,7 +1314,7 @@ pub fn dispensar(a: &mut Argos, cx: &mut Context<Argos>) {
     .detach();
 }
 
-/// Desfazer no aviso.
+/// Undo, in the notice.
 pub fn desfazer(a: &mut Argos, cx: &mut Context<Argos>) {
     if let Some(d) = a.estado.foco.dispensa.take() {
         crate::telas::ponte::desfazer_dispensa(a, &d.agente);
@@ -1338,7 +1341,7 @@ fn abrir_menu_de_troca(a: &mut Argos, cx: &mut Context<Argos>) {
     cx.notify();
 }
 
-/// `↑ ↓` com o menu de modelos aberto.
+/// `↑ ↓` with the menu of models open.
 pub fn mover_no_menu(a: &mut Argos, passo: i32, cx: &mut Context<Argos>) -> bool {
     let n = a
         .estado
@@ -1356,7 +1359,7 @@ pub fn mover_no_menu(a: &mut Argos, passo: i32, cx: &mut Context<Argos>) -> bool
     false
 }
 
-/// `Enter` com o menu aberto: troca para o realçado.
+/// `Enter` with the menu open: switches to the highlighted one.
 pub fn escolher_no_menu(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> bool {
     let Some(Troca::Menu { realce }) = a.estado.foco.troca else {
         return false;
@@ -1373,7 +1376,8 @@ pub fn escolher_no_menu(a: &mut Argos, window: &mut Window, cx: &mut Context<Arg
     true
 }
 
-/// Pede a troca e espera a confirmação até o prazo do adaptador; não confirmando, vira aviso.
+/// Asks for the switch and waits for the confirmation until the deadline of the adapter; without it, becomes a
+/// warning.
 fn pedir_troca(a: &mut Argos, modelo: String, _: &mut Window, cx: &mut Context<Argos>) {
     let Some(ag) = a.estado.foco.agente_em_foco().cloned() else {
         return;
@@ -1415,7 +1419,7 @@ fn pedir_troca(a: &mut Argos, modelo: String, _: &mut Window, cx: &mut Context<A
                 if *d != desde {
                     return false;
                 }
-                // Confirmou: o modelo atual do agente passou a ser o pedido.
+                // Confirmed: the current model of the agent is now the one asked for.
                 if anterior.as_deref() == Some(modelo.as_str()) {
                     a.estado.foco.troca = None;
                     cx.notify();
@@ -1435,7 +1439,7 @@ fn pedir_troca(a: &mut Argos, modelo: String, _: &mut Window, cx: &mut Context<A
     .detach();
 }
 
-/// `J`/`K` no foco: o foco passa ao agente da próxima ou da decisão anterior, sem voltar ao canvas.
+/// `J`/`K` in focus: goes to the agent of the next or previous decision, without going back to the canvas.
 pub fn seguir_a_decisao(a: &mut Argos, cx: &mut Context<Argos>) {
     let i = a.estado.coluna.aberta;
     if let Some(d) = a.estado.coluna.decisoes.get(i) {

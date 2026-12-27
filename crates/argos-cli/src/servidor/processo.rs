@@ -1,4 +1,4 @@
-//! O processo de um agente: PTY aberto com `portable-pty`, ambiente do agente e sinais ao grupo do processo.
+//! The process of an agent: PTY opened with `portable-pty`, the environment of the agent and signals to its group.
 
 use argos_core::trf;
 use std::io::{Read, Write};
@@ -10,11 +10,11 @@ use argos_core::adaptador::ProcessoAgente;
 use argos_core::responder::COLAGEM_FIM;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
-/// Variáveis que fariam um agente se recusar a abrir dentro de outro (o supervisor pode ter subido de dentro de um
-/// Claude Code).
+/// Variables that would make an agent refuse to open inside another one (the supervisor may have been started from
+/// inside a Claude Code).
 const SEM_HERANCA: &[&str] = &["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 
-/// Um PTY aberto, com o filho rodando.
+/// An open PTY, with the child running.
 pub struct Pty {
     pub mestre: Box<dyn MasterPty + Send>,
     pub leitor: Box<dyn Read + Send>,
@@ -23,7 +23,7 @@ pub struct Pty {
     pub pid: Option<u32>,
 }
 
-/// Abre o PTY no tamanho dado e sobe o processo, com `extra` acrescentado ao ambiente.
+/// Opens the PTY in the given size and starts the process, with `extra` added to the environment.
 pub fn abrir(
     p: &ProcessoAgente,
     extra: &[(String, String)],
@@ -90,7 +90,7 @@ pub fn redimensionar(m: &dyn MasterPty, (colunas, linhas): (u16, u16)) {
     });
 }
 
-/// Sinal ao grupo do processo do agente (o filho do PTY lidera a própria sessão, então o grupo é o pid dele).
+/// Signal to the process group of the agent (the child of the PTY leads its own session, so the group is its pid).
 pub fn sinalizar(pid: u32, sinal: rustix::process::Signal) {
     if let Some(p) = rustix::process::Pid::from_raw(pid as i32)
         && rustix::process::kill_process_group(p, sinal).is_err()
@@ -99,7 +99,8 @@ pub fn sinalizar(pid: u32, sinal: rustix::process::Signal) {
     }
 }
 
-/// Encerra o agente: `SIGHUP` ao grupo (como fechar o terminal) e, se em `prazo` ele não sair, `SIGKILL`.
+/// Ends the agent: `SIGHUP` to the group (like closing the terminal) and, if it is still there after `prazo`,
+/// `SIGKILL`.
 pub fn encerrar(pid: u32, prazo: Duration) {
     let born = origin::read(pid).map(|p| p.start);
     sinalizar(pid, rustix::process::Signal::HUP);
@@ -116,8 +117,8 @@ pub fn encerrar(pid: u32, prazo: Duration) {
     });
 }
 
-/// Escreve no PTY o que chega pelo canal. Depois do fim de uma colagem, espera um pouco antes da tecla de envio:
-/// algumas interfaces de agente tratam a tecla colada junto como parte da colagem.
+/// Writes to the PTY what comes through the channel. After the end of a paste, waits a little before the key that
+/// sends it: some agent interfaces take a key that comes together with the paste as part of it.
 pub fn escrever(rx: std::sync::mpsc::Receiver<Vec<u8>>, mut w: Box<dyn Write + Send>) {
     for bytes in rx {
         let partes: Vec<&[u8]> = match bytes
@@ -141,7 +142,7 @@ pub fn escrever(rx: std::sync::mpsc::Receiver<Vec<u8>>, mut w: Box<dyn Write + S
     }
 }
 
-/// Raiz do projeto de um diretório: o topo do git, ou o próprio diretório.
+/// Root of the project of a directory: the top of the git repository, or the directory itself.
 pub fn raiz_projeto(dir: &Path) -> std::path::PathBuf {
     std::process::Command::new("git")
         .arg("-C")

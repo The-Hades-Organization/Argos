@@ -1,5 +1,5 @@
-//! Testes de interação de verdade: a janela inteira no `TestAppContext` do gpui, com teclas e mouse simulados, sobre
-//! a fonte demo (determinística). Cada comando que o app manda à fonte fica gravado para conferir.
+//! Real interaction tests: the whole window in gpui's `TestAppContext`, with simulated keys and mouse, over the demo
+//! source (deterministic). Each command the app sends to the source is recorded to be checked.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,10 +21,10 @@ use crate::tema::{self, ModoTema};
 
 mod supervisor;
 
-/// Agora fixo das demos (o mesmo das capturas).
+/// Fixed now of the demos (the same of the captures).
 const AGORA: i64 = 1_797_847_200_000;
 
-/// A demo, gravando o que o app pede.
+/// The demo, recording what the app asks for.
 struct Gravadora {
     dentro: FonteDemo,
     enviados: Rc<RefCell<Vec<Comando>>>,
@@ -55,7 +55,7 @@ pub(crate) struct Janela<'a> {
     pub enviados: Rc<RefCell<Vec<Comando>>>,
 }
 
-/// Abre a janela de 1440 × 900 sobre uma fonte.
+/// Opens the 1440 × 900 window over a source.
 pub(crate) fn abrir_com(
     cx: &mut TestAppContext,
     fonte: Box<dyn Fonte>,
@@ -90,7 +90,7 @@ fn abrir(cx: &mut TestAppContext, c: Cenario) -> Janela<'_> {
     }
 }
 
-/// Deixa o relógio da janela andar `ms` (quadros de 33 ms) e desenha.
+/// Lets the clock of the window run for `ms` (33 ms frames) and draws.
 pub(crate) fn andar(cx: &mut VisualTestContext, ms: u64) {
     let mut feito = 0;
     while feito < ms {
@@ -120,7 +120,7 @@ impl Janela<'_> {
         self.enviados.borrow_mut().clear();
     }
 
-    /// Ponto da janela de um ponto do canvas.
+    /// Point of the window for a point of the canvas.
     fn na_janela(&mut self, x: f32, y: f32) -> Point<Pixels> {
         self.ler(|a| {
             let c = &a.estado.canvas;
@@ -129,7 +129,7 @@ impl Janela<'_> {
         })
     }
 
-    /// Caixa (na exibição) do nó da sessão.
+    /// Box (as shown) of the node of the session.
     fn caixa_do_no(&mut self, sessao: &str) -> argos_core::canvas::Retangulo {
         self.ler(|a| {
             a.estado
@@ -139,7 +139,7 @@ impl Janela<'_> {
         })
     }
 
-    /// Um ponto vazio da área do canvas (longe de qualquer nó).
+    /// An empty point of the canvas area (away from any node).
     fn ponto_vazio(&mut self) -> Point<Pixels> {
         self.ler(|a| {
             let c = &a.estado.canvas;
@@ -242,7 +242,7 @@ fn zoom_com_ctrl_e_roda_aproxima_e_afasta(cx: &mut TestAppContext) {
         });
         andar(j.cx, 66);
     };
-    // no gpui, a roda para cima chega com y positivo
+    // in gpui, the wheel up comes with a positive y
     rodar(&mut j, 120.0);
     let z1 = j.ler(|a| a.estado.canvas.camera.zoom);
     assert!(z1 > z0, "rodar para cima com Ctrl aproxima: {z0} → {z1}");
@@ -281,7 +281,7 @@ fn teclado_no_terminal_manda_as_teclas_e_ctrl_colchete_devolve(cx: &mut TestAppC
     let mut j = abrir(cx, Cenario::NinguemEsperando);
     let s = j.primeira_sessao();
     let r = j.caixa_do_no(&s);
-    // o meio do nó é o terminal
+    // the middle of the node is the terminal
     let p = j.na_janela(r.x + r.w / 2.0, r.y + r.h / 2.0);
     j.cx.simulate_click(p, Modifiers::default());
     andar(j.cx, 100);
@@ -382,7 +382,7 @@ fn decisoes_j_k_enter_e_numeros(cx: &mut TestAppContext) {
     );
     j.teclas("k");
     assert_eq!(j.ler(|a| a.estado.coluna.aberta), aberta0, "K volta");
-    // Enter aceita a recomendada da aberta
+    // Enter accepts the recommended option of the open one
     let id = j.ler(|a| a.estado.coluna.decisoes[a.estado.coluna.aberta].id.clone());
     j.limpar();
     j.teclas("enter");
@@ -403,7 +403,7 @@ fn decisoes_j_k_enter_e_numeros(cx: &mut TestAppContext) {
         !j.ler(|a| a.estado.coluna.decisoes.iter().any(|d| d.id == id)),
         "respondida sai da caixa"
     );
-    // número escolhe a opção pelo índice
+    // a number chooses the option by index
     j.limpar();
     j.teclas("2");
     let escolheu = j.enviados().into_iter().find_map(|c| match c {
@@ -466,7 +466,7 @@ fn foco_f_abre_e_esc_volta_na_mesma_camera(cx: &mut TestAppContext) {
     j.teclas("f");
     assert_eq!(j.ler(|a| a.estado.area), Area::Foco);
     assert_eq!(j.ler(|a| a.estado.foco.agente.clone()), Some(s.clone()));
-    // o foco mostra o terminal maior: ele manda no tamanho do PTY
+    // focus shows the larger terminal: it decides the size of the PTY
     andar(j.cx, 200);
     let do_foco = j.enviados().into_iter().rev().find_map(|c| match c {
         Comando::Redimensionar {

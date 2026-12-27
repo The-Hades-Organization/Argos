@@ -37,7 +37,7 @@ pub(super) fn dir_ou_atual(dir: Option<String>) -> Result<String, Falha> {
     })
 }
 
-/// Explica a proposta registrada no lugar da ação (quando o pedido veio do coordenador).
+/// Explains the proposal registered in place of the action (when the request came from inside an agent).
 fn proposta_registrada(id: &str) {
     println!(
         "{}",
@@ -175,7 +175,7 @@ pub fn prompt(agente: &str, texto: &str) -> Resultado {
     Ok(())
 }
 
-/// Traduz a escolha escrita na linha de comando para a pendência atual.
+/// Translates the choice written on the command line to the current request.
 pub fn traduzir_escolha(
     p: &Pendencia,
     escolha: Option<&str>,
@@ -552,7 +552,7 @@ pub enum TipoAlvo {
     Convocacao,
 }
 
-/// O alvo de enquadrar; `agente` aceita nome ou id.
+/// The target to frame; `agente` takes a name or an id.
 pub fn alvo(
     c: &mut argos_sessao::Conexao,
     tipo: TipoAlvo,
@@ -568,7 +568,7 @@ pub fn alvo(
     })
 }
 
-/// Executa (dono) ou propõe (coordenador) e imprime o resultado.
+/// Runs (owner) or proposes (inside an agent) and prints the result.
 pub fn executar(c: &mut argos_sessao::Conexao, proposta: Proposta) -> Resultado {
     match c.pedir(CorpoPedido::Executar { proposta })? {
         CorpoServidor::Executado { sessoes, mensagem } => {

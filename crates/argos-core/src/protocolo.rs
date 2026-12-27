@@ -1,14 +1,14 @@
-//! Protocolo entre o app (e a CLI) e o supervisor (`argos serve`): socket Unix local em `<estado>/argos.sock`, uma
-//! mensagem JSON por linha, com versão (`v`). Só os tipos, o codec e duas regras puras que o supervisor usa (a janela
-//! de 5 s para desfazer a dispensa e as propostas do coordenador que só executam depois de aceitas).
+//! Protocol between the app (and the CLI) and the supervisor (`argos serve`): local Unix socket in
+//! `<state>/argos.sock`, one JSON message by line, with a version (`v`). Only the types, the codec and two pure rules
+//! that the supervisor uses (the 5 s to undo a dismissal, and the proposals that only run after they are accepted).
 //!
-//! Compatibilidade: campo novo entra opcional; mensagem de `tipo` desconhecido vira `Desconhecido` (quem recebe
-//! ignora ou responde erro), e `v` maior é aceito.
+//! Compatibility: a new field comes in as optional; a message of unknown `tipo` becomes `Desconhecido` (whoever gets
+//! it ignores it or answers with an error), and a larger `v` is accepted.
 //!
-//! Assinatura: `Assinar { sessao: "*" }` assina todas as sessões, inclusive as que nascerem depois. Os eventos gerais
-//! (sessão nova ou encerrada, propostas, enquadrar, recarga de adaptador, dispensa) vão a quem assina `*` e a todo
-//! cliente `app`, e também os do teste de adaptador (`TesteIniciado`, `PassoDoTeste`, `FimDoTeste`) e das convocações
-//! (`ConvocacaoMudou`, `ConvocacaoTerminou`).
+//! Subscription: `Assinar { sessao: "*" }` subscribes to every session, also those born later. The general events
+//! (new or ended session, proposals, framing, adapter reload, dismissal) go to who subscribes to `*` and to every
+//! `app` client, and so do those of the adapter test (`TesteIniciado`, `PassoDoTeste`, `FimDoTeste`) and of the
+//! summons (`ConvocacaoMudou`, `ConvocacaoTerminou`).
 
 use crate::trf;
 use std::collections::BTreeMap;
@@ -23,14 +23,14 @@ use crate::proposta::{AlvoEnquadrar, PedidoRecrutar, Proposta};
 
 pub use crate::caminhos::Caminhos;
 
-/// Versão do protocolo.
+/// Version of the protocol.
 pub const VERSAO_PROTOCOLO: u32 = 1;
-/// Janela para desfazer uma dispensa.
+/// Time to undo a dismissal.
 pub const JANELA_DESFAZER_MS: i64 = 5_000;
 /// Maior linha aceita (16 MiB).
 pub const LINHA_MAXIMA: usize = 16 << 20;
 
-/// Bytes crus, em base64 no JSON.
+/// Raw bytes, in base64 in the JSON.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bytes(pub Vec<u8>);
 
@@ -50,7 +50,7 @@ impl<'de> Deserialize<'de> for Bytes {
     }
 }
 
-/// Quem fala com o supervisor.
+/// Who talks to the supervisor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoCliente {
@@ -58,11 +58,11 @@ pub enum TipoCliente {
     Cli,
 }
 
-/// Pedido do cliente.
+/// Request of the client.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pedido {
     pub v: u32,
-    /// Id escolhido pelo cliente; a resposta traz o mesmo.
+    /// Id chosen by the client; the answer brings the same.
     pub id: u64,
     #[serde(flatten)]
     pub corpo: CorpoPedido,
@@ -78,18 +78,18 @@ impl Pedido {
     }
 }
 
-/// O que o cliente pede.
+/// What the client asks for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum CorpoPedido {
-    /// Primeira mensagem da conexão.
+    /// First message of the connection.
     Ola {
         cliente: TipoCliente,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         nome: Option<String>,
     },
     ListarSessoes,
-    /// Passa a receber a saída (bytes) e/ou os eventos de estado da sessão.
+    /// Starts to receive the output (bytes) and/or the state events of the session.
     Assinar {
         sessao: String,
         #[serde(default)]
@@ -109,7 +109,7 @@ pub enum CorpoPedido {
         #[serde(default, skip_serializing_if = "is_zero")]
         historico: u32,
     },
-    /// Tamanho deste cliente para a sessão (cada cliente tem o seu).
+    /// Size of this client for the session (each client has its own).
     Redimensionar {
         sessao: String,
         colunas: u16,
@@ -122,7 +122,7 @@ pub enum CorpoPedido {
         sessao: String,
         texto: String,
     },
-    /// Teclas digitadas no terminal.
+    /// Keys typed in the terminal.
     Escrever {
         sessao: String,
         bytes: Bytes,
@@ -134,7 +134,7 @@ pub enum CorpoPedido {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         quem: Option<String>,
     },
-    /// Começa a dispensa; a resposta traz o token para desfazer em [`JANELA_DESFAZER_MS`].
+    /// Starts the dismissal; the answer brings the token to undo it within [`JANELA_DESFAZER_MS`].
     Dispensar {
         sessao: String,
     },
@@ -145,43 +145,43 @@ pub enum CorpoPedido {
         sessao: String,
         modelo: String,
     },
-    /// O coordenador propõe; vira pendência do tipo proposta.
+    /// The coordinator proposes; becomes a request of the proposal kind.
     Propor {
         proposta: Proposta,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         autor: Option<String>,
     },
-    /// O dono decide uma proposta (Aceitar, Mudar, Cancelar).
+    /// The owner decides a proposal (Accept, Change, Cancel).
     DecidirProposta {
         proposta: String,
         escolha: Escolha,
     },
-    /// Propostas abertas (para o app ao reconectar e para a CLI).
+    /// Open proposals (for the app when it reconnects, and for the CLI).
     ListarPropostas,
-    /// Executa já o que a proposta descreve. Vindo do coordenador, o supervisor registra como proposta.
+    /// Runs at once what the proposal describes. From inside an agent, the supervisor registers it as a proposal.
     Executar {
         proposta: Proposta,
     },
-    /// Recruta o coordenador (um só vivo por vez: se já há um, devolve o dele).
+    /// Recruits the coordinator (only one alive at a time: if there is one, returns its own).
     Coordenador {
         pedido: PedidoRecrutar,
     },
-    /// Testa um adaptador: um agente de prova sobe à parte (fora do canvas) e cada passo do contrato é conferido. A
-    /// resposta é [`CorpoServidor::TesteIniciado`]; os passos chegam como [`CorpoServidor::PassoDoTeste`] e o fim,
-    /// com o custo, como [`CorpoServidor::FimDoTeste`].
+    /// Tests an adapter: a trial agent starts apart (outside the canvas) and each step of the contract is checked.
+    /// The answer is [`CorpoServidor::TesteIniciado`]; the steps come as [`CorpoServidor::PassoDoTeste`] and the end,
+    /// with the cost, as [`CorpoServidor::FimDoTeste`].
     TestarAdaptador {
         adaptador: String,
-        /// Diretório do agente de prova (padrão: uma pasta temporária do supervisor).
+        /// Directory of the trial agent (default: a temporary folder of the supervisor).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dir: Option<String>,
     },
-    /// Para um teste em curso (o agente de prova encerra).
+    /// Stops a test in course (the trial agent ends).
     PararTeste {
         teste: String,
     },
-    /// Convocações em curso (membros recrutados, esperando entrega, entregues).
+    /// Summons in course (members recruited, waiting for a deliverable, delivered).
     ListarConvocacoes,
-    /// Está vivo? Responde `ok`.
+    /// Is it alive? Answers `ok`.
     Ping,
     Tchau,
     #[serde(other)]
@@ -192,7 +192,7 @@ fn sim() -> bool {
     true
 }
 
-/// Mensagem do supervisor: resposta (com o `id` do pedido) ou evento (sem `id`).
+/// Message of the supervisor: answer (with the `id` of the request) or event (without `id`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MensagemServidor {
     pub v: u32,
@@ -203,7 +203,7 @@ pub struct MensagemServidor {
 }
 
 impl MensagemServidor {
-    /// Resposta ao pedido `id`.
+    /// Answer to the request `id`.
     pub fn resposta(id: u64, corpo: CorpoServidor) -> MensagemServidor {
         MensagemServidor {
             v: VERSAO_PROTOCOLO,
@@ -222,7 +222,7 @@ impl MensagemServidor {
     }
 }
 
-/// Código de erro do supervisor.
+/// Error code of the supervisor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CodigoErro {
@@ -239,7 +239,7 @@ pub enum CodigoErro {
     Outro,
 }
 
-/// Resumo de uma sessão.
+/// Summary of a session.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ResumoSessao {
     pub sessao: String,
@@ -250,95 +250,95 @@ pub struct ResumoSessao {
     pub projeto: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub convocacao: Option<String>,
-    /// Sessão do agente (para retomar).
+    /// Session of the agent (to resume it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sessao_agente: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
     pub inicio_ms: i64,
     pub estado: EstadoAgente,
-    /// Em dispensa: encerra neste instante, se não desfizerem.
+    /// Being dismissed: ends at this instant, unless undone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispensando_ate_ms: Option<i64>,
-    /// É o coordenador (a coluna da esquerda; custo separado).
+    /// It is the coordinator (the left column; separate cost).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub coordenador: bool,
-    /// Agente de prova de um teste de adaptador: fica fora do canvas.
+    /// Trial agent of an adapter test: stays outside the canvas.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub teste: bool,
 }
 
-/// Situação de um passo do teste de adaptador.
+/// Situation of a step of the adapter test.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SituacaoPasso {
     Rodando,
     Feito,
     Falhou,
-    /// O adaptador não declara a parte, ou um passo anterior falhou.
+    /// The adapter does not declare the part, or an earlier step failed.
     NaoTestado,
 }
 
-/// Passos do teste, na ordem: iniciou o processo, sinal de pronto, mandou o prompt de prova, leu o estado, leu custo
-/// e contexto.
+/// Steps of the test, in order: started the process, sign of being ready, sent the trial prompt, read the state, read
+/// cost and context.
 pub const PASSOS_DO_TESTE: usize = 5;
 
-/// Um passo do teste de adaptador.
+/// A step of the adapter test.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PassoTeste {
     /// 0 a [`PASSOS_DO_TESTE`] - 1.
     pub indice: u8,
     pub situacao: SituacaoPasso,
-    /// Quanto o passo levou (feito ou falhou).
+    /// How long the step took (done or failed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo_ms: Option<u64>,
-    /// O que foi lido, ou o motivo da falha.
+    /// What was read, or the reason of the failure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detalhe: Option<String>,
-    /// Últimas linhas do terminal de prova, na falha.
+    /// Last lines of the trial terminal, on failure.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ultimas: Vec<String>,
 }
 
-/// Um membro de uma convocação em curso.
+/// A member of a summons in course.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MembroDaConvocacao {
     pub papel: String,
     pub adaptador: String,
-    /// Sessão, quando já recrutado.
+    /// Session, once recruited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sessao: Option<String>,
-    /// Papéis cuja entrega ele espera (os que ainda não entregaram).
+    /// Roles whose deliverable it waits for (those that have not delivered yet).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aguarda: Vec<String>,
-    /// O arquivo de entrega existe e não está vazio.
+    /// The deliverable file exists and is not empty.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entregue: bool,
-    /// Caminho da entrega.
+    /// Path of the deliverable.
     pub entrega: String,
-    /// Não vai nascer sozinho: um papel de que depende encerrou sem entregar, ou o recrutamento falhou.
+    /// Will not be born by itself: a role it depends on ended without delivering, or the recruitment failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bloqueio: Option<String>,
 }
 
-/// Uma convocação de squad em curso, com quem já nasceu e quem espera entrega (`depende_de`).
+/// A squad summons in course, with who was born and who waits for a deliverable (`depende_de`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ResumoConvocacao {
     pub convocacao: String,
     pub squad: String,
-    /// Nome do squad ("Concorrência no hades-core").
+    /// Name of the squad ("Concurrency in hades-core").
     pub nome: String,
     pub revisao: u64,
     pub tarefa: String,
     pub dir: String,
     pub inicio_ms: i64,
-    /// Orçamento declarado no manifesto, em US$.
+    /// Budget declared in the manifest, in US$.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orcamento_usd: Option<f64>,
     pub membros: Vec<MembroDaConvocacao>,
 }
 
-/// Cor de uma célula.
+/// Color of a cell.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cor", content = "valor", rename_all = "snake_case")]
 pub enum Cor {
@@ -348,7 +348,7 @@ pub enum Cor {
     Rgb(u8, u8, u8),
 }
 
-/// Estilo de um pedaço de linha.
+/// Style of a piece of a line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Estilo {
     #[serde(default, skip_serializing_if = "is_padrao")]
@@ -373,7 +373,7 @@ fn is_padrao(c: &Cor) -> bool {
     *c == Cor::Padrao
 }
 
-/// Pedaço de linha com um estilo só.
+/// Piece of a line with a single style.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pedaco {
     pub texto: String,
@@ -387,7 +387,7 @@ pub struct TrechoTela {
     pub sessao: String,
     pub colunas: u16,
     pub linhas: Vec<Vec<Pedaco>>,
-    /// Cursor (linha, coluna) dentro do trecho, quando visível.
+    /// Cursor (line, column) inside the section, when visible.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<(u16, u16)>,
     /// How many scrollback lines there are above the end.
@@ -397,7 +397,7 @@ pub struct TrechoTela {
     pub historico: Vec<Vec<Pedaco>>,
 }
 
-/// Uma proposta aberta.
+/// An open proposal.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PropostaAberta {
     pub id: String,
@@ -407,7 +407,7 @@ pub struct PropostaAberta {
     pub pendencia: Pendencia,
 }
 
-/// Corpo das mensagens do supervisor.
+/// Body of the messages of the supervisor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum CorpoServidor {
@@ -443,7 +443,7 @@ pub enum CorpoServidor {
     Propostas {
         propostas: Vec<PropostaAberta>,
     },
-    /// Resultado de `Executar` (e da proposta aceita): as sessões que nasceram e uma linha para o dono.
+    /// Result of `Executar` (and of an accepted proposal): the sessions that were born and one line for the owner.
     Executado {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sessoes: Vec<String>,
@@ -476,17 +476,17 @@ pub enum CorpoServidor {
         proposta: String,
         escolha: Escolha,
     },
-    /// O app enquadra o alvo (proposta de enquadrar aceita ou `argos frame`).
+    /// The app frames the target (accepted framing proposal, or `argos frame`).
     Enquadrar {
         alvo: AlvoEnquadrar,
     },
-    /// O supervisor descartou mensagens para este cliente (fila cheia): relistar e pedir os trechos de novo.
+    /// The supervisor dropped messages for this client (full queue): list again and ask for the sections again.
     Ressincronizar {
         motivo: String,
     },
-    /// Um arquivo de adaptador mudou: o que foi aplicado (na hora e para os próximos) ou o erro de carga.
+    /// An adapter file changed: what was applied (at once and to the next ones) or the load error.
     AdaptadorRecarregado {
-        /// Id do adaptador (o campo não pode se chamar `id`: é o do envelope).
+        /// Id of the adapter (the field cannot be called `id`: that one is of the envelope).
         adaptador: String,
         mensagem: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -497,12 +497,12 @@ pub enum CorpoServidor {
         teste: String,
         sessao: String,
     },
-    /// Um passo do teste mudou.
+    /// A step of the test changed.
     PassoDoTeste {
         teste: String,
         passo: PassoTeste,
     },
-    /// O teste terminou (passou, falhou ou foi parado); o agente de prova encerra.
+    /// The test finished (passed, failed or was stopped); the trial agent ends.
     FimDoTeste {
         teste: String,
         adaptador: String,
@@ -516,11 +516,11 @@ pub enum CorpoServidor {
     Convocacoes {
         convocacoes: Vec<ResumoConvocacao>,
     },
-    /// Uma convocação mudou (membro nasceu, entregou ou ficou bloqueado).
+    /// A summons changed (a member was born, delivered or got blocked).
     ConvocacaoMudou {
         convocacao: ResumoConvocacao,
     },
-    /// A convocação saiu da lista: todos nasceram e encerraram.
+    /// The summons left the list: everyone was born and ended.
     ConvocacaoTerminou {
         convocacao: String,
     },
@@ -528,7 +528,7 @@ pub enum CorpoServidor {
     Desconhecido,
 }
 
-/// Erro do codec.
+/// Error of the codec.
 #[derive(Debug)]
 pub enum ErroProtocolo {
     Io(io::Error),
@@ -559,25 +559,25 @@ impl fmt::Display for ErroProtocolo {
 
 impl std::error::Error for ErroProtocolo {}
 
-/// Uma linha JSON, com `\n`.
+/// A JSON line, with `\n`.
 pub fn codificar<T: Serialize>(m: &T) -> String {
     let mut s = serde_json::to_string(m).expect("the protocol types serialize");
     s.push('\n');
     s
 }
 
-/// Escreve uma mensagem e dá flush.
+/// Writes a message and flushes.
 pub fn escrever<W: Write, T: Serialize>(w: &mut W, m: &T) -> io::Result<()> {
     w.write_all(codificar(m).as_bytes())?;
     w.flush()
 }
 
-/// Decodifica uma linha.
+/// Decodes a line.
 pub fn decodificar<T: serde::de::DeserializeOwned>(linha: &str) -> Result<T, ErroProtocolo> {
     serde_json::from_str(linha.trim_end_matches(['\n', '\r'])).map_err(ErroProtocolo::Json)
 }
 
-/// Lê a próxima mensagem; `Ok(None)` no fim da conexão. Linha acima de [`LINHA_MAXIMA`] é erro.
+/// Reads the next message; `Ok(None)` at the end of the connection. A line over [`LINHA_MAXIMA`] is an error.
 pub fn ler<R: BufRead, T: serde::de::DeserializeOwned>(
     r: &mut R,
 ) -> Result<Option<T>, ErroProtocolo> {
@@ -614,7 +614,7 @@ pub fn ler<R: BufRead, T: serde::de::DeserializeOwned>(
         .map_err(ErroProtocolo::Json)
 }
 
-/// Dispensas em curso: cada uma tem 5 s para desfazer.
+/// Dismissals in course: each one has 5 s to be undone.
 #[derive(Clone, Debug, Default)]
 pub struct Dispensas {
     pendentes: BTreeMap<String, (String, i64)>,
@@ -622,7 +622,8 @@ pub struct Dispensas {
 }
 
 impl Dispensas {
-    /// Começa a dispensa da sessão; devolve o token e o prazo. Pedir de novo a mesma sessão devolve o mesmo token.
+    /// Starts the dismissal of the session; returns the token and the deadline. Asking again for the same session
+    /// returns the same token.
     pub fn dispensar(&mut self, sessao: &str, agora_ms: i64) -> (String, i64) {
         if let Some((t, (_, ate))) = self.pendentes.iter().find(|(_, (s, _))| s == sessao) {
             return (t.clone(), *ate);
@@ -635,7 +636,7 @@ impl Dispensas {
         (token, ate)
     }
 
-    /// Desfaz, se ainda dá; devolve a sessão.
+    /// Undoes it, if there is still time; returns the session.
     pub fn desfazer(&mut self, token: &str, agora_ms: i64) -> Result<String, CodigoErro> {
         match self.pendentes.get(token) {
             Some((s, ate)) if agora_ms < *ate => {
@@ -648,7 +649,7 @@ impl Dispensas {
         }
     }
 
-    /// Sessões cuja janela venceu: agora encerram de verdade.
+    /// Sessions whose time ran out: now they really end.
     pub fn vencidas(&mut self, agora_ms: i64) -> Vec<String> {
         let (ir, ficar): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pendentes)
             .into_iter()
@@ -657,7 +658,7 @@ impl Dispensas {
         ir.into_iter().map(|(_, (s, _))| s).collect()
     }
 
-    /// Prazo da dispensa da sessão, se está em curso.
+    /// Deadline of the dismissal of the session, if one is in course.
     pub fn prazo(&self, sessao: &str) -> Option<i64> {
         self.pendentes
             .values()
@@ -666,21 +667,21 @@ impl Dispensas {
     }
 }
 
-/// O que fazer depois que o dono decide uma proposta.
+/// What to do after the owner decides a proposal.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DecisaoProposta {
     /// Aceita: executar agora.
     Executar(Proposta),
-    /// Mudar: o texto vai ao coordenador (autor), e a proposta sai da caixa.
+    /// Change: the text goes to the author, and the proposal leaves the box.
     Mudar {
         autor: Option<String>,
         texto: String,
     },
-    /// Cancelada: nada se executa.
+    /// Cancelled: nothing runs.
     Cancelada,
 }
 
-/// Propostas do coordenador esperando o dono. Nada executa antes de "Aceitar".
+/// Proposals waiting for the owner. Nothing runs before "Accept".
 #[derive(Clone, Debug, Default)]
 pub struct Propostas {
     abertas: BTreeMap<String, PropostaAberta>,
@@ -688,7 +689,7 @@ pub struct Propostas {
 }
 
 impl Propostas {
-    /// Registra a proposta e devolve a pendência (tipo proposta, Aceitar recomendado).
+    /// Registers the proposal and returns the request (proposal kind, Accept recommended).
     pub fn propor(
         &mut self,
         proposta: Proposta,
@@ -715,14 +716,14 @@ impl Propostas {
         a
     }
 
-    /// Abertas, da mais antiga à mais nova.
+    /// The open ones, from the oldest to the newest.
     pub fn abertas(&self) -> Vec<&PropostaAberta> {
         let mut v: Vec<_> = self.abertas.values().collect();
         v.sort_by_key(|p| p.pendencia.desde_ms);
         v
     }
 
-    /// Decide a proposta e a tira da caixa.
+    /// Decides the proposal and takes it out of the box.
     pub fn decidir(&mut self, id: &str, escolha: &Escolha) -> Result<DecisaoProposta, CodigoErro> {
         if escolha.tipo() != TipoPendencia::Proposta {
             return Err(CodigoErro::PedidoInvalido);

@@ -1,12 +1,12 @@
-//! Supervisor de sessões (`argos serve`): dono dos PTYs dos agentes, fala com o app e a CLI por socket Unix.
+//! Session supervisor (`argos serve`): owns the PTYs of the agents, and talks to the app and the CLI over a Unix
+//! socket.
 //!
-//! - Um por usuário: o pidfile (`<estado>/argos-serve.pid`) fica com `flock` enquanto o supervisor vive.
-//! - Socket em `<estado>/argos.sock`, só do dono (0600, e o `uid` de quem conecta é conferido).
-//! - Protocolo: `argos_core::protocolo` (JSON por linha, com versão; pedido desconhecido responde erro).
-//! - Sem `--foreground`, sobe uma cópia desacoplada do terminal (`setsid`), com o log em
-//!   `<estado>/argos-serve.log`, e volta quando o socket atende.
-//! - `SIGTERM`/`SIGINT`: encerramento limpo (agentes encerrados com o motivo, `SIGHUP` aos processos). `SIGHUP` é
-//!   ignorado.
+//! - One per user: the pidfile (`<state>/argos-serve.pid`) stays under `flock` while the supervisor lives.
+//! - Socket in `<state>/argos.sock`, only for the owner (0600, and the `uid` of who connects is checked).
+//! - Protocol: `argos_core::protocolo` (JSON by line, with a version; an unknown request gets an error).
+//! - Without `--foreground`, starts a copy detached from the terminal (`setsid`), with the log in
+//!   `<state>/argos-serve.log`, and returns when the socket answers.
+//! - `SIGTERM`/`SIGINT`: clean stop (agents ended with the reason, `SIGHUP` to the processes). `SIGHUP` is ignored.
 
 mod hades;
 mod nucleo;
@@ -35,13 +35,13 @@ use nucleo::{Compartilhado, FILA_CLIENTE, Nucleo, Reply, travar};
 pub use nucleo::agora;
 pub use processo::raiz_projeto;
 
-/// Nome do log do supervisor desacoplado.
+/// Name of the log of the detached supervisor.
 pub const LOG: &str = "argos-serve.log";
 
 /// Como rodar o supervisor.
 pub struct OpcoesServe {
     pub primeiro_plano: bool,
-    /// Uso interno: a cópia desacoplada chama `setsid` ao começar.
+    /// Internal use: the detached copy calls `setsid` when it starts.
     pub desacoplar: bool,
 }
 
@@ -117,7 +117,7 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
     travar(&n).encerrar_tudo();
     // Still answering the socket: whoever is left is inside until the end.
     origin::end_descendants(Duration::from_secs(3));
-    // dá tempo às filas dos clientes de levar o "encerrado"
+    // gives the queues of the clients time to take the "ended"
     std::thread::sleep(Duration::from_millis(200));
     let _ = std::fs::remove_file(caminhos.socket());
     // Still holding the pidfile: the next supervisor only reads the file after this.
@@ -128,7 +128,7 @@ pub fn serve(o: OpcoesServe) -> Result<(), String> {
 
 fn tomar_pidfile(c: &Caminhos) -> Result<hades_core::lock::FlockGuard, String> {
     let p = c.pidfile();
-    // um cliente pode estar conferindo o lock neste instante: tenta por meio segundo
+    // a client may be checking the lock at this moment: tries for half a second
     for _ in 0..10 {
         match hades_core::lock::try_lock(&p) {
             Ok(Some(g)) => {
@@ -159,7 +159,7 @@ fn tomar_pidfile(c: &Caminhos) -> Result<hades_core::lock::FlockGuard, String> {
 }
 
 fn abrir_socket(caminho: &Path) -> Result<UnixListener, String> {
-    // temos o lock do pidfile: um socket que sobrou é de um supervisor morto
+    // we have the lock of the pidfile: a socket left there is of a dead supervisor
     let _ = std::fs::remove_file(caminho);
     let antes = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
     let r = UnixListener::bind(caminho);
@@ -175,7 +175,7 @@ fn abrir_socket(caminho: &Path) -> Result<UnixListener, String> {
     Ok(l)
 }
 
-/// Sobe a cópia desacoplada e espera o socket atender.
+/// Starts the detached copy and waits until the socket answers.
 fn desacoplar(c: &Caminhos) -> Result<(), String> {
     if let argos_sessao::Vida::Vivo { pid } = argos_sessao::vida(c) {
         eprintln!(
@@ -317,7 +317,7 @@ fn atender(s: UnixStream, pid: Option<u32>, n: Compartilhado, state_dir: &Path) 
             Reply::Sent => continue,
             Reply::Close => break,
         };
-        // fora do lock: se este cliente não lê, só ele espera
+        // outside the lock: if this client does not read, only it waits
         if tx.send(Arc::from(protocolo::codificar(&*m))).is_err() {
             break;
         }

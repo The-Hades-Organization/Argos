@@ -1,8 +1,8 @@
-//! `argos squad`: biblioteca, gravar, aposentar e convocar.
+//! `argos squad`: library, save, retire and summon.
 //!
-//! Listar e mostrar leem o disco direto. Salvar e aposentar gravam direto quando é o dono; dentro do coordenador,
-//! salvar vira proposta (o supervisor grava depois do ok) e aposentar é recusado (é da biblioteca, do dono).
-//! Convocar sempre passa pelo supervisor, que recruta os membros.
+//! List and show read the disk directly. Save and retire write directly for the owner; inside an agent, save becomes
+//! a proposal (the supervisor writes after the ok) and retire is refused (it belongs to the library, to the owner).
+//! Summon always goes through the supervisor, which recruits the members.
 
 use argos_core::tr;
 use argos_core::trf;
@@ -161,7 +161,7 @@ fn dir(d: Option<PathBuf>) -> Result<PathBuf, Falha> {
         .map_err(|e| Falha::nova(codigo::NAO_ACHOU, format!("{}: {e}", d.display())))
 }
 
-/// Lê `squad.toml` e `membros/*.md` de uma pasta.
+/// Reads `squad.toml` and `membros/*.md` from a folder.
 pub fn ler_pasta(p: &Path) -> Result<SquadTexto, Falha> {
     let manifesto = std::fs::read_to_string(p.join("squad.toml")).map_err(|e| {
         Falha::nova(

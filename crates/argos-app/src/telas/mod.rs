@@ -1,6 +1,5 @@
-//! As telas da área principal. Cada arquivo guarda o seu estado (dentro de [`crate::estado::EstadoDoApp`]) e
-//! desenha a sua área. Divisão de trabalho: `canvas` (com nó, coluna e decisões) fica com um agente; `recrutar`,
-//! `foco`, `adaptadores`, `vazio_erro`, `squads` e `historico` com outro.
+//! The screens of the main area. Each file keeps its state (inside [`crate::estado::EstadoDoApp`]) and draws its
+//! area.
 
 pub mod adaptadores;
 pub mod canvas;
@@ -19,19 +18,20 @@ use crate::acoes::*;
 use crate::app::Argos;
 use crate::estado::Area;
 
-/// O que as telas leem ao abrir a janela (tudo fora da thread de UI): o que o foco lembra, os adaptadores e o
-/// work root. Com `ARGOS_DEMO_TELAS=<cenário>`, carrega a demo das telas no próximo quadro.
+/// What the screens read when the window opens (all outside the UI thread): what focus remembers, the adapters and
+/// the work root. With `ARGOS_DEMO_TELAS=<scenario>`, loads the demo of the screens in the next frame.
 pub fn iniciar(cx: &mut Context<Argos>) {
     foco::carregar_lembrado(cx);
     let pedido = std::env::var("ARGOS_DEMO_TELAS").ok();
-    // `fonte-<área>` abre a área sobre a fonte de verdade (a do `--demo`), sem a demo das telas: para conferir a ponte.
+    // `fonte-<area>` opens the area over the real source (that of `--demo`), without the demo of the screens: to
+    // check the bridge.
     let area_da_fonte = pedido
         .as_deref()
         .and_then(|c| c.strip_prefix("fonte-"))
         .map(str::to_owned);
     let cenario = pedido.filter(|_| area_da_fonte.is_none());
     if cenario.is_none() {
-        // O retrato da fonte chega às telas a cada mudança; as faixas do sistema são da moldura.
+        // The picture of the source reaches the screens at each change; the system strips belong to the frame.
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |a, cx| {
                 cx.observe_self(ponte::sincronizar).detach();
@@ -79,8 +79,8 @@ pub fn iniciar(cx: &mut Context<Argos>) {
     }
 }
 
-/// Liga as teclas das telas (Recrutar, foco, Adaptadores, Squads) na raiz da janela. Vem antes dos ouvintes da
-/// moldura: o que a tela não usa segue adiante com `cx.propagate()`.
+/// Connects the keys of the screens (Recruit, focus, Adapters, Squads) to the root of the window. Comes before the
+/// listeners of the frame: what the screen does not use goes on with `cx.propagate()`.
 pub fn ligar_acoes(raiz: Stateful<Div>, cx: &mut Context<Argos>) -> Stateful<Div> {
     raiz.on_key_down(
         cx.listener(|a: &mut Argos, ev: &gpui::KeyDownEvent, window, cx| {

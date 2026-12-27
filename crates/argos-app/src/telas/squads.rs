@@ -1,8 +1,8 @@
-//! Squads como planta no quadro: a proposta do coordenador aparece tracejada, com cabos rotulados pelo que passa de
-//! um papel para o outro; a paleta flutuante (`S`) mostra a biblioteca global e do projeto com as últimas
-//! convocações; soltar um squad (`Enter` na paleta, segundo clique ou arrastar da paleta ao quadro) pede a tarefa
-//! num balão com o custo estimado; convocado, o squad recolhe numa faixa que desdobra com `F`. Editar pede ao
-//! coordenador uma proposta (que volta com a diferença) e Aposentar tira o squad da paleta.
+//! Squads as a plan on the board: the coordinator's proposal appears dashed, with cables labelled by what goes from
+//! one role to the other; the floating palette (`S`) shows the global and the project library with the last summons;
+//! dropping a squad (`Enter` in the palette, second click or dragging it to the board) asks for the task in a balloon
+//! with the estimated cost; once summoned, the squad collapses into a strip that unfolds with `F`. Edit asks the
+//! coordinator for a proposal (which comes back with the difference) and Retire takes the squad out of the palette.
 
 pub mod modelo;
 
@@ -34,12 +34,12 @@ use crate::estado::{Area, EstadoDoApp};
 use crate::modelo::{EstadoDoPapel, FaixaVm, PaletaDeSquadsVm, TomDaFaixa, VazioVm};
 use crate::tema::{Tema, tema, tipo};
 
-/// O pedaço do estado do app que é dos Squads.
+/// The piece of the state of the app that belongs to Squads.
 #[derive(Clone, Debug, Default)]
 pub struct EstadoDosSquads {
     pub paleta: PaletaDeSquadsVm,
     pub paleta_aberta: bool,
-    /// Ids na ordem da paleta.
+    /// Ids in the order of the palette.
     pub ids: Vec<String>,
     pub biblioteca: Vec<EntradaBiblioteca>,
     pub passadas: Vec<ConvocacaoPassada>,
@@ -47,11 +47,11 @@ pub struct EstadoDosSquads {
     pub selecionado: Option<String>,
     pub fase: Option<Fase>,
     pub carregado: bool,
-    /// Pasta da raiz do projeto (para os squads do projeto e a worktree).
+    /// Root folder of the project (for the squads of the project and the worktree).
     pub raiz: Option<PathBuf>,
     pub entrada_busca: Option<Entity<InputState>>,
     pub entrada_tarefa: Option<Entity<InputState>>,
-    /// Aviso curto depois de aposentar, recusar ou falhar ao gravar.
+    /// Short notice after retiring, declining or failing to save.
     pub aviso: Option<FaixaVm>,
 }
 
@@ -100,8 +100,8 @@ impl EstadoDosSquads {
     }
 }
 
-/// Lê a biblioteca e o histórico fora da thread de UI. Fora da demo das telas, os dois vêm da fonte
-/// (`ponte::sincronizar`).
+/// Reads the library and the history outside the UI thread. Outside the demo of the screens, both come from the
+/// source (`ponte::sincronizar`).
 pub fn carregar(cx: &mut Context<Argos>) {
     if !crate::telas::ponte::demo() {
         return;
@@ -132,7 +132,7 @@ pub fn carregar(cx: &mut Context<Argos>) {
     .detach();
 }
 
-/// Pontos da grade do quadro, a cada 24 px.
+/// Dots of the grid of the board, every 24 px.
 fn grade(cor: gpui::Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),
@@ -271,7 +271,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             }
         }
     }
-    // A planta passa da largura na janela estreita: o quadro rola nos dois sentidos em vez de cortar papéis.
+    // The plan is wider than a narrow window: the board scrolls both ways instead of cutting roles.
     area = area.child(
         div()
             .id("squads-conteudo")
@@ -280,7 +280,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             .overflow_scroll()
             .child(conteudo),
     );
-    // Soltar um squad arrastado da paleta em qualquer ponto do quadro: o mesmo que o segundo clique.
+    // Dropping a squad dragged from the palette anywhere on the board: the same as the second click.
     let realce = t.tint_hover;
     area = area
         .drag_over::<SquadArrastado>(move |st, _, _, _| st.bg(realce))
@@ -295,7 +295,7 @@ pub fn render(estado: &EstadoDoApp, _: &mut Window, cx: &mut Context<Argos>) -> 
             }),
         );
 
-    // Balão da tarefa, embaixo no meio.
+    // Task balloon, at the bottom in the middle.
     if let Some(id) = fase.id()
         && let Some(m) = s.manifesto(id)
         && let Some(vm) = balao(
@@ -492,7 +492,7 @@ fn paleta_flutuante(s: &EstadoDosSquads, t: &Tema, cx: &mut Context<Argos>) -> A
                     let s = &mut a.estado.squads;
                     let id = s.ids.get(i).cloned();
                     if id.is_some() && id == s.selecionado {
-                        // Segundo clique no escolhido: solta no quadro.
+                        // Second click on the chosen one: drops it on the board.
                         soltar(a, window, cx);
                     } else {
                         s.selecionado = id;
@@ -584,7 +584,7 @@ fn garantir_entradas(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>
     }
 }
 
-/// `S`: abre ou fecha a paleta.
+/// `S`: opens or closes the palette.
 pub fn alternar_paleta(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     if a.estado.area != Area::Squads {
         a.estado.area = Area::Squads;
@@ -610,7 +610,7 @@ pub fn alternar_paleta(a: &mut Argos, window: &mut Window, cx: &mut Context<Argo
     cx.notify();
 }
 
-/// Solta o escolhido no quadro: a planta tracejada em "A recrutar" e o balão da tarefa.
+/// Drops the chosen one on the board: the dashed plan in "To recruit" and the task balloon.
 pub fn soltar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     let s = &mut a.estado.squads;
     let Some(id) = s.selecionado.clone() else {
@@ -643,7 +643,7 @@ pub fn soltar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     cx.notify();
 }
 
-/// `Enter`: na paleta solta o escolhido; na proposta aprova; com o balão convoca.
+/// `Enter`: in the palette, drops the chosen one; on a proposal, approves; with the balloon, summons.
 pub fn enter(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> bool {
     if a.estado.area != Area::Squads {
         return false;
@@ -666,7 +666,7 @@ pub fn enter(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> boo
     }
 }
 
-/// `Esc`: fecha a paleta; senão tira do quadro o squad solto.
+/// `Esc`: closes the palette; otherwise takes the dropped squad off the board.
 pub fn esc(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     let s = &mut a.estado.squads;
     if s.paleta_aberta {
@@ -681,14 +681,14 @@ pub fn esc(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     false
 }
 
-/// `F`: recolhe ou desdobra o convocado.
+/// `F`: collapses or unfolds the summoned one.
 pub fn dobrar(a: &mut Argos, cx: &mut Context<Argos>) {
     if a.estado.area == Area::Squads && a.estado.squads.fase_mut().dobrar() {
         cx.notify();
     }
 }
 
-/// `↑ ↓` na paleta.
+/// `↑ ↓` in the palette.
 pub fn mover(a: &mut Argos, passo: i32, cx: &mut Context<Argos>) -> bool {
     if a.estado.area != Area::Squads || !a.estado.squads.paleta_aberta {
         return false;
@@ -698,7 +698,7 @@ pub fn mover(a: &mut Argos, passo: i32, cx: &mut Context<Argos>) -> bool {
     true
 }
 
-/// Aprovar a proposta: grava o squad (fora da thread de UI) e solta no quadro esperando a tarefa.
+/// Approve the proposal: saves the squad (outside the UI thread) and drops it on the board waiting for the task.
 pub fn aprovar(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     let Fase::Proposta { id, .. } = a.estado.squads.fase().clone() else {
         return false;
@@ -707,7 +707,7 @@ pub fn aprovar(a: &mut Argos, cx: &mut Context<Argos>) -> bool {
     true
 }
 
-/// Recusar a proposta: some do quadro e o coordenador fica sabendo.
+/// Decline the proposal: leaves the board, and the coordinator is told.
 pub fn recusar(a: &mut Argos, cx: &mut Context<Argos>) {
     let Fase::Proposta { id, .. } = a.estado.squads.fase().clone() else {
         return;
@@ -717,7 +717,7 @@ pub fn recusar(a: &mut Argos, cx: &mut Context<Argos>) {
     cx.notify();
 }
 
-/// Editar: pede ao coordenador uma versão nova; ela volta como proposta, com o que mudou marcado.
+/// Edit: asks the coordinator for a new version; it comes back as a proposal, with what changed marked.
 pub fn editar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     let Some(id) = a.estado.squads.fase().id().map(str::to_owned) else {
         return;
@@ -736,7 +736,7 @@ pub fn editar(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) {
     );
 }
 
-/// Aposentar o squad solto: sai da paleta (o arquivo fica, com `estado = "aposentado"`).
+/// Retire the dropped squad: leaves the palette (the file stays, with `estado = "aposentado"`).
 pub fn aposentar(a: &mut Argos, cx: &mut Context<Argos>) {
     let Some(id) = a.estado.squads.fase().id().map(str::to_owned) else {
         return;
@@ -783,7 +783,7 @@ pub fn aposentar(a: &mut Argos, cx: &mut Context<Argos>) {
     .detach();
 }
 
-/// Mostra uma proposta de squad (vinda do coordenador).
+/// Shows a squad proposal (from the coordinator).
 pub fn mostrar_proposta(
     a: &mut Argos,
     id: &str,
@@ -802,7 +802,7 @@ pub fn mostrar_proposta(
     cx.notify();
 }
 
-/// A convocação subiu: a faixa aparece, recolhida.
+/// The summons worked: the strip appears, collapsed.
 pub fn convocado(a: &mut Argos, convocacao: &str, cx: &mut Context<Argos>) {
     let s = &mut a.estado.squads;
     let Fase::Convocando { id, .. } = s.fase().clone() else {
@@ -822,7 +822,7 @@ pub fn convocado(a: &mut Argos, convocacao: &str, cx: &mut Context<Argos>) {
     cx.notify();
 }
 
-/// A convocação falhou: o balão volta com o motivo e "Tentar de novo".
+/// The summons failed: the balloon comes back with the reason and "Try again".
 pub fn falhou(a: &mut Argos, motivo: &str, cx: &mut Context<Argos>) {
     let s = &mut a.estado.squads;
     if let Fase::Convocando { id, tarefa } = s.fase().clone() {
@@ -835,7 +835,7 @@ pub fn falhou(a: &mut Argos, motivo: &str, cx: &mut Context<Argos>) {
     }
 }
 
-/// Some o aviso depois de um tempo.
+/// Takes the notice away after a while.
 pub fn limpar_aviso_depois(cx: &mut Context<Argos>) {
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(Duration::from_secs(8)).await;
