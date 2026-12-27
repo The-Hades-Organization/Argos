@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 The app and the CLI are now in English, with Brazilian Portuguese to choose. See [Upgrading from 0.2.0](#upgrading-from-020).
 
 ### Added
@@ -65,6 +67,7 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/The-Hades-Organization/Argos/tree/v0.1.0
