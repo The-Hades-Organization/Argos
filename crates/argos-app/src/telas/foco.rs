@@ -510,8 +510,11 @@ fn controle_de_troca(
     match a.motivo_sem_troca() {
         Some(m) => b = b.desativado(m),
         None => {
-            b = b.ao_clicar(cx.listener(|ar: &mut Argos, _, _, cx| {
+            b = b.ao_clicar(cx.listener(|ar: &mut Argos, _, window, cx| {
                 abrir_menu_de_troca(ar, cx);
+                // The arrows and Enter are of the menu now, also when the button was pressed by keyboard.
+                let root = gpui::Focusable::focus_handle(ar, cx);
+                window.focus(&root, cx);
             }))
         }
     }

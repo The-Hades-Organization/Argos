@@ -535,10 +535,13 @@ impl Nucleo {
             CorpoPedido::MandarPrompt { sessao, .. }
                 if inside.is_some() && !g.takes_prompts(&sessao) =>
             {
-                Err(so_o_dono(tr(
-                    "write to an agent that is starting or waiting for an answer",
-                    "escrever a um agente que está iniciando ou espera resposta",
-                )))
+                Err(falha(
+                    CodigoErro::PedidoInvalido,
+                    tr(
+                        "That agent is starting or has a request for the owner; try again when it is working or idle",
+                        "Esse agente está iniciando ou tem um pedido para o dono; tente de novo quando ele estiver trabalhando ou ocioso",
+                    ),
+                ))
             }
             CorpoPedido::MandarPrompt { sessao, texto } => g.mandar_prompt(&sessao, &texto),
             CorpoPedido::Escrever { sessao, bytes } => match inside {
