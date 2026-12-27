@@ -85,7 +85,8 @@ argos-app --demo          # fake data, no supervisor or agents: for getting to k
 - **Settings** (at the foot of the rail) has the theme, the motion, the coordinator's adapter, a daily cost limit, which
   only warns in the status bar, and the language. **Up**/**Down** move between rows and **Left**/**Right** change the
   choice, applied and saved at once in `<state>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`,
-  `ARGOS_MOVIMENTO=0` and `ARGOS_LANG` win over the file.
+  `ARGOS_MOVIMENTO=0` and `ARGOS_LANG` win over the file (in the supervisor, the file wins over
+  `ARGOS_LANG`).
 
 The canvas is stored in `<Argos state>/canvas.json` (with the last good copy next to it) and the history in
 `<state>/historico.jsonl`. Folders: `ARGOS_CONFIG_DIR` (default `~/.config/argos`) and `ARGOS_STATE_DIR` (default

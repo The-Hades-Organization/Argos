@@ -84,7 +84,7 @@ argos-app --demo          # dados de mentira, sem supervisor nem agentes: para c
 - **Configuração** (no pé do trilho) tem o tema, o movimento, o adaptador do coordenador, um limite de custo por dia,
   que só avisa na barra de estado, e o idioma. **↑**/**↓** andam pelas linhas e **←**/**→** trocam a escolha, que vale e é gravada na
   hora em `<estado>/preferencias.json`. `--theme`, `ARGOS_COORDENADOR`, `ARGOS_MOVIMENTO=0` e `ARGOS_LANG` vencem o
-  arquivo.
+  arquivo (no supervisor, o arquivo vence `ARGOS_LANG`).
 
 O canvas fica em `<estado do Argos>/canvas.json` (com a última cópia boa ao lado) e o histórico em
 `<estado>/historico.jsonl`. Pastas: `ARGOS_CONFIG_DIR` (padrão `~/.config/argos`) e `ARGOS_STATE_DIR` (padrão

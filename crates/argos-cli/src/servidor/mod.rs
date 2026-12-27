@@ -48,6 +48,7 @@ pub struct OpcoesServe {
 pub fn serve(o: OpcoesServe) -> Result<(), String> {
     let env = Env::from_process();
     let caminhos = Caminhos::do_ambiente(&env);
+    argos_core::lang::load_shared(&env, &caminhos.preferencias());
     caminhos.garantir().map_err(|e| {
         trf!(
             "could not create {}: {e}",
