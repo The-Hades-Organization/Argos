@@ -11,9 +11,8 @@ mod gravar;
 use crate::lang::tr;
 use crate::trf;
 pub use convocacao::{
-    Convocacao, KIND_CONVOCACAO, MembroConvocado, PedidoConvocacao, estourou_orcamento,
-    evento_convocacao, novo_id_convocacao, ordem_topologica, pasta_convocacoes,
-    planejar_convocacao, preencher_brief,
+    Convocacao, KIND_CONVOCACAO, MembroConvocado, PedidoConvocacao, evento_convocacao,
+    novo_id_convocacao, ordem_topologica, pasta_convocacoes, planejar_convocacao, preencher_brief,
 };
 pub use gravar::{SquadTexto, aposentar, assinatura, conferir_edicao, gravar_squad};
 

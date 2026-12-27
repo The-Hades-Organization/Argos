@@ -332,7 +332,7 @@ pub struct ResumoConvocacao {
     pub tarefa: String,
     pub dir: String,
     pub inicio_ms: i64,
-    /// Budget declared in the manifest, in US$.
+    /// Budget declared in the manifest, in US$. Clients show it; nothing enforces it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orcamento_usd: Option<f64>,
     pub membros: Vec<MembroDaConvocacao>,

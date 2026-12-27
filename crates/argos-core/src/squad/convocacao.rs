@@ -10,7 +10,6 @@ use hades_core::journal::{JournalEvent, Source, SourceFields, event_of_source, i
 use serde::{Deserialize, Serialize};
 
 use super::{ErroSquad, EstadoSquad, Membro, Squad};
-use crate::estado::{Escolha, Opcao, Pendencia, TipoPendencia};
 use crate::proposta::{Escopo, PedidoRecrutar};
 
 /// `kind` do diário para convocações.
@@ -241,40 +240,6 @@ pub fn evento_convocacao(c: &Convocacao, custo_usd: Option<f64>, agora_ms: i64) 
     )
 }
 
-/// Passou do orçamento: pendência para o dono (Continuar ou Dispensar o squad).
-pub fn estourou_orcamento(c: &Convocacao, custo_usd: f64, agora_ms: i64) -> Option<Pendencia> {
-    let o = c.orcamento?;
-    if custo_usd <= o {
-        return None;
-    }
-    let br = |v: f64| decimal(v, 2);
-    let mut p = Pendencia::padrao(
-        format!("orcamento-{}", c.id),
-        TipoPendencia::Pergunta,
-        trf!(
-            "The summons {} went over its budget: US$ {} of US$ {}",
-            "A convocação {} passou do orçamento: US$ {} de US$ {}",
-            c.id,
-            br(custo_usd),
-            br(o)
-        ),
-        agora_ms,
-        false,
-    );
-    p.opcoes = vec![
-        Opcao {
-            rotulo: tr("Go on", "Continuar").into(),
-            escolha: Escolha::Opcao(1),
-        },
-        Opcao {
-            rotulo: tr("Dismiss the squad", "Dispensar o squad").into(),
-            escolha: Escolha::Opcao(2),
-        },
-    ];
-    p.aceita_texto = false;
-    Some(p)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,10 +315,7 @@ mod tests {
         };
         assert!(planejar_convocacao(&s, &pedido, d.path(), "c", &["claude-code"]).is_err());
         let c = planejar_convocacao(&s, &pedido, d.path(), "c", &["claude-code", "codex"]).unwrap();
-        assert!(estourou_orcamento(&c, 5.0, 0).is_none());
-        let p = estourou_orcamento(&c, 5.01, 0).unwrap();
-        assert!(p.resumo.contains("US$ 5,01 de US$ 5,00"));
-        assert_eq!(p.opcoes.len(), 2);
+        assert_eq!(c.orcamento, Some(5.0));
         s.manifesto.estado = EstadoSquad::Aposentado;
         assert!(
             planejar_convocacao(&s, &pedido, d.path(), "c", &["claude-code", "codex"]).is_err()
