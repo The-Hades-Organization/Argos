@@ -298,8 +298,10 @@ fn cabecalho(
                 .peso(600.0)
                 .text_color(cor_nome)
                 .child(SharedString::from(a.nome.clone())),
-        )
-        .child(
+        );
+    // A narrow window keeps the name and the state: the type and the project give their place.
+    if largo {
+        esq = esq.child(
             div()
                 .flex_shrink_1()
                 .min_w_0()
@@ -312,11 +314,13 @@ fn cabecalho(
                 })
                 .child(SharedString::from(a.tipo_e_projeto())),
         );
+    }
     let mut estado_ag = a.estado.clone();
     if let Some((motivo, _)) = &a.encerrado {
         estado_ag = crate::modelo::EstadoDoAgente::new(Estado::Encerrado).com(motivo.clone());
     }
-    // A narrow window has no room for the complement: the word alone is better than a cut sentence.
+    // A narrow window has no room for the complement: the word alone is better than a cut sentence, and the
+    // footer has the reason of an ended agent.
     if !largo {
         estado_ag.complemento = None;
     }
@@ -334,10 +338,7 @@ fn cabecalho(
     } else {
         esq = esq.child(
             div()
-                .when(largo, |d| d.flex_none())
-                .when(!largo, |d| {
-                    d.flex_shrink_1().min_w(px(80.0)).overflow_hidden()
-                })
+                .flex_none()
                 .ml(px(4.0))
                 .child(IndicadorDeEstado::new("foco-estado", &estado_ag)),
         );
@@ -930,14 +931,14 @@ fn pe_do_terminal(
         },
     ));
     p = p.child(div().flex_1());
-    if let Some((_, hora)) = &a.encerrado {
+    if let Some((motivo, hora)) = &a.encerrado {
         return p
             .child(
                 div()
                     .font_family(fonte::SANS)
                     .child(SharedString::from(trf!(
-                        "Read only · the process exited at {hora}",
-                        "Só leitura · o processo saiu às {hora}"
+                        "Read only · {motivo} · the process exited at {hora}",
+                        "Só leitura · {motivo} · o processo saiu às {hora}"
                     ))),
             )
             .into_any_element();

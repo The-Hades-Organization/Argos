@@ -503,7 +503,7 @@ pub fn faixas_com_acao(m: &ModeloDoApp) -> Vec<FaixaDoSistema> {
                     .to_owned(),
                     (_, 0) => tr(
                         "They resume their sessions where they stopped. ",
-                        "Retomam a sessão onde parou. ",
+                        "Retomam a sessão onde pararam. ",
                     )
                     .to_owned(),
                     (0, _) => tr(
