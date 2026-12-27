@@ -176,7 +176,7 @@ impl RenderOnce for ItemDaPaleta {
                 );
                 let s = match uso {
                     UsoDoSquad::Convocado(s) | UsoDoSquad::Aposentado(s) => s.clone(),
-                    _ => "proposta".to_owned(),
+                    _ => tr("proposal", "proposta").to_owned(),
                 };
                 c = c.child(mono(s, t.text_muted));
             }
@@ -209,7 +209,7 @@ fn convocacoes(vm: &PaletaDeSquadsVm, t: &Tema, ao_historico: Option<AoClicar>) 
                 .items_start()
                 .child(
                     div()
-                        .w(px(34.0))
+                        .w(px(44.0))
                         .flex_none()
                         .mono(11.0, 16.0)
                         .text_color(t.text_muted)

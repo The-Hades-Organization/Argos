@@ -1,5 +1,5 @@
-//! Os comandos da CLI e o que eles têm em comum: falha com código de saída, conexão com o supervisor, achar um
-//! agente pelo nome ou pelo id, e formatar para gente.
+//! The commands of the CLI and what they share: failure with an exit code, connection to the supervisor, finding an
+//! agent by name or id, and formatting for people.
 
 pub mod adaptadores;
 pub mod agentes;
@@ -20,21 +20,21 @@ use argos_core::estado::Estado;
 use argos_core::protocolo::{CodigoErro, CorpoPedido, CorpoServidor, ResumoSessao, TipoCliente};
 use argos_sessao::{Conexao, ErroCliente};
 
-/// Códigos de saída (0 é sucesso).
+/// Exit codes (0 is success).
 pub mod codigo {
-    /// Falha inesperada (disco, erro interno do supervisor).
+    /// Unexpected failure (disk, internal error of the supervisor).
     pub const FALHA: i32 = 1;
-    /// Uso inválido (argumentos; o `clap` também usa 2).
+    /// Invalid use (arguments; `clap` uses 2 too).
     pub const USO: i32 = 2;
-    /// Supervisor fora: não está rodando, não responde ou não subiu.
+    /// No supervisor: not running, not answering or did not start.
     pub const SUPERVISOR: i32 = 3;
-    /// Não achou o agente, a pendência, a proposta, o adaptador ou o squad.
+    /// Did not find the agent, the request, the proposal, the adapter or the squad.
     pub const NAO_ACHOU: i32 = 4;
-    /// Recusado: o adaptador não declara, a janela venceu, o pedido não vale agora, só o dono pode.
+    /// Refused: the adapter does not declare it, too late, not valid now, or only the owner can.
     pub const RECUSADO: i32 = 5;
 }
 
-/// Falha de um comando: o código de saída e a mensagem.
+/// Failure of a command: the exit code and the message.
 #[derive(Debug)]
 pub struct Falha {
     pub codigo: i32,
@@ -129,7 +129,7 @@ pub fn inside_an_agent() -> bool {
         .unwrap_or_else(|| std::env::var_os(argos_sessao::ENV_SESSAO).is_some())
 }
 
-/// Texto do argumento; `-` lê a entrada padrão.
+/// Text of the argument; `-` reads the standard input.
 pub fn texto_ou_stdin(t: &str) -> Result<String, Falha> {
     if t != "-" {
         return Ok(t.to_owned());
@@ -147,7 +147,7 @@ pub fn texto_ou_stdin(t: &str) -> Result<String, Falha> {
     Ok(s.trim_end_matches('\n').to_owned())
 }
 
-/// As sessões do supervisor.
+/// The sessions of the supervisor.
 pub fn sessoes(c: &mut Conexao) -> Result<Vec<ResumoSessao>, Falha> {
     match c.pedir(CorpoPedido::ListarSessoes)? {
         CorpoServidor::Sessoes { sessoes } => Ok(sessoes),
@@ -165,7 +165,8 @@ pub fn inesperada(c: &CorpoServidor) -> Falha {
     )
 }
 
-/// Acha um agente: id exato, nome exato (sem caixa), começo do id ou começo do nome. Com empate, vale o vivo.
+/// Finds an agent: exact id, exact name (any case), beginning of the id or beginning of the name. On a tie, the live
+/// one.
 pub fn achar<'a>(lista: &'a [ResumoSessao], q: &str) -> Result<&'a ResumoSessao, Falha> {
     let q = q.trim();
     let ql = q.to_lowercase();
@@ -210,7 +211,7 @@ pub fn achar<'a>(lista: &'a [ResumoSessao], q: &str) -> Result<&'a ResumoSessao,
     ))
 }
 
-/// Conecta (sem subir) e acha o agente.
+/// Connects (without starting one) and finds the agent.
 pub fn conectar_e_achar(q: &str, subir: bool) -> Result<(Conexao, ResumoSessao), Falha> {
     let mut c = conectar(subir)?;
     let l = sessoes(&mut c)?;
@@ -234,7 +235,7 @@ pub fn dolares(v: f64) -> String {
     format!("US$ {}", argos_core::decimal(v, 2))
 }
 
-/// A palavra do estado, com a pendência e "(inferido)".
+/// The word of the state, with the request and "(inferred)".
 pub fn palavra_do_estado(e: &argos_core::estado::EstadoAgente) -> String {
     let mut p = e.estado.palavra().to_owned();
     if let Estado::EsperandoVoce { pendencia } = &e.estado {
@@ -249,7 +250,7 @@ pub fn palavra_do_estado(e: &argos_core::estado::EstadoAgente) -> String {
     p
 }
 
-/// Tabela de texto simples: colunas alinhadas, a última livre.
+/// Plain text table: aligned columns, the last one free.
 pub fn tabela(cabecalho: &[&str], linhas: &[Vec<String>]) -> String {
     let n = cabecalho.len();
     let mut larg: Vec<usize> = cabecalho.iter().map(|c| c.chars().count()).collect();

@@ -1,4 +1,4 @@
-//! Conexão síncrona com o supervisor: um pedido, a resposta dele; os eventos que chegam no meio ficam guardados.
+//! Synchronous connection to the supervisor: a request, its answer; the events that come in between are kept.
 
 use argos_core::tr;
 use argos_core::trf;
@@ -16,21 +16,21 @@ use argos_core::protocolo::{
 
 use crate::vida::{Vida, vida};
 
-/// Por que o pedido não deu certo.
+/// Why the request did not work.
 #[derive(Debug)]
 pub enum ErroCliente {
-    /// Não há supervisor vivo.
+    /// There is no live supervisor.
     SemSupervisor,
-    /// Há um supervisor vivo, mas ele não atendeu ou não respondeu no prazo.
+    /// There is a live supervisor, but it did not take the connection or did not answer in time.
     NaoResponde(String),
-    /// O supervisor caiu no meio da conversa.
+    /// The supervisor went down in the middle of the conversation.
     Caiu,
-    /// O supervisor respondeu com erro.
+    /// The supervisor answered with an error.
     Servidor {
         codigo: CodigoErro,
         mensagem: String,
     },
-    /// Mensagem fora do protocolo.
+    /// Message outside the protocol.
     Protocolo(String),
 }
 
@@ -81,7 +81,7 @@ fn de_io(e: io::Error) -> ErroCliente {
     }
 }
 
-/// Leitor de linhas com o resto guardado entre leituras: um prazo que vence no meio de uma linha não perde nada.
+/// Line reader that keeps the rest between readings: a deadline in the middle of a line loses nothing.
 pub(crate) struct Linhas {
     s: UnixStream,
     resto: Vec<u8>,
@@ -92,7 +92,7 @@ impl Linhas {
         self.s.set_read_timeout(None)
     }
 
-    /// A próxima mensagem. Linha que não decodifica (tipo conhecido com campo mudado) é pulada.
+    /// The next message. A line that does not decode (known type with a changed field) is skipped.
     pub(crate) fn proxima(&mut self) -> Result<MensagemServidor, ErroCliente> {
         loop {
             while let Some(i) = self.resto.iter().position(|b| *b == b'\n') {
@@ -116,14 +116,14 @@ impl Linhas {
     }
 }
 
-/// Conexão síncrona.
+/// Synchronous connection.
 pub struct Conexao {
     leitor: Linhas,
     escritor: UnixStream,
     proximo_id: u64,
-    /// Pid do supervisor.
+    /// Pid of the supervisor.
     pub pid: u32,
-    /// Versão do protocolo do supervisor.
+    /// Protocol version of the supervisor.
     pub versao: u32,
     /// The supervisor places this process inside an agent. `None`: it does not say.
     pub inside: Option<bool>,
@@ -131,7 +131,7 @@ pub struct Conexao {
 }
 
 impl Conexao {
-    /// Conecta e se apresenta. `prazo` vale para cada leitura e escrita.
+    /// Connects and introduces itself. `prazo` holds for each read and write.
     pub fn conectar(
         c: &Caminhos,
         cliente: TipoCliente,
@@ -179,12 +179,12 @@ impl Conexao {
         }
     }
 
-    /// Muda o prazo das leituras (`None`: espera sem prazo).
+    /// Changes the deadline of the reads (`None`: waits without one).
     pub fn definir_prazo(&self, prazo: Option<Duration>) -> Result<(), ErroCliente> {
         self.leitor.s.set_read_timeout(prazo).map_err(de_io)
     }
 
-    /// Manda um pedido sem esperar a resposta; devolve o id.
+    /// Sends a request without waiting for the answer; returns the id.
     pub fn enviar(&mut self, corpo: CorpoPedido) -> Result<u64, ErroCliente> {
         let id = self.proximo_id;
         self.proximo_id += 1;
@@ -216,7 +216,7 @@ impl Conexao {
         }
     }
 
-    /// O próximo evento empurrado (os guardados primeiro). `Ok(None)` quando o prazo de leitura passa sem nada.
+    /// The next pushed event (the kept ones first). `Ok(None)` when the read deadline passes with nothing.
     pub fn proximo_evento(&mut self) -> Result<Option<CorpoServidor>, ErroCliente> {
         if let Some(e) = self.eventos.pop_front() {
             return Ok(Some(e));
@@ -231,7 +231,7 @@ impl Conexao {
         }
     }
 
-    /// Separa a conexão para um leitor em outra thread.
+    /// Splits the connection for a reader in another thread.
     pub(crate) fn partes(self) -> (Linhas, UnixStream) {
         (self.leitor, self.escritor)
     }

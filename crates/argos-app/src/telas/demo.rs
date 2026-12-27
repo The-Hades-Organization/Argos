@@ -73,7 +73,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
                     tr("Review PR 12 of hades-core and point out what breaks the journal's concurrency.", "Revise a PR 12 do hades-core e aponte o que quebra a concorrência do diário.")
                         .into(),
                 ),
-                quando: Quando::Hoje("13h40".into()),
+                quando: Quando::Hoje(tr("13:40", "13h40").into()),
                 ordem: 30,
             },
             AgenteAnterior {
@@ -82,7 +82,7 @@ fn dados_do_lancador(a: &Argos, com_anteriores: bool) -> DadosDoLancador {
                 diretorio: "~/Documentos/The-Hades-Organization/Argos".into(),
                 modelo: Some("sonnet · high".into()),
                 prompt: Some(tr("Investigate why the lock is not released when its owner dies.", "Investigue por que o lock não libera quando o dono morre.").into()),
-                quando: Quando::Hoje("11h02".into()),
+                quando: Quando::Hoje(tr("11:02", "11h02").into()),
                 ordem: 20,
             },
             AgenteAnterior {
@@ -119,8 +119,10 @@ fn agentes_do_foco() -> Vec<AgenteEmFoco> {
     };
     let mut sessao = dados::sessao();
     sessao.modelo = Some("sonnet · high".into());
+    sessao.squad = Some(tr("Concurrency in hades-core", "Concorrência no hades-core").into());
     let mut det = dados::detalhes();
     det.modelo = Some("sonnet · high".into());
+    det.squad = sessao.squad.clone();
     vec![
         AgenteEmFoco {
             id: "autor".into(),
@@ -580,7 +582,7 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
                     if let Some(x) = e.foco.agentes.iter_mut().find(|x| x.id == "autor") {
                         x.encerrado = Some((
                             tr("dismissed from the CLI", "dispensado pela CLI").into(),
-                            "14h52".into(),
+                            tr("14:52", "14h52").into(),
                         ));
                         x.estado = EstadoDoAgente::new(Estado::Encerrado);
                         x.pendencia = None;
@@ -656,7 +658,7 @@ pub fn aplicar(a: &mut Argos, cenario: &str, window: &mut Window, cx: &mut Conte
                     a.estado.squads.fase = Some(Fase::Convocado {
                         id: "concorrencia".into(),
                         convocacao: "concorrencia-demo".into(),
-                        hora: "14h12".into(),
+                        hora: tr("14:12", "14h12").into(),
                         desdobrado: false,
                         celulas,
                     });

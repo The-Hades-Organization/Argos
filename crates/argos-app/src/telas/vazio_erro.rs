@@ -132,13 +132,13 @@ impl Problema {
                     }
                     (r, z) => {
                         texto.push_str(&trf!(
-                            " {} {} where it stopped;",
-                            " {} {} a sessão onde pararam;",
+                            " {} {};",
+                            " {} {};",
                             maiuscula(&numero(r)),
                             if r == 1 {
-                                tr("resumes", "retoma")
+                                tr("resumes where it stopped", "retoma a sessão onde parou")
                             } else {
-                                tr("resume", "retomam")
+                                tr("resume where they stopped", "retomam a sessão onde pararam")
                             }
                         ));
                         let quem = z.join(", ");

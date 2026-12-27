@@ -1,8 +1,9 @@
-//! O estado do supervisor: sessões, clientes, dispensas e propostas, atrás de um `Mutex` só.
+//! The state of the supervisor: sessions, clients, dismissals and proposals, behind a single `Mutex`.
 //!
-//! Nada que pode bloquear roda com o lock: a escrita no PTY vai por canal para a thread da sessão, a escrita no
-//! socket vai pela fila limitada do cliente (cheia: a mensagem é descartada e o cliente recebe `ressincronizar`), e
-//! o Hades-Core (git, diário, registro) tem thread própria.
+//! Nothing that can block runs with the lock: what is written to the PTY goes through a channel to the thread of the
+//! session, what is written to the socket goes through the limited queue of the client (when full, the message is
+//! dropped and the client gets `ressincronizar`), and Hades-Core (git, journal, registry) has its own thread.
+//! The exception is small files of our own: the squad waits and a saved squad.
 
 use argos_core::tr;
 use argos_core::trf;
@@ -44,23 +45,23 @@ mod convocar;
 mod teste;
 pub(super) mod waits;
 
-/// Fila de mensagens por cliente; cheia, as mensagens são descartadas e o cliente é avisado para ressincronizar.
+/// Queue of messages by client; when full, messages are dropped and the client is told to sync again.
 pub const FILA_CLIENTE: usize = 1024;
-/// Fila de escrita por sessão (pedaços de bytes).
+/// Queue of writes by session (chunks of bytes).
 const FILA_PTY: usize = 256;
-/// Quanto tempo uma sessão encerrada continua listada (o nó fica apagado no canvas por 10 min).
+/// How long an ended session stays listed (the node stays greyed out on the canvas for 10 min).
 const MANTER_ENCERRADA: Duration = Duration::from_secs(10 * 60);
-/// Prazo entre `SIGHUP` e `SIGKILL` ao encerrar um agente.
+/// Time between `SIGHUP` and `SIGKILL` when ending an agent.
 const PRAZO_ENCERRAR: Duration = Duration::from_secs(3);
 
-/// Erro de um pedido: código e mensagem em pt-BR.
+/// Error of a request: the code, and the message in the language of the supervisor.
 pub type Falha = (CodigoErro, String);
 
 fn falha(codigo: CodigoErro, m: impl Into<String>) -> Falha {
     (codigo, m.into())
 }
 
-/// Agora, pelo relógio do Hades-Core (`HADES_NOW` nos testes), ou o do sistema.
+/// Now, by the clock of Hades-Core (`HADES_NOW` in the tests), or by the system's.
 pub fn agora(env: &Env) -> i64 {
     argos_core::agora_ms(env).unwrap_or_else(|_| {
         SystemTime::now()
@@ -83,7 +84,7 @@ const FULL_QUEUE_RETRY: Duration = Duration::from_millis(100);
 /// Each wait is twice the one before, up to this: a snapshot is made under the lock of the whole supervisor.
 const FULL_QUEUE_RETRY_MAX: Duration = Duration::from_secs(2);
 
-/// Um cliente conectado.
+/// A connected client.
 pub struct ClienteReg {
     pub tipo: TipoCliente,
     /// `None`: the owner. Otherwise it runs inside an agent: the session, when it is known.
@@ -113,12 +114,12 @@ impl ClienteReg {
     }
 }
 
-/// Uma sessão de agente.
+/// A session of an agent.
 pub struct Sessao {
     pub id: String,
     pub nome: String,
-    /// O adaptador valendo para esta sessão: Identidade, Iniciar e Mandar prompt do recrutamento; o resto da última
-    /// versão válida do arquivo.
+    /// The adapter in force for this session: Identity, Start and Send prompt from when it was recruited; the rest
+    /// from the last valid version of the file.
     pub adaptador: Arc<Adaptador>,
     pub pedido: PedidoRecrutar,
     pub dir: PathBuf,
@@ -127,7 +128,7 @@ pub struct Sessao {
     pub inicio_ms: i64,
     pub inicio: SystemTime,
     pub coordenador: bool,
-    /// Agente de prova de um teste de adaptador (fora do canvas, fora do Hades-Core).
+    /// Trial agent of an adapter test (outside the canvas and Hades-Core).
     pub teste: bool,
     geracao: u64,
     mestre: Option<Box<dyn portable_pty::MasterPty + Send>>,
@@ -241,7 +242,8 @@ impl Sessao {
         Ok(())
     }
 
-    /// O retrato mudou no que o app mostra? (`ultimo_sinal_ms` sozinho não conta: mudaria a cada byte.)
+    /// Did the picture change in what the app shows? (`ultimo_sinal_ms` alone does not count: it would change at
+    /// every byte.)
     fn mudou(&self) -> bool {
         let a = self.maquina.estado();
         let b = &self.publicado;
@@ -256,7 +258,7 @@ impl Sessao {
     }
 }
 
-/// Assinatura de um arquivo da pasta de adaptadores, para perceber mudança sem `inotify`.
+/// Signature of a file in the adapters folder, to notice a change without `inotify`.
 type AssinaturaPasta = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
 
 fn assinar_pasta(pasta: &Path) -> AssinaturaPasta {
@@ -278,7 +280,7 @@ fn assinar_pasta(pasta: &Path) -> AssinaturaPasta {
         .unwrap_or_default()
 }
 
-/// Estado do supervisor.
+/// State of the supervisor.
 pub struct Nucleo {
     pub env: Env,
     pub caminhos: Caminhos,
@@ -290,14 +292,14 @@ pub struct Nucleo {
     clientes: BTreeMap<u64, ClienteReg>,
     proximo_cliente: u64,
     dispensas: Dispensas,
-    /// Token da dispensa em curso de cada sessão, e os que venceram (desfazer depois responde "janela vencida").
+    /// Token of the dismissal in course of each session, and the expired ones (undoing later answers "too late").
     tokens: BTreeMap<String, String>,
     vencidos: std::collections::BTreeSet<String>,
     propostas: Propostas,
     hades: SyncOrSender,
-    /// Diretório do binário (entra no PATH dos agentes, para o `argos` deles ser este).
+    /// Directory of the binary (goes into the PATH of the agents, so that their `argos` is this one).
     dir_binario: Option<PathBuf>,
-    /// Testes de adaptador em curso.
+    /// Adapter tests in course.
     testes: BTreeMap<String, teste::Teste>,
     seq_teste: u64,
     /// Summons with members waiting for a deliverable (`depende_de`).
@@ -307,13 +309,13 @@ pub struct Nucleo {
     waits_failed: bool,
 }
 
-/// O canal da thread do Hades-Core.
+/// The channel of the Hades-Core thread.
 type SyncOrSender = std::sync::mpsc::Sender<Tarefa>;
 
-/// O núcleo compartilhado.
+/// The shared core.
 pub type Compartilhado = Arc<Mutex<Nucleo>>;
 
-/// Trava o núcleo; um pânico em outra thread não derruba o supervisor.
+/// Locks the core; a panic in another thread does not bring the supervisor down.
 pub fn travar(n: &Compartilhado) -> MutexGuard<'_, Nucleo> {
     n.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -661,7 +663,7 @@ impl Nucleo {
         v
     }
 
-    /// Sessão pelo id exato.
+    /// Session by the exact id.
     fn achar(&self, id: &str) -> Result<&Sessao, Falha> {
         self.sessoes.get(id).ok_or_else(|| {
             falha(
@@ -801,7 +803,7 @@ impl Nucleo {
             .map(|sessao| CorpoServidor::Recrutado { sessao })
     }
 
-    /// Recruta um agente; devolve o id da sessão.
+    /// Recruits an agent; returns the id of the session.
     pub fn recrutar(
         &mut self,
         n: &Compartilhado,
@@ -811,7 +813,7 @@ impl Nucleo {
         self.recrutar_com(n, pedido, coordenador, false)
     }
 
-    /// Recruta; `teste`: agente de prova (fora do canvas, sem registro no Hades-Core).
+    /// Recruits; `teste`: trial agent (outside the canvas, not registered in Hades-Core).
     fn recrutar_com(
         &mut self,
         n: &Compartilhado,
@@ -1023,7 +1025,7 @@ impl Nucleo {
         let envios = responder::mandar_prompt(&s.adaptador, texto, &s.valores(&env))
             .map_err(|e| falha(CodigoErro::NaoDeclarado, primeira_maiuscula(&e.to_string())))?;
         s.aplicar_envios(envios)?;
-        // o prompt desfaz o "pronto e calado" que segurava o prompt inicial
+        // the prompt undoes the "ready and quiet" that was holding the first prompt
         s.prompt_depois = None;
         Ok(CorpoServidor::Ok)
     }
@@ -1203,7 +1205,7 @@ impl Nucleo {
         Ok(CorpoServidor::Ok)
     }
 
-    // ------------------------------------------------------------------ propostas
+    // ------------------------------------------------------------------ proposals
 
     fn propor(&mut self, proposta: Proposta, autor: Option<String>) -> CorpoServidor {
         let a = self.propostas.propor(proposta, autor, self.agora());
@@ -1291,7 +1293,7 @@ impl Nucleo {
         }
     }
 
-    /// Executa uma proposta (aceita, ou pedida direto pelo dono).
+    /// Runs a proposal (accepted, or asked for directly by the owner).
     pub fn executar(
         &mut self,
         n: &Compartilhado,
@@ -1537,7 +1539,7 @@ impl Nucleo {
 
     // ------------------------------------------------------------------ sinais
 
-    /// Saída do PTY.
+    /// Output of the PTY.
     pub fn saida(&mut self, sessao: &str, geracao: u64, bytes: &[u8]) {
         let agora_ms = self.agora();
         let Some(s) = self.sessoes.get_mut(sessao) else {
@@ -1599,7 +1601,7 @@ impl Nucleo {
         });
     }
 
-    /// Publica o estado se mudou.
+    /// Publishes the state if it changed.
     fn publicar(&mut self, sessao: &str) {
         let Some(s) = self.sessoes.get_mut(sessao) else {
             return;
@@ -1619,7 +1621,7 @@ impl Nucleo {
         );
     }
 
-    /// Passagem do tempo: fontes de estado, prazos, dispensas vencidas, recarga de adaptadores, clientes atrasados.
+    /// Passage of time: state sources, deadlines, expired dismissals, adapter reload, clients left behind.
     pub fn tique(&mut self, n: &Compartilhado) {
         let agora_ms = self.agora();
         if self.ultima_varredura.elapsed() >= Duration::from_secs(1) {
@@ -1679,7 +1681,7 @@ impl Nucleo {
         }
     }
 
-    /// Manda o prompt inicial guardado quando o agente ficou pronto e a tela sossegou (ou 3 s depois do pronto).
+    /// Sends the stored first prompt when the agent is ready and the screen has settled (or 3 s after it was ready).
     fn prompt_inicial(&mut self, id: &str) {
         let Some(s) = self.sessoes.get_mut(id) else {
             return;
@@ -1798,7 +1800,7 @@ impl Nucleo {
         }
     }
 
-    /// Aplica aos vivos do tipo as partes que valem na hora; devolve a frase para a faixa.
+    /// Applies to the live agents of the type the parts that hold at once; returns the sentence for the strip.
     fn aplicar_aos_vivos(&mut self, id: &str, d: &Diferenca) -> String {
         let Some(novo) = self.registro.adaptador(id) else {
             return String::new();
@@ -1867,8 +1869,8 @@ impl Nucleo {
         format!("{id}: {}", partes.join("; "))
     }
 
-    /// Encerramento limpo: cada agente vai a "Encerrado" com o motivo, os clientes sabem, e os processos recebem
-    /// `SIGHUP` (e `SIGKILL` se não saírem no prazo).
+    /// Clean stop: each agent goes to "Ended" with the reason, the clients are told, and the processes get `SIGHUP`
+    /// (and `SIGKILL` if they do not leave in time).
     pub fn encerrar_tudo(&mut self) {
         let agora_ms = self.agora();
         let ids: Vec<String> = self.sessoes.keys().cloned().collect();
@@ -1943,7 +1945,7 @@ fn aplicar_tamanho(s: &mut Sessao, t: (u16, u16)) {
     s.tela_mudou = true;
 }
 
-/// Lê as três fontes de estado da sessão.
+/// Reads the three state sources of the session.
 fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) {
     if let Some(ds) = &mut s.diarios {
         let mut sinais = Vec::new();
@@ -1989,7 +1991,7 @@ fn leitor_de_sessao(s: &Sessao, env: &Env) -> Option<LeitorSessao> {
     ))
 }
 
-/// Liga o PTY à sessão: threads de leitura, de espera do filho e de escrita, com uma geração nova.
+/// Connects the PTY to the session: threads that read, wait for the child and write, with a new generation.
 fn ligar(n: &Compartilhado, s: &mut Sessao, pty: processo::Pty) {
     s.geracao += 1;
     let g = s.geracao;

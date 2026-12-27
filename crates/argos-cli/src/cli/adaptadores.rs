@@ -172,7 +172,7 @@ fn passo(ok: Option<bool>, parte: &str, detalhe: &str) {
     println!("{marca:>6}  {parte}: {detalhe}");
 }
 
-/// O que o contrato declara, parte a parte (sem processo).
+/// What the contract declares, part by part (without a process).
 fn declarado(a: &Adaptador) {
     let mp = match &a.mandar_prompt {
         Some(MandarPrompt::Colar { .. }) => tr(

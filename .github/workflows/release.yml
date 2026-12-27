@@ -1,6 +1,6 @@
 name: Release
 
-# Publica só no push de uma tag v*. Em PR que mexe aqui e no disparo manual, compila e confere sem publicar.
+# Publishes only on the push of a v* tag. In a PR that touches this, and when started by hand, it builds and checks.
 on:
   push:
     tags: ['v*']
@@ -9,7 +9,7 @@ on:
       - .github/workflows/release.yml
       - scripts/linux-deps.sh
       - scripts/notas-da-release.sh
-      # A CI comum não compila nem liga o app em PR; uma dependência nova pode quebrar só aqui.
+      # The common CI does not link the release app in a PR; a new dependency may break only here.
       - Cargo.toml
       - Cargo.lock
   workflow_dispatch:
@@ -30,13 +30,13 @@ jobs:
   build:
     name: Build (x86_64 Linux)
     timeout-minutes: 90
-    # 22.04 de propósito: o binário pede a glibc de quem compila, e a 2.35 cobre distribuições mais antigas.
+    # 22.04 on purpose: the binary needs the glibc of the machine that builds it, and 2.35 covers older systems.
     runs-on: ubuntu-22.04
     outputs:
       versao: ${{ steps.versao.outputs.versao }}
     steps:
       - uses: actions/checkout@v7
-      - name: Versão do workspace, conferida com a tag e com o changelog
+      - name: Workspace version, checked against the tag and the changelog
         id: versao
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -45,18 +45,18 @@ jobs:
           echo "tag=$TAG workspace=$versao"
           test -n "$versao"
           if [ -n "$TAG" ]; then
-            test "$TAG" = "v$versao" || { echo "::error::a tag $TAG não é v$versao"; exit 1; }
+            test "$TAG" = "v$versao" || { echo "::error::the tag $TAG is not v$versao"; exit 1; }
           fi
           ./scripts/notas-da-release.sh "$versao"
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.96.0
-      - name: Dependências do Linux
+      - name: Linux dependencies
         run: ./scripts/linux-deps.sh
-      # Sem cache: a release sai só do código da tag.
+      # No cache: the release comes only from the code of the tag.
       - run: cargo build --release --locked -p argos-cli -p argos-app
-      - name: Empacotar
+      - name: Package
         env:
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
@@ -67,13 +67,13 @@ jobs:
           tar -C dist --owner=0 --group=0 --numeric-owner -czf "dist/$pasta.tar.gz" "$pasta"
           rm -r "dist/$pasta"
           (cd dist && sha256sum "$pasta.tar.gz" > SHA256SUMS && cat SHA256SUMS && ls -l)
-      - name: Bibliotecas e glibc que os binários pedem
+      - name: Libraries and glibc that the binaries need
         run: |
           for b in argos argos-app; do
             echo "== $b"
             readelf -d "target/release/$b" | grep NEEDED
             echo "glibc: $(objdump -T "target/release/$b" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
-            echo "nomes de biblioteca no binário (inclui as abertas em execução):"
+            echo "library names in the binary (with those opened at run time):"
             strings "target/release/$b" | grep -oE 'lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*' | sort -u
           done
       - uses: actions/upload-artifact@v7
@@ -83,7 +83,7 @@ jobs:
           if-no-files-found: error
 
   conferir:
-    name: Conferir num Ubuntu 22.04 limpo
+    name: Check on a clean Ubuntu 22.04
     needs: build
     timeout-minutes: 15
     runs-on: ubuntu-latest
@@ -98,7 +98,7 @@ jobs:
         with:
           name: argos
           path: dist
-      - name: Checksum, arquivos e versão
+      - name: Checksum, files and version
         run: |
           cd dist
           sha256sum --check SHA256SUMS
@@ -107,18 +107,18 @@ jobs:
           test "$(ls | LC_ALL=C sort | xargs)" = "LICENSE argos argos-app"
           test "$(./argos --version)" = "argos $VERSAO"
           echo "$PWD" >> "$GITHUB_PATH"
-      # A mesma lista de pacotes do README ("Install").
-      - name: Bibliotecas de execução do app
+      # The same list of packages as the README ("Install").
+      - name: Run time libraries of the app
         run: |
           app="$(command -v argos-app)"
-          echo "antes:"; ldd "$app"
+          echo "before:"; ldd "$app"
           apt-get update -q
           apt-get install -qy --no-install-recommends \
             libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 \
             libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
-          echo "depois:"; ldd "$app" | tee ldd.txt
+          echo "after:"; ldd "$app" | tee ldd.txt
           if grep 'not found' ldd.txt; then exit 1; fi
-      - name: Supervisor sobe, responde e para
+      - name: The supervisor starts, answers and stops
         run: |
           export ARGOS_CONFIG_DIR="$RUNNER_TEMP/config" ARGOS_STATE_DIR="$RUNNER_TEMP/estado"
           argos serve
@@ -128,21 +128,21 @@ jobs:
           argos listar
           argos stop
           test ! -S "$ARGOS_STATE_DIR/argos.sock"
-      - name: O app abre a demo (X11 virtual, Vulkan por software)
+      - name: The app opens the demo (virtual X11, software Vulkan)
         run: |
           apt-get install -qy --no-install-recommends xvfb xauth
           export ARGOS_CONFIG_DIR="$RUNNER_TEMP/config" ARGOS_STATE_DIR="$RUNNER_TEMP/estado"
           export ZED_ALLOW_EMULATED_GPU=1
-          # 124: continuava aberto quando o tempo acabou.
+          # 124: still open when the time ran out.
           codigo=0
           xvfb-run -a timeout 20 argos-app --demo > app.log 2>&1 || codigo=$?
           cat app.log
-          echo "código $codigo"
+          echo "code $codigo"
           test "$codigo" = 124
           if grep -i panicked app.log; then exit 1; fi
 
   publicar:
-    name: Release no GitHub
+    name: Release on GitHub
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [build, conferir]
     timeout-minutes: 10
@@ -159,15 +159,15 @@ jobs:
         with:
           name: argos
           path: dist
-      # O gh cria um rascunho, envia os arquivos e só então publica. Se cair no meio, o rascunho sobra: a reexecução
-      # o apaga e recomeça. Uma versão já publicada nunca tem os arquivos trocados.
-      - name: Publicar
+      # gh creates a draft, uploads the files and only then publishes. If it stops halfway, the draft is left: running
+      # again deletes it and starts over. A published version never has its files replaced.
+      - name: Publish
         run: |
-          # só "release not found" quer dizer que ela não existe; outro erro da API para aqui
+          # only "release not found" means that it does not exist; any other API error stops here
           rascunho="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> erro.txt)" \
             || grep -q 'release not found' erro.txt || { cat erro.txt; exit 1; }
           case "$rascunho" in
-            false) echo "::error::$TAG já está publicada; lance uma versão nova"; exit 1 ;;
+            false) echo "::error::$TAG is already published; release a new version"; exit 1 ;;
             true) gh release delete "$TAG" --yes ;;
           esac
           ./scripts/notas-da-release.sh "$VERSAO" > notas.md

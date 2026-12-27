@@ -18,14 +18,14 @@ Argos: canvas de agentes do Hades, reescrito em Rust.
 As [releases](https://github.com/The-Hades-Organization/Argos/releases) trazem os dois binários para Linux x86_64:
 
 ```sh
-V=0.3.1
+V=1.0.0-rc.1
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # qualquer pasta do PATH
-argos --version     # argos 0.3.1
+argos --version     # argos 1.0.0-rc.1
 ```
 
 Se o shell não achar o `argos`, o `~/.local/bin` ainda não está no seu `PATH`: acrescente-o ou, no Ubuntu, entre de novo
@@ -169,8 +169,8 @@ Regras do supervisor:
 
 ## Estado
 
-Versão 0.3.1, com binários para Linux x86_64. O Argos está antes da 1.0: comandos e formatos de
-arquivo ainda podem mudar entre versões, e o [CHANGELOG.md](CHANGELOG.md) diz o que mudou. A interface e a CLI são em
+Versão 1.0.0-rc.1, a candidata à 1.0, com binários para Linux x86_64. O que a 1.x mantém está no
+[COMPATIBILITY.md](COMPATIBILITY.md#compatibilidade); antes da 1.0, só um defeito achado na candidata muda isso. A interface e a CLI são em
 inglês, com português do Brasil à escolha. O núcleo (`argos-core`) tem o contrato de adaptador (oito partes, com os de fábrica de
 Claude Code, Codex, Gemini CLI, OpenCode, agy e shell), a máquina de estados do agente e os leitores das três fontes,
 o responder, o modelo e o arquivo do canvas, os squads e a convocação, e o protocolo do supervisor. O supervisor, a CLI

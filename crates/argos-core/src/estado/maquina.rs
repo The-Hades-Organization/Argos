@@ -1,10 +1,11 @@
-//! Máquina de estados do agente.
+//! State machine of the agent.
 //!
-//! Cada fonte (evento, sessão, tela) guarda a própria opinião e o instante em que ela mudou. Vale a opinião da fonte
-//! mais confiável, com uma exceção: uma pendência vista por uma fonte menos confiável depois da última mudança da
-//! mais confiável vence (o arquivo de sessão não enxerga pedido de permissão, a tela sim). Sem opinião, vale o sinal
-//! universal de saída: trabalhando se houve saída nos últimos N segundos, senão ocioso. Ciclo de vida do processo
-//! e prazos vencem tudo. O relógio é sempre injetado (`agora_ms`), vindo de `hades_core::clock`.
+//! Each source (event, session, screen) keeps its own opinion and the instant it changed. The opinion of the most
+//! reliable source holds, with one exception: a request seen by a less reliable source after the last change of the
+//! more reliable one wins (the session file does not see a permission request, the screen does). Without an opinion,
+//! the universal signal of output holds: working if there was output in the last N seconds, idle otherwise. The life
+//! cycle of the process and the deadlines win over everything. The clock is always given (`agora_ms`), from
+//! `hades_core::clock`.
 
 use crate::lang::tr;
 use crate::trf;
@@ -16,7 +17,7 @@ use super::{
 };
 use crate::adaptador::{Adaptador, ConfirmarTroca, EstadoTela, LerEstado, ProntoPor};
 
-/// Sinal vindo de um evento estruturado (diário), já traduzido pelo `ler_estado.eventos` do adaptador.
+/// Signal from a structured event (journal), already translated by the `ler_estado.eventos` of the adapter.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SinalEvento {
     Trabalhando,
@@ -28,34 +29,34 @@ pub enum SinalEvento {
     Erro {
         motivo: String,
     },
-    /// O agente encerrou a atividade (`orch` `agent.end`): apaga pendência aberta.
+    /// The agent closed the activity (`orch` `agent.end`): clears an open request.
     Encerrou,
 }
 
-/// Um sinal para a máquina.
+/// A signal for the machine.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Sinal {
-    /// O processo escreveu na tela.
+    /// The process wrote to the screen.
     Saida,
     /// Fonte 1.
     Evento(SinalEvento),
     /// Fonte 2.
     Sessao(LeituraSessao),
-    /// Fonte 3: as últimas linhas da tela, como texto.
+    /// Source 3: the last lines of the screen, as text.
     Tela(String),
     /// O processo saiu.
     ProcessoSaiu { codigo: Option<i32> },
-    /// O dono dispensou (passada a janela de desfazer).
+    /// The owner dismissed it (after the time to undo).
     Dispensado,
-    /// O dono respondeu a pendência: o agente volta a Trabalhando.
+    /// The owner answered the request: the agent goes back to working.
     Respondido,
-    /// O dono pediu troca de modelo.
+    /// The owner asked for a model switch.
     PediuTroca { modelo: String },
-    /// O supervisor morreu com o agente.
+    /// The supervisor died with the agent.
     SupervisorMorreu,
 }
 
-/// Troca de modelo esperando confirmação.
+/// Model switch waiting for confirmation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrocaEmCurso {
     pub modelo: String,
@@ -63,7 +64,7 @@ pub struct TrocaEmCurso {
     pub prazo_ms: i64,
 }
 
-/// Troca que não confirmou no prazo.
+/// Switch that was not confirmed in time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AvisoTroca {
     pub mensagem: String,
@@ -84,7 +85,7 @@ struct Voto {
     desde_ms: i64,
 }
 
-/// A máquina de um agente.
+/// The machine of an agent.
 #[derive(Clone, Debug)]
 pub struct MaquinaEstado {
     ler: LerEstado,
@@ -122,7 +123,7 @@ fn fonte_de(i: usize) -> Fonte {
 }
 
 impl MaquinaEstado {
-    /// Máquina de um agente que acabou de nascer (em Iniciando).
+    /// Machine of an agent that was just born (starting).
     pub fn nova(adaptador: &Adaptador, agora_ms: i64) -> MaquinaEstado {
         let mut m = MaquinaEstado {
             ler: LerEstado::default(),
@@ -162,8 +163,8 @@ impl MaquinaEstado {
         m
     }
 
-    /// Recarga do adaptador: aplica as partes que valem na hora (ler estado, responder, trocar modelo). O prazo de
-    /// pronto é de Iniciar e fica como nasceu.
+    /// Adapter reload: applies the parts that hold at once (read state, answer, switch model). The deadline to be
+    /// ready belongs to Start and stays as it was at birth.
     pub fn usar_adaptador(&mut self, adaptador: &Adaptador) {
         self.ler = adaptador.ler_estado.clone();
         self.sempre = adaptador
@@ -177,14 +178,14 @@ impl MaquinaEstado {
             .map(|t| (t.confirmar.clone(), t.prazo_s as i64 * 1000));
     }
 
-    /// Modelo com que o agente nasceu, quando o recrutamento o escolheu.
+    /// Model the agent was born with, when the recruitment chose it.
     pub fn com_modelo(mut self, modelo: Option<String>) -> MaquinaEstado {
         self.modelo = modelo;
         self.recalcular(self.inicio_ms);
         self
     }
 
-    /// Retrato atual.
+    /// Current picture.
     pub fn estado(&self) -> &EstadoAgente {
         &self.atual
     }
@@ -222,7 +223,7 @@ impl MaquinaEstado {
         self.erro_prazo = false;
     }
 
-    /// Aplica um sinal. Devolve `true` se o retrato mudou.
+    /// Applies a signal. Returns `true` if the picture changed.
     pub fn aplicar(&mut self, sinal: Sinal, agora_ms: i64) -> bool {
         if self.fim.is_some() {
             return false;
@@ -402,8 +403,8 @@ impl MaquinaEstado {
         }
     }
 
-    /// Passagem do tempo: prazo de pronto, fim do "trabalhando" por saída e prazo da troca de modelo. Devolve `true`
-    /// se o retrato mudou.
+    /// Passage of time: deadline to be ready, end of "working" by output and deadline of the model switch. Returns
+    /// `true` if the picture changed.
     pub fn tique(&mut self, agora_ms: i64) -> bool {
         if self.fim.is_none() && !self.pronto && agora_ms - self.inicio_ms >= self.prazo_pronto_ms {
             self.erro_prazo = true;
@@ -425,7 +426,7 @@ impl MaquinaEstado {
         self.recalcular(agora_ms)
     }
 
-    /// Descarta os avisos já mostrados.
+    /// Drops the warnings already shown.
     pub fn limpar_avisos(&mut self) -> bool {
         let mudou = !self.avisos.is_empty();
         self.avisos.clear();
@@ -613,7 +614,7 @@ mod tests {
         assert_eq!(m.estado().fonte, Fonte::Sessao);
         m.aplicar(Sinal::Tela("Allow command?".into()), 2);
         assert!(matches!(m.estado().estado, Estado::EsperandoVoce { .. }));
-        // tela que não casa mais apaga a opinião dela
+        // a screen that no longer matches clears its opinion
         m.aplicar(Sinal::Tela("ok".into()), 3);
         assert_eq!(m.estado().estado, Estado::Trabalhando);
     }

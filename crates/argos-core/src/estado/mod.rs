@@ -1,7 +1,8 @@
-//! Estado do agente: os seis estados, a pendência, a máquina que combina os sinais e os leitores das fontes.
+//! State of the agent: the six states, the request, the machine that combines the signals and the readers of the
+//! sources.
 //!
-//! Fontes, da mais confiável à menos: evento estruturado (diário do Hades-Core) > arquivo de sessão > padrão de tela
-//! (estado marcado como inferido). Saída do processo é o sinal universal, abaixo das três.
+//! Sources, from the most to the least reliable: structured event (Hades-Core journal) > session file > screen
+//! pattern (state marked as inferred). Output of the process is the universal signal, below the three.
 
 mod leitores;
 mod maquina;
@@ -18,26 +19,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::proposta::Proposta;
 
-/// Os seis estados de um agente.
+/// The six states of an agent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "estado", rename_all = "snake_case")]
 pub enum Estado {
-    /// A sessão abriu e o agente ainda não deu o primeiro sinal de pronto.
+    /// The session opened and the agent has not given the first sign of being ready.
     Iniciando,
-    /// Produzindo.
+    /// Producing.
     Trabalhando,
-    /// Terminou o que tinha e não pediu nada.
+    /// Finished what it had and asked for nothing.
     Ocioso,
-    /// Parou numa pendência que só o dono resolve.
+    /// Stopped at a request that only the owner can answer.
     EsperandoVoce { pendencia: Pendencia },
-    /// Saiu com código diferente de zero, o adaptador não lê o estado ou passou do prazo de pronto.
+    /// Exited with a code other than zero, the adapter does not read the state, or it took too long to be ready.
     Erro { motivo: String },
-    /// Dispensado ou terminou.
+    /// Dismissed or finished.
     Encerrado { motivo: String },
 }
 
 impl Estado {
-    /// Palavra mostrada ("Esperando você").
+    /// Word shown ("Waiting for you").
     pub fn palavra(&self) -> &'static str {
         match self {
             Estado::Iniciando => tr("Starting", "Iniciando"),
@@ -49,18 +50,18 @@ impl Estado {
         }
     }
 
-    /// `true` em Encerrado: nenhum sinal tira o agente daí.
+    /// `true` in Encerrado (ended): no signal takes the agent out of it.
     pub fn terminal(&self) -> bool {
         matches!(self, Estado::Encerrado { .. })
     }
 
-    /// Precisa do dono (entra na caixa de decisões): esperando ou erro.
+    /// Needs the owner (goes into the decision box): waiting or error.
     pub fn precisa_de_voce(&self) -> bool {
         matches!(self, Estado::EsperandoVoce { .. } | Estado::Erro { .. })
     }
 }
 
-/// Tipo de pendência.
+/// Kind of request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoPendencia {
@@ -82,66 +83,66 @@ impl TipoPendencia {
     }
 }
 
-/// O que o agente espera do dono.
+/// What the agent expects from the owner.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pendencia {
-    /// Id estável enquanto a pendência vive (o protocolo responde por ele).
+    /// Stable id while the request lives (the protocol answers by it).
     pub id: String,
     pub tipo: TipoPendencia,
-    /// Uma linha: o que se pede ("Bash: cargo test", "Recrutar 3 revisores").
+    /// One line: what is asked ("Bash: cargo test", "Recruit 3 reviewers").
     pub resumo: String,
-    /// Opções, na ordem mostrada.
+    /// Options, in the order shown.
     pub opcoes: Vec<Opcao>,
-    /// Índice em `opcoes` da recomendada, quando o agente indica.
+    /// Index in `opcoes` of the recommended one, when the agent points to one.
     pub recomendada: Option<usize>,
-    /// Aceita texto livre além das opções.
+    /// Takes free text besides the options.
     pub aceita_texto: bool,
-    /// Desde quando espera (ms desde a época).
+    /// Since when it waits (ms since the epoch).
     pub desde_ms: i64,
-    /// Veio só da tela.
+    /// Came only from the screen.
     pub inferida: bool,
-    /// O que o coordenador quer fazer, quando `tipo = proposta`.
+    /// What an agent wants to do, when `tipo = proposta`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposta: Option<Proposta>,
 }
 
-/// Uma opção de resposta.
+/// An option of answer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Opcao {
     pub rotulo: String,
     pub escolha: Escolha,
 }
 
-/// A escolha do dono numa pendência.
+/// The choice of the owner for a request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "escolha", content = "texto", rename_all = "snake_case")]
 pub enum Escolha {
-    /// Permissão: Permitir uma vez.
+    /// Permission: allow once.
     Permitir,
-    /// Permissão: Sempre neste projeto.
+    /// Permission: always in this project.
     Sempre,
-    /// Permissão: Negar.
+    /// Permission: deny.
     Negar,
-    /// Pergunta: opção pelo número (1 em diante), como o agente a numerou.
+    /// Question: option by number (from 1 on), as the agent numbered it.
     Opcao(u32),
-    /// Pergunta: texto livre.
+    /// Question: free text.
     Texto(String),
-    /// Plano: Aprovar plano.
+    /// Plan: approve.
     AprovarPlano,
-    /// Plano: Pedir mudança, com texto.
+    /// Plan: ask for changes, with text.
     PedirMudanca(String),
-    /// Plano: Recusar.
+    /// Plan: decline.
     RecusarPlano,
-    /// Proposta: Aceitar.
+    /// Proposal: accept.
     Aceitar,
-    /// Proposta: Mudar, com texto.
+    /// Proposal: change, with text.
     Mudar(String),
-    /// Proposta: Cancelar.
+    /// Proposal: cancel.
     Cancelar,
 }
 
 impl Escolha {
-    /// Tipo de pendência a que a escolha serve.
+    /// Kind of request the choice is for.
     pub fn tipo(&self) -> TipoPendencia {
         match self {
             Escolha::Permitir | Escolha::Sempre | Escolha::Negar => TipoPendencia::Permissao,
@@ -153,7 +154,7 @@ impl Escolha {
         }
     }
 
-    /// Descrição curta para o diário ("permitir", "opção 2").
+    /// Short description for the journal ("allow once", "option 2").
     pub fn descricao(&self) -> String {
         match self {
             Escolha::Permitir => tr("allow once", "permitir uma vez").into(),
@@ -172,8 +173,8 @@ impl Escolha {
 }
 
 impl Pendencia {
-    /// Pendência com as opções padrão do tipo (Permitir uma vez / Sempre neste projeto / Negar; Aprovar plano /
-    /// Pedir mudança / Recusar; Aceitar / Mudar / Cancelar). `sempre` diz se o adaptador oferece "sempre".
+    /// Request with the default options of its kind (Allow once / Always in this project / Deny; Approve plan / Ask
+    /// for changes / Decline; Accept / Change / Cancel). `sempre` says whether the adapter offers "always".
     pub fn padrao(
         id: impl Into<String>,
         tipo: TipoPendencia,
@@ -233,29 +234,29 @@ impl Pendencia {
         }
     }
 
-    /// A opção recomendada, se houver.
+    /// The recommended option, if any.
     pub fn opcao_recomendada(&self) -> Option<&Opcao> {
         self.recomendada.and_then(|i| self.opcoes.get(i))
     }
 }
 
-/// De que fonte veio o estado atual.
+/// Which source the current state came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fonte {
-    /// Sinal universal de saída do processo (ou nenhum ainda).
+    /// Universal signal of output of the process (or none yet).
     Saida,
-    /// Padrão de tela (inferido).
+    /// Screen pattern (inferred).
     Tela,
-    /// Arquivo de sessão.
+    /// Session file.
     Sessao,
-    /// Evento estruturado.
+    /// Structured event.
     Evento,
-    /// Ciclo de vida do processo (nasceu, saiu, dispensado) e prazos: vence tudo.
+    /// Life cycle of the process (born, exited, dismissed) and deadlines: wins over everything.
     Processo,
 }
 
-/// Uso de contexto.
+/// Use of the context.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Contexto {
     pub usados: u64,
@@ -263,14 +264,14 @@ pub struct Contexto {
 }
 
 impl Contexto {
-    /// Fração usada (0 a 1), quando a janela é conhecida.
+    /// Fraction used (0 to 1), when the window is known.
     pub fn fracao(&self) -> Option<f64> {
         self.janela
             .filter(|j| *j > 0)
             .map(|j| (self.usados as f64 / j as f64).min(1.0))
     }
 
-    /// De 90% em diante: "quase cheio".
+    /// From 90% on: "almost full".
     pub fn quase_cheio(&self) -> bool {
         self.fracao().is_some_and(|f| f >= 0.9)
     }
@@ -297,7 +298,7 @@ pub enum Reason {
     Other,
 }
 
-/// Retrato do estado de um agente, o que o app e a CLI mostram.
+/// Picture of the state of an agent, which the app and the CLI show.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EstadoAgente {
     #[serde(flatten)]
@@ -305,11 +306,11 @@ pub struct EstadoAgente {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<Reason>,
     pub fonte: Fonte,
-    /// Só a tela sustenta o estado: mostrar "(inferido)".
+    /// Only the screen supports the state: show "(inferred)".
     pub inferido: bool,
-    /// Desde quando está neste estado (ms).
+    /// Since when it is in this state (ms).
     pub desde_ms: i64,
-    /// Último sinal de qualquer fonte (ms), para "Trabalhando · 12s".
+    /// Last signal of any source (ms), for "Working · 12s".
     pub ultimo_sinal_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modelo: Option<String>,
@@ -317,10 +318,10 @@ pub struct EstadoAgente {
     pub custo_usd: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contexto: Option<Contexto>,
-    /// Troca de modelo em curso.
+    /// Model switch in course.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trocando: Option<TrocaEmCurso>,
-    /// Avisos (troca que não confirmou).
+    /// Warnings (a switch that was not confirmed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub avisos: Vec<AvisoTroca>,
 }

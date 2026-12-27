@@ -4,9 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-27
+
+The candidate for 1.0. What 1.x keeps is in [COMPATIBILITY.md](https://github.com/The-Hades-Organization/Argos/blob/main/COMPATIBILITY.md). To update, replace both binaries and run `argos stop` when your agents can end. Files saved by 0.2.0 and later are read as they are.
+
 ### Added
 
 - `--json` has codes in English that do not change with the language: `state`, `reason`, `source`, `kind`, `choice`, `action`, `target` and `scope`. The keys and values that were there stay.
+
+### Fixed
+
+- Words that stayed in Portuguese in the English screens: the link to set up a program in Recruit, the state of a squad proposal and the source of an adapter signal.
+- In Squads, the button to summon left the task panel, the worktree label was repeated and the frame line crossed the title.
+- Texts that were cut in the focus header, in the search of History and in the parts an adapter does not declare.
 
 ## [0.3.1] - 2026-12-27
 
@@ -96,7 +106,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.1...v1.0.0-rc.1
 [0.3.1]: https://github.com/The-Hades-Organization/Argos/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Hades-Organization/Argos/compare/v0.1.0...v0.2.0

@@ -87,10 +87,7 @@ wait_for "the old version sees its agent" before "$OLD" listar
 echo "== $("$NEW" --version) with the old supervisor still running"
 has "list" "$("$NEW" list)" before
 has "list --json" "$("$NEW" list --json)" '"nome": "before"'
-case "$("$NEW" list --json)" in
-  *'"state": "working"'* | *'"state": "idle"'*) echo "ok: codes" ;;
-  *) fail "no code for the state" ;;
-esac
+wait_for "codes" '"state": "idle"' "$NEW" list --json
 "$NEW" prompt before 'echo from-the-$((40+2))'
 wait_for "prompt and screen" from-the-42 "$NEW" screen before
 "$NEW" recruit mine --name second --dir "$P"

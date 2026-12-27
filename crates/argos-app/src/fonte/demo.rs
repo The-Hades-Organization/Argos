@@ -1361,7 +1361,7 @@ impl FonteDemo {
         .enumerate()
         {
             let x = (i % 2) as f32 * 424.0;
-            let y = (i / 2) as f32 * 324.0;
+            let y = (i / 2) as f32 * 380.0;
             self.agente(
                 a(
                     nome,

@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   core:
-    name: Core (sem gpui)
+    name: Core (without gpui)
     if: github.event_name != 'schedule'
     timeout-minutes: 15
     runs-on: ubuntu-22.04
@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for v in 0.2.0 0.3.0; do
+          for v in 0.2.0 0.3.0 0.3.1; do
             mkdir -p "$RUNNER_TEMP/$v"
             gh release download "v$v" --dir "$RUNNER_TEMP/$v"
             (cd "$RUNNER_TEMP/$v" && sha256sum --check SHA256SUMS && tar -xzf ./*.tar.gz --strip-components=1)
@@ -70,7 +70,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      - name: Dependências do Linux
+      - name: Linux dependencies
         run: ./scripts/linux-deps.sh
       - run: cargo clippy -p argos-app --all-targets --locked -- -D warnings
       # The app's integration tests start the `argos` binary from target/.
@@ -92,6 +92,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Dependências do Linux
+      - name: Linux dependencies
         run: ./scripts/linux-deps.sh
       - run: cargo build -p argos-app --locked
