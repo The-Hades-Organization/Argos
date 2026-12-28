@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- Closing the window ends the app. The window could turn black and the process stay alive. Now closing it, by the window manager or with the new **Ctrl+Q**, saves the canvas, drops the connection to the supervisor and exits within 1.5 s even if something holds the shutdown; the supervisor and the agents keep running.
+- Closing the window, by the window manager or with the new **Ctrl+Q**, always ends the app: it saves the canvas, drops the connection to the supervisor and exits within 1.5 s even if something holds the shutdown. The supervisor and the agents keep running.
 
 ## [1.0.1] - 2026-12-27
 
