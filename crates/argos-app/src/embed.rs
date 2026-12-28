@@ -142,6 +142,17 @@ fn destination(id: &str) -> Destino {
     }
 }
 
+/// The screen of a destination of the own rail: the reverse of [`destination`].
+fn screen_of(d: Destino) -> &'static str {
+    match d {
+        Destino::Canvas => "canvas",
+        Destino::Squads => "squads",
+        Destino::Historico => "historico",
+        Destino::Adaptadores => "adaptadores",
+        Destino::Configuracao => "settings",
+    }
+}
+
 /// The supervisor source with the host's environment and folder. The rest (the program that starts the supervisor,
 /// the coordinator adapter) comes from the process, as in the own window.
 pub fn source_options(env: Env, cwd: PathBuf) -> OpcoesFonte {
@@ -172,7 +183,10 @@ pub struct EmbeddedArgos {
     /// The last screen the host asked for. Only a new one takes Argos there, so that moving inside Argos (the
     /// column's "see history", the focus of a node) is not undone on the next frame.
     screen: &'static str,
+    /// The screen Argos is on, which it may reach by itself; a change notifies, for the host's rail to follow.
+    shown: &'static str,
     _theme: Subscription,
+    _area: Subscription,
 }
 
 impl EmbeddedArgos {
@@ -212,10 +226,19 @@ impl EmbeddedArgos {
             e.argos.update(cx, |_, cx| cx.notify());
             cx.notify();
         });
+        let area = cx.observe(&argos, |e: &mut Self, argos, cx| {
+            let now = screen_of(argos.read(cx).estado.area.destino());
+            if now != e.shown {
+                e.shown = now;
+                cx.notify();
+            }
+        });
         let mut e = Self {
             argos,
             screen: SCREENS_EN[0].id,
+            shown: SCREENS_EN[0].id,
             _theme: theme,
+            _area: area,
         };
         if let Some(t) = focus {
             e.go(t, window, cx);
@@ -226,6 +249,12 @@ impl EmbeddedArgos {
     /// The Argos view inside.
     pub fn argos(&self) -> &Entity<Argos> {
         &self.argos
+    }
+
+    /// The screen Argos is on now, also when it got there by itself (the column's "see history"): the host's rail
+    /// highlights it. The view notifies when it changes.
+    pub fn current_screen(&self, cx: &App) -> &'static str {
+        screen_of(self.argos.read(cx).estado.area.destino())
     }
 
     /// Takes Argos to the screen `id`, if it is a new one.
@@ -352,6 +381,7 @@ mod tests {
             for t in screens {
                 let d = destination(t.id);
                 assert_eq!((t.rotulo, t.icone), (d.nome(), d.icone()), "{}", t.id);
+                assert_eq!(screen_of(d), t.id, "the way back");
             }
         }
         lang::set_for_this_thread(None);

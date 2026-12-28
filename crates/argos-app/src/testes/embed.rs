@@ -269,13 +269,27 @@ fn the_host_screen_takes_argos_and_does_not_undo_moving_inside(cx: &mut TestAppC
     });
     andar(m.j.cx, 66);
     assert_eq!(m.j.ler(|a| a.estado.area), Area::Historico);
-    // inside, Argos goes to the squads; the host keeps asking for history and does not pull it back
+    // inside, Argos goes to the squads; the host keeps asking for history and does not pull it back, and Argos
+    // tells it, for the host's rail to highlight the squads
+    let e = m
+        .host
+        .read_with(&*m.j.cx, |h, _| h.embedded.clone().unwrap());
+    let notified = Rc::new(Cell::new(0));
+    let n = notified.clone();
+    let _watch =
+        m.j.cx
+            .update(|_, cx| cx.observe(&e, move |_, _| n.set(n.get() + 1)));
     m.j.argos.update(m.j.cx, |a, cx| {
         a.estado.ir_para(crate::componentes::Destino::Squads);
         cx.notify();
     });
     andar(m.j.cx, 66);
     assert_eq!(m.j.ler(|a| a.estado.area), Area::Squads);
+    assert_eq!(
+        m.j.cx.update(|_, cx| e.read(cx).current_screen(cx)),
+        "squads"
+    );
+    assert!(notified.get() > 0, "a new screen notifies the host");
     m.host.update(m.j.cx, |h, cx| {
         h.screen = "settings";
         cx.notify();
