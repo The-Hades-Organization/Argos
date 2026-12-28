@@ -90,6 +90,9 @@ pub struct Argos {
     pub(crate) versao_das_telas: u64,
     /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
     pedir_foco_raiz: bool,
+    /// Inside another window ([`crate::embed`]): no rail nor status bar, the theme stays the host's, and an `Esc`
+    /// with nothing to go back from goes on to the host.
+    pub(crate) embedded: bool,
     relogio: (Instant, i64),
     /// Opened by its own window ([`abrir_janela`]): only then do `Ctrl+Q` and closing end the process. Embedded in
     /// another app, that app owns the process.
@@ -275,6 +278,7 @@ impl Argos {
             versao_vista: u64::MAX,
             versao_das_telas: u64::MAX,
             pedir_foco_raiz: false,
+            embedded: false,
             relogio: (Instant::now(), agora_inicial),
             janela_propria: false,
             foco,
@@ -2348,6 +2352,8 @@ impl Render for Argos {
                     // Proposta na conversa: Esc cancela e volta às decisões.
                     a.mandar_escolha(&Espera::Proposta(p), Escolha::Cancelar);
                     cx.notify();
+                } else if a.embedded {
+                    cx.propagate();
                 }
             }))
             .on_action(cx.listener(|a, _: &Recrutar, _, cx| {
@@ -2407,10 +2413,14 @@ impl Render for Argos {
                 }
             }))
             .on_action(cx.listener(|a, _: &AlternarTema, window, cx| {
+                if a.embedded {
+                    cx.propagate();
+                    return;
+                }
                 let next = tema::toggled(cx);
                 telas::settings::apply(a, telas::settings::Set::Theme(next), window, cx);
             }))
-            .child(trilho)
+            .children((!self.embedded).then_some(trilho))
             .child(
                 div()
                     .flex_1()
@@ -2437,7 +2447,7 @@ impl Render for Argos {
                             })
                             .child(area),
                     )
-                    .child(BarraDeEstado::new(&self.estado.barra)),
+                    .children((!self.embedded).then(|| BarraDeEstado::new(&self.estado.barra))),
             )
     }
 }

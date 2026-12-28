@@ -85,6 +85,17 @@ impl Row {
     }
 }
 
+/// The line under the title of a row. Inside the Hades panel the theme row says whose theme it is.
+fn about(e: &EstadoDoApp, row: Row) -> &'static str {
+    if row == Row::Theme && e.settings.theme_from_host {
+        return tr(
+            "Follows the theme of the Hades panel. Change it there.",
+            "Segue o tema do painel do Hades. Troque por lá.",
+        );
+    }
+    row.about()
+}
+
 /// What a choice stores.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Set {
@@ -138,6 +149,8 @@ pub struct SettingsState {
     pub coordinator_from_env: Option<String>,
     /// Language fixed by `ARGOS_LANG`.
     pub language_from_env: bool,
+    /// Argos runs inside another window (the Hades panel), whose theme it follows and must not change.
+    pub theme_from_host: bool,
     /// Folders shown at the foot: the configuration and the state.
     pub folders: Vec<PathBuf>,
     /// Row under the arrows.
@@ -196,7 +209,19 @@ pub fn choices(e: &EstadoDoApp, row: Row, theme: ModoTema) -> Vec<Choice> {
             (ModoTema::Claro, tr("Light", "Claro")),
         ]
         .into_iter()
-        .map(|(m, label)| choice(label, m == theme, Set::Theme(m)))
+        .map(|(m, label)| {
+            let mut c = choice(label, m == theme, Set::Theme(m));
+            if s.theme_from_host {
+                c.blocked = Some(
+                    tr(
+                        "Follows the theme of the Hades panel",
+                        "Segue o tema do painel do Hades",
+                    )
+                    .to_owned(),
+                );
+            }
+            c
+        })
         .collect(),
         Row::Motion => {
             let on = s.prefs.motion.unwrap_or(true) && !movimento::off_by_env();
@@ -323,6 +348,10 @@ pub fn move_choice(a: &mut Argos, step: i32, window: &mut Window, cx: &mut Conte
 
 /// Applies a choice and saves it.
 pub fn apply(a: &mut Argos, set: Set, window: &mut Window, cx: &mut Context<Argos>) {
+    // Inside the Hades panel the theme is the panel's: changing it here would change the whole window.
+    if matches!(set, Set::Theme(_)) && a.estado.settings.theme_from_host {
+        return;
+    }
     let prefs = &mut a.estado.settings.prefs;
     match &set {
         Set::Theme(m) => {
@@ -583,7 +612,7 @@ fn row_line(
                     div()
                         .estilo(tipo::SMALL)
                         .text_color(t.text_muted)
-                        .child(row.about()),
+                        .child(about(e, row)),
                 ),
         )
         .child(options);
@@ -672,6 +701,19 @@ mod tests {
         e.settings.language_from_env = true;
         let v = choices(&e, Row::Language, ModoTema::Sistema);
         assert!(v.iter().all(|c| c.blocked.is_some()));
+    }
+
+    #[test]
+    fn inside_the_hades_panel_the_theme_cannot_be_picked() {
+        let mut e = EstadoDoApp::default();
+        e.settings.theme_from_host = true;
+        let v = choices(&e, Row::Theme, ModoTema::Escuro);
+        assert!(v[1].selected, "shows the host's mode");
+        assert!(v.iter().all(|c| c.blocked.is_some()));
+        assert!(neighbour(&v, 1).is_none() && neighbour(&v, -1).is_none());
+        assert_ne!(about(&e, Row::Theme), Row::Theme.about());
+        e.settings.theme_from_host = false;
+        assert_eq!(about(&e, Row::Theme), Row::Theme.about());
     }
 
     fn labels(v: &[Choice]) -> Vec<&str> {
