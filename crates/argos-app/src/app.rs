@@ -869,6 +869,27 @@ impl Argos {
             }
             _ => c.enquadrar_na_abertura(sessao.as_deref(), rotulo, agora),
         }
+        // Inside the Hades panel the area is narrower: rather than open on the summaries, frame who waits for you or
+        // the newest agent, with its terminal legible.
+        if self.embedded && detalhe(self.estado.canvas.camera.zoom) == Detalhe::Resumo {
+            let m = self.fonte.modelo();
+            let alvo = sessao.clone().or_else(|| {
+                m.agentes
+                    .iter()
+                    .filter(|a| {
+                        self.estado
+                            .canvas
+                            .caixa_do_agente(&a.resumo.sessao)
+                            .is_some()
+                    })
+                    .max_by_key(|a| a.resumo.inicio_ms)
+                    .map(|a| a.resumo.sessao.clone())
+            });
+            if let Some(s) = alvo {
+                let rotulo = self.rotulo_do_agente(&s);
+                self.estado.canvas.enquadrar_agente(&s, rotulo, agora);
+            }
+        }
         let c = &mut self.estado.canvas;
         c.detalhe = argos_core::canvas::detalhe(c.camera.zoom);
         c.movimento = movimento;

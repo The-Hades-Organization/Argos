@@ -257,6 +257,10 @@ página pública em 2026-11-28.
   senão o escolhido na Configuração, senão o português do painel. Teclas que o Argos não usa seguem para o painel.
   Sair da tela solta a view e a conexão; o supervisor segue. Por quê: dois trilhos e duas barras na mesma janela
   confundem, e um tema trocado de dentro mudaria a janela inteira.
+- 2026-12-28: dentro do painel, a abertura do canvas não fica no zoom de resumo quando há agentes: enquadra quem
+  espera o dono ou, sem decisão, o agente mais recente, com o terminal legível (até 100%). Quando o Argos troca de
+  tela sozinho, o trilho do painel acompanha. Por quê: a área do painel é mais estreita, e abrir num mar de resumos
+  esconde justamente o terminal que o dono veio ver.
 
 ## Perguntas abertas
 

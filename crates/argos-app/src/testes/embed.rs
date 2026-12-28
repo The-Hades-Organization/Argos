@@ -14,6 +14,7 @@ use super::{AGORA, Gravadora, Janela, andar};
 use crate::embed::EmbeddedArgos;
 use crate::estado::{Area, Teclado};
 use crate::fonte::{Cenario, Fonte, FonteDemo, ModeloDoApp, Passo, TelaDoTerminal};
+use crate::telas::canvas::camera;
 use crate::tema;
 
 /// The recording demo, which tells when it is dropped.
@@ -223,17 +224,34 @@ fn the_mouse_works_on_the_canvas_beside_the_host_rail(cx: &mut TestAppContext) {
         origin.0 >= 220.0,
         "the canvas starts after the host's rail: {origin:?}"
     );
-    // a click on a node's terminal gives it the keyboard, as in the own window; Ctrl+] gives it back. The host's
-    // rail takes room, so the window grows by it for the nodes to open at the zoom that shows their terminal.
-    m.j.cx.simulate_resize(size(px(1440.0 + 220.0), px(900.0)));
+    // a click on a node's terminal gives it the keyboard, as in the own window; Ctrl+] gives it back
     andar(m.j.cx, 1500);
     assert_eq!(
         m.j.ler(|a| a.estado.canvas.detalhe),
         argos_core::canvas::Detalhe::Terminal
     );
-    let s = m.j.primeira_sessao();
-    let r = m.j.caixa_do_no(&s);
-    let p = m.j.na_janela(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    // the agent whose terminal is nearest the middle of the area, clear of the pills on top
+    let (s, p) = m.j.ler(|a| {
+        let c = &a.estado.canvas;
+        let middle = (c.origem.0 + c.area.w / 2.0, c.origem.1 + c.area.h / 2.0);
+        a.fonte
+            .modelo()
+            .vivos()
+            .filter_map(|x| {
+                let r = c.caixa_do_agente(x.id())?;
+                let centre = argos_core::canvas::Ponto {
+                    x: r.x + r.w / 2.0,
+                    y: r.y + r.h / 2.0,
+                };
+                let (lx, ly) = camera::para_tela(&c.camera, c.area, centre);
+                let p = (lx + c.origem.0, ly + c.origem.1);
+                let d = (p.0 - middle.0).powi(2) + (p.1 - middle.1).powi(2);
+                Some((d, x.id().to_owned(), point(px(p.0), px(p.1))))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, s, p)| (s, p))
+            .expect("an agent on the canvas")
+    });
     m.j.cx.simulate_click(p, gpui::Modifiers::default());
     andar(m.j.cx, 100);
     assert_eq!(
@@ -258,6 +276,18 @@ fn the_mouse_works_on_the_canvas_beside_the_host_rail(cx: &mut TestAppContext) {
         (before.centro.x - after.centro.x - 120.0 / before.zoom).abs() < 2.0,
         "{before:?} → {after:?}"
     );
+}
+
+#[gpui::test]
+fn opens_on_a_legible_agent_even_with_many(cx: &mut TestAppContext) {
+    for c in [Cenario::Muitos, Cenario::NinguemEsperando, Cenario::Padrao] {
+        let mut m = mount(cx, c, ThemeMode::Dark);
+        andar(m.j.cx, 1500);
+        let (detail, framed) =
+            m.j.ler(|a| (a.estado.canvas.detalhe, a.estado.canvas.enquadrado.clone()));
+        assert_eq!(detail, argos_core::canvas::Detalhe::Terminal, "{c:?}");
+        assert!(framed.is_some(), "{c:?}: an agent is framed");
+    }
 }
 
 #[gpui::test]
