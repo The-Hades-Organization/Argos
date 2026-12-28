@@ -19,6 +19,7 @@ use crate::fonte::{Cenario, Comando, Fonte, FonteDemo, ModeloDoApp, Passo, TelaD
 use crate::telas::canvas::camera;
 use crate::tema::{self, ModoTema};
 
+mod interacao;
 mod supervisor;
 
 /// Fixed now of the demos (the same of the captures).
@@ -184,8 +185,17 @@ impl Janela<'_> {
     }
 
     fn arrastar(&mut self, de: Point<Pixels>, para: Point<Pixels>) {
-        self.cx
-            .simulate_mouse_down(de, MouseButton::Left, Modifiers::default());
+        self.arrastar_com(de, para, MouseButton::Left, Modifiers::default());
+    }
+
+    fn arrastar_com(
+        &mut self,
+        de: Point<Pixels>,
+        para: Point<Pixels>,
+        botao: MouseButton,
+        mods: Modifiers,
+    ) {
+        self.cx.simulate_mouse_down(de, botao, mods);
         andar(self.cx, 33);
         let passos = 6;
         for i in 1..=passos {
@@ -193,24 +203,23 @@ impl Janela<'_> {
             let p = point(de.x + (para.x - de.x) * f, de.y + (para.y - de.y) * f);
             self.cx.simulate_event(gpui::MouseMoveEvent {
                 position: p,
-                pressed_button: Some(MouseButton::Left),
-                modifiers: Modifiers::default(),
+                pressed_button: Some(botao),
+                modifiers: mods,
             });
             andar(self.cx, 33);
         }
-        self.cx
-            .simulate_mouse_up(para, MouseButton::Left, Modifiers::default());
+        self.cx.simulate_mouse_up(para, botao, mods);
         andar(self.cx, 66);
     }
 }
 
 #[gpui::test]
-fn pan_arrastando_o_fundo_move_a_camera(cx: &mut TestAppContext) {
+fn pan_pelo_botao_do_meio_move_a_camera(cx: &mut TestAppContext) {
     let mut j = abrir(cx, Cenario::NinguemEsperando);
     let antes = j.ler(|a| a.estado.canvas.camera);
     let de = j.ponto_vazio();
     let para = point(de.x + px(120.0), de.y + px(60.0));
-    j.arrastar(de, para);
+    j.arrastar_com(de, para, MouseButton::Middle, Modifiers::default());
     let depois = j.ler(|a| a.estado.canvas.camera);
     assert!(
         (antes.centro.x - depois.centro.x - 120.0 / antes.zoom).abs() < 2.0,

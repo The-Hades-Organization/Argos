@@ -23,6 +23,9 @@ pub const DAILY_LIMIT_USD: &str = "daily_limit_usd";
 /// Key of the language: `en` or `pt-BR`.
 pub const LANGUAGE: &str = "language";
 
+/// Key of the coordinator's column collapsed into a narrow strip (`true`).
+pub const COLUMN_COLLAPSED: &str = "column_collapsed";
+
 /// The choices of the Settings screen. `None` is "not chosen": the default holds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Preferences {
@@ -31,6 +34,7 @@ pub struct Preferences {
     pub coordinator: Option<String>,
     pub daily_limit_usd: Option<f64>,
     pub language: Option<String>,
+    pub column_collapsed: Option<bool>,
 }
 
 impl Preferences {
@@ -52,6 +56,7 @@ impl Preferences {
                 .and_then(Value::as_f64)
                 .filter(|l| l.is_finite() && *l > 0.0),
             language: text(LANGUAGE),
+            column_collapsed: v.get(COLUMN_COLLAPSED).and_then(Value::as_bool),
         }
     }
 
@@ -208,5 +213,18 @@ mod tests {
         assert_eq!(p.motion, Some(false));
         assert_eq!(p.coordinator.as_deref(), Some("codex"));
         assert_eq!(p.daily_limit_usd, Some(10.0));
+    }
+
+    #[test]
+    fn the_collapsed_column_is_optional_and_read_when_present() {
+        assert_eq!(Preferences::from_json(&json!({})).column_collapsed, None);
+        assert_eq!(
+            Preferences::from_json(&json!({ (COLUMN_COLLAPSED): true })).column_collapsed,
+            Some(true)
+        );
+        assert_eq!(
+            Preferences::from_json(&json!({ (COLUMN_COLLAPSED): "yes" })).column_collapsed,
+            None
+        );
     }
 }

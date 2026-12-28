@@ -1,4 +1,5 @@
 //! Coluna do coordenador: 392 px fixos à esquerda. Pedido ao time no topo, decisões embaixo, a de cima aberta.
+//! Collapses (`[`) into a 44 px strip that still says, in pink, how many are waiting for the owner.
 
 use argos_core::tr;
 use argos_core::trf;
@@ -10,9 +11,11 @@ use gpui::{
 };
 use hades_ui::{Icon, IconName};
 
+use super::botao::{Botao, Tamanho as TamanhoBotao};
 use super::comum::{ComEstilo, Contador, Tecla, coluna, linha};
 use super::decisao::Decisao;
 use super::estado_do_agente::IndicadorDeEstado;
+use super::estado_do_agente::forma;
 use crate::modelo::ColunaVm;
 use crate::tema::{Tema, fonte, medida, tema, tipo};
 
@@ -94,6 +97,7 @@ pub struct ColunaDoCoordenador {
     ao_ver_historico: Option<AoClicar>,
     cabem: Option<usize>,
     recrutando: usize,
+    ao_recolher: Option<AoClicar>,
 }
 
 impl ColunaDoCoordenador {
@@ -115,6 +119,7 @@ impl ColunaDoCoordenador {
             ao_ver_historico: None,
             cabem: None,
             recrutando: 0,
+            ao_recolher: None,
         }
     }
 
@@ -213,6 +218,12 @@ impl ColunaDoCoordenador {
         self
     }
 
+    /// "Collapse the column" button in the header (`[`).
+    pub fn ao_recolher(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.ao_recolher = Some(Rc::new(f));
+        self
+    }
+
     pub fn ao_recrutar_outro(
         mut self,
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -236,15 +247,28 @@ impl RenderOnce for ColunaDoCoordenador {
             .pb(px(14.0))
             .border_b_1()
             .border_color(t.border)
-            .child(
-                linha(8.0)
+            .child({
+                let mut l = linha(8.0)
                     .child(titulo_de_secao(tr("Coordinator", "Coordenador"), &t))
                     .child(div().flex_1())
                     .child(IndicadorDeEstado::new(
                         "coordenador-estado",
                         &vm.coordenador,
-                    )),
-            )
+                    ));
+                if let Some(f) = self.ao_recolher.clone() {
+                    l = l.child(
+                        Botao::icone(
+                            "recolher-coluna",
+                            IconName::PanelLeftClose,
+                            tr("Collapse the column ([)", "Recolher a coluna ([)"),
+                        )
+                        .tamanho(TamanhoBotao::Xs)
+                        .vao_do_foco(t.surface)
+                        .ao_clicar(move |e, w, cx| f(e, w, cx)),
+                    );
+                }
+                l
+            })
             .child(match self.campo {
                 Some(c) => c,
                 None => campo_parado(
@@ -511,5 +535,141 @@ impl RenderOnce for ColunaDoCoordenador {
             .child(topo)
             .child(lista)
             .child(pe)
+    }
+}
+
+/// Width of the collapsed column.
+pub const LARGURA_RECOLHIDA: f32 = 44.0;
+
+/// The collapsed column: a narrow strip with the expand button, the coordinator's state and, when someone waits for the
+/// owner, the pink mark with the number (clicking expands). Nothing vanishes without a trace: the number is the
+/// decision box's.
+#[derive(IntoElement)]
+pub struct ColunaRecolhida {
+    vm: ColunaVm,
+    ao_expandir: Option<AoClicar>,
+}
+
+impl ColunaRecolhida {
+    pub fn new(vm: &ColunaVm) -> Self {
+        Self {
+            vm: vm.clone(),
+            ao_expandir: None,
+        }
+    }
+
+    pub fn ao_expandir(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.ao_expandir = Some(Rc::new(f));
+        self
+    }
+}
+
+impl RenderOnce for ColunaRecolhida {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = tema(cx);
+        let n = self.vm.decisoes.len();
+        let mut expandir = Botao::icone(
+            "expandir-coluna",
+            IconName::PanelLeftOpen,
+            tr(
+                "Show the coordinator's column ([)",
+                "Mostrar a coluna do coordenador ([)",
+            ),
+        )
+        .tamanho(TamanhoBotao::Sm)
+        .vao_do_foco(t.surface);
+        if let Some(f) = self.ao_expandir.clone() {
+            expandir = expandir.ao_clicar(move |e, w, cx| f(e, w, cx));
+        }
+        let estado = self.vm.coordenador.estado;
+        let mut c = coluna(10.0)
+            .id("coluna-recolhida")
+            .flex_none()
+            .items_center()
+            .w(px(LARGURA_RECOLHIDA))
+            .h_full()
+            .pt(px(8.0))
+            .bg(t.surface)
+            .border_r_1()
+            .border_color(t.border)
+            .role(Role::Complementary)
+            .aria_label(match n {
+                0 => tr(
+                    "Coordinator and decisions, collapsed; no one is waiting for you",
+                    "Coordenador e decisões, recolhidos; ninguém espera você",
+                )
+                .to_owned(),
+                n => trf!(
+                    "Coordinator and decisions, collapsed; {n} waiting for you",
+                    "Coordenador e decisões, recolhidos; {n} esperando você"
+                ),
+            })
+            .child(expandir)
+            .child(
+                div()
+                    .id("coordenador-recolhido")
+                    .size(px(20.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .tooltip(move |w, cx| {
+                        gpui_component::tooltip::Tooltip::new(trf!(
+                            "Coordinator: {}",
+                            "Coordenador: {}",
+                            estado.palavra()
+                        ))
+                        .build(w, cx)
+                    })
+                    .child(forma("coordenador-recolhido-forma", estado, false, &t)),
+            );
+        if n > 0 {
+            // Pink only for "waiting for you", with the number and the shape (state never by color alone).
+            let mut marca = coluna(4.0)
+                .id("esperando-recolhido")
+                .items_center()
+                .w(px(32.0))
+                .py(px(6.0))
+                .bg(t.agent_waiting_bg)
+                .border_1()
+                .border_color(t.agent_waiting)
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(trf!(
+                    "{n} waiting for you: show the decisions",
+                    "{n} esperando você: mostrar as decisões"
+                ))
+                .tooltip(move |w, cx| {
+                    gpui_component::tooltip::Tooltip::new(trf!(
+                        "{n} waiting for you · show the decisions",
+                        "{n} esperando você · mostrar as decisões"
+                    ))
+                    .build(w, cx)
+                })
+                .child(forma(
+                    "esperando-recolhido-forma",
+                    crate::modelo::Estado::EsperandoVoce,
+                    false,
+                    &t,
+                ))
+                .child(Contador::new(n as u32));
+            if let Some(f) = self.ao_expandir {
+                marca = marca.on_click(move |e, w, cx| f(e, w, cx));
+            }
+            c = c.child(marca);
+        } else {
+            c = c.child(
+                div()
+                    .id("ninguem-espera-recolhido")
+                    .tooltip(|w, cx| {
+                        gpui_component::tooltip::Tooltip::new(tr(
+                            "No one is waiting for you",
+                            "Ninguém espera você",
+                        ))
+                        .build(w, cx)
+                    })
+                    .child(Icon::new(IconName::Check).size(px(14.0)).color(t.success)),
+            );
+        }
+        c
     }
 }

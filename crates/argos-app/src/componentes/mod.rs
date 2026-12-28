@@ -28,7 +28,7 @@ pub use barra_de_estado::BarraDeEstado;
 pub use botao::{Botao, Forcado, Tamanho, Variante};
 pub use campo::{Campo, CampoDePrompt, Entrada, EventoDoPrompt};
 pub use chip::Chip;
-pub use coluna_do_coordenador::ColunaDoCoordenador;
+pub use coluna_do_coordenador::{ColunaDoCoordenador, ColunaRecolhida};
 pub use comum::{ComEstilo, Contador, Tecla};
 pub use decisao::{Decisao, EstadoDaOpcao, OpcaoNumerada};
 pub use estado_do_agente::IndicadorDeEstado;

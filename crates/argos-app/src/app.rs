@@ -24,8 +24,8 @@ use gpui::{
 
 use crate::acoes::{self, *};
 use crate::componentes::{
-    BarraDeEstado, Campo, CampoDePrompt, ColunaDoCoordenador, Decisao, Destino, Entrada,
-    EventoDoPrompt, Faixa, ListaDeComandos, Trilho,
+    BarraDeEstado, Campo, CampoDePrompt, ColunaDoCoordenador, ColunaRecolhida, Decisao, Destino,
+    Entrada, EventoDoPrompt, Faixa, ListaDeComandos, Trilho,
 };
 use crate::estado::{Area, EstadoDoApp, Teclado};
 use crate::fonte::mapear::{self, AcaoDaFaixa, AcaoDaResposta, FaixaDoSistema, TextoPedido};
@@ -33,7 +33,7 @@ use crate::fonte::{Comando, Espera, Evento, Fonte};
 use crate::modelo::comandos::{Comando as ComandoDaLista, ConteudoDaLista, ListaDeComandosVm};
 use crate::modelo::{FaixaVm, Pedido, TomDaFaixa};
 use crate::telas;
-use crate::telas::canvas::{Arrasto, Proposto, Toast, camera, layout};
+use crate::telas::canvas::{Arrasto, Proposto, Toast, camera, gestos, layout};
 use crate::tema::{self, fonte, medida, tema, tipo};
 use crate::terminal::{EventoDoTerminal, Terminal};
 
@@ -57,6 +57,8 @@ pub struct Argos {
     pub(crate) campo_do_coordenador: Entity<CampoDePrompt>,
     campo_livre: Entity<CampoDePrompt>,
     campo_do_no: Entity<CampoDePrompt>,
+    /// Text of the note being edited.
+    campo_da_nota: Entity<CampoDePrompt>,
     /// Lista de comandos do campo do nó (`/`).
     lista_do_no: Option<ListaDeComandosVm>,
     /// Terminal de cada sessão.
@@ -108,6 +110,10 @@ fn answer_placeholder() -> &'static str {
     tr("Or answer with text", "Ou responda com texto")
 }
 
+fn note_placeholder() -> &'static str {
+    tr("Write the note; Esc saves", "Escreva a nota; Esc salva")
+}
+
 fn node_placeholder() -> &'static str {
     tr(
         "Send a prompt; / lists the commands",
@@ -126,7 +132,23 @@ impl Argos {
             .new(|cx| CampoDePrompt::new(team_placeholder(), 6, window, cx).com_enter_que_envia());
         let campo_livre = cx.new(|cx| CampoDePrompt::new(answer_placeholder(), 1, window, cx));
         let campo_do_no = cx.new(|cx| CampoDePrompt::new(node_placeholder(), 4, window, cx));
+        let campo_da_nota = cx.new(|cx| CampoDePrompt::new(note_placeholder(), 12, window, cx));
         let mut assinaturas = Vec::new();
+        assinaturas.push(cx.subscribe_in(
+            &campo_da_nota,
+            window,
+            |this, _, ev: &EventoDoPrompt, window, cx| {
+                match ev {
+                    EventoDoPrompt::Fechar => this.devolver_ao_canvas(window, cx),
+                    EventoDoPrompt::Enviar(texto) => {
+                        this.salvar_nota(Some(texto.clone()));
+                        this.devolver_ao_canvas(window, cx);
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            },
+        ));
         assinaturas.push(cx.subscribe_in(
             &campo,
             window,
@@ -208,6 +230,8 @@ impl Argos {
 
         let agora_inicial = fonte.modelo().agora_ms;
         let mut estado = estado;
+        // The column stays as the owner left it.
+        estado.coluna_recolhida = estado.settings.prefs.column_collapsed.unwrap_or(false);
         {
             let m = fonte.modelo();
             estado.canvas.canvas = m.canvas.clone();
@@ -232,6 +256,7 @@ impl Argos {
             campo_do_coordenador: campo,
             campo_livre,
             campo_do_no,
+            campo_da_nota,
             lista_do_no: None,
             terminais: HashMap::new(),
             vistos: HashMap::new(),
@@ -380,7 +405,11 @@ impl Argos {
             self.montar_faixas();
             redesenhar = true;
         }
-        if self.estado.canvas.toast.is_some() {
+        if let Some(t) = &self.estado.canvas.toast {
+            // A notes-only notice expires by the clock (there is no dismissal in the source to follow).
+            if t.agentes.is_empty() && m_agora >= t.ate_ms {
+                self.estado.canvas.toast = None;
+            }
             redesenhar = true;
         }
         // Terminais que mudaram.
@@ -411,19 +440,26 @@ impl Argos {
             .iter()
             .map(|a| mapear::no_de_agente(a, m))
             .collect();
-        // Canvas: a cópia local segue a fonte, menos o nó que está sendo arrastado.
-        let arrastado = match &self.estado.canvas.arrasto {
-            Some(Arrasto::No { id, .. }) => self
-                .estado
-                .canvas
-                .canvas
-                .no(id)
-                .map(|n| (id.clone(), n.pos)),
-            _ => None,
-        };
+        // Canvas: the local copy follows the source, except the nodes a gesture is changing (position and size).
+        let em_uso: Vec<(String, Ponto, argos_core::canvas::Tamanho)> = self
+            .estado
+            .canvas
+            .arrasto
+            .as_ref()
+            .map(Arrasto::nos_em_uso)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| {
+                let n = self.estado.canvas.canvas.no(&id)?;
+                Some((id, n.pos, n.tam))
+            })
+            .collect();
         let mut canvas = m.canvas.clone();
-        if let Some((id, pos)) = arrastado {
-            canvas.mover(&id, pos);
+        for (id, pos, tam) in em_uso {
+            if let Some(n) = canvas.nos.iter_mut().find(|n| n.id == id) {
+                n.pos = pos;
+                n.tam = tam;
+            }
         }
         // Os nós tracejados das propostas de recrutar abertas.
         let mut propostos = Vec::new();
@@ -483,12 +519,16 @@ impl Argos {
             .limite_usd
             .or(self.estado.settings.prefs.daily_limit_usd);
         self.faixas_do_sistema = mapear::faixas_com_acao(m);
-        let toast_vale = self
-            .estado
-            .canvas
-            .toast
-            .as_ref()
-            .is_some_and(|t| m.dispensa(&t.sessao).is_some());
+        // The notice keeps whoever is still being dismissed (or whose token is on its way) and the notes within the
+        // deadline.
+        let toast = self.estado.canvas.toast.clone().and_then(|mut t| {
+            t.agentes
+                .retain(|d| d.token.is_none() || m.dispensa(&d.sessao).is_some());
+            if t.agentes.is_empty() && m_agora >= t.ate_ms {
+                t.notas.clear();
+            }
+            (!t.vazio()).then_some(t)
+        });
         let sessoes: Vec<String> = m.agentes.iter().map(|a| a.id().to_owned()).collect();
         let ja_usado = m.ja_usado || !m.agentes.is_empty();
         let dispensados = m.dispensados_hoje;
@@ -516,9 +556,7 @@ impl Argos {
         self.rotulo_da_proposta = rotulo_da_proposta;
         e.canvas.ja_usado = ja_usado;
         e.canvas.dispensados_hoje = dispensados;
-        if !toast_vale {
-            e.canvas.toast = None;
-        }
+        e.canvas.toast = toast;
         e.coluna = coluna;
         e.barra = barra;
         if let Some(s) = &e.canvas.selecionado
@@ -593,28 +631,30 @@ impl Argos {
                 token,
                 ate_ms,
             } => {
-                let nome = self
-                    .fonte
-                    .modelo()
-                    .agente(&sessao)
-                    .map(|a| a.resumo.nome.clone())
-                    .unwrap_or_else(|| sessao.clone());
-                self.estado.canvas.toast = Some(Toast {
-                    sessao,
-                    nome,
-                    token,
-                    ate_ms,
-                });
+                if self.estado.canvas.desfazer_ao_chegar.remove(&sessao) {
+                    // The owner undid it before the token arrived.
+                    self.fonte.enviar(Comando::Desfazer { token });
+                } else if let Some(d) = self.estado.canvas.toast.as_mut().and_then(|t| {
+                    t.ate_ms = t.ate_ms.max(ate_ms);
+                    t.agentes.iter_mut().find(|d| d.sessao == sessao)
+                }) {
+                    d.token = Some(token);
+                } else {
+                    let nome = self
+                        .fonte
+                        .modelo()
+                        .agente(&sessao)
+                        .map(|a| a.resumo.nome.clone())
+                        .unwrap_or_else(|| sessao.clone());
+                    self.estado.canvas.toast = Some(Toast::de_um(sessao, nome, token, ate_ms));
+                }
             }
             Evento::Desfeito { sessao } => {
-                if self
-                    .estado
-                    .canvas
-                    .toast
-                    .as_ref()
-                    .is_some_and(|t| t.sessao == sessao)
-                {
-                    self.estado.canvas.toast = None;
+                if let Some(t) = &mut self.estado.canvas.toast {
+                    t.agentes.retain(|d| d.sessao != sessao);
+                    if t.vazio() {
+                        self.estado.canvas.toast = None;
+                    }
                 }
             }
             Evento::SupervisorVoltou => {
@@ -707,6 +747,10 @@ impl Argos {
     // ── Teclado e foco ──────────────────────────────────────────────────────────────────────────────────────
 
     fn devolver_ao_canvas(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.estado.canvas.editando.is_some() {
+            let texto = self.campo_da_nota.read(cx).texto(cx);
+            self.salvar_nota(Some(texto));
+        }
         self.estado.teclado = Teclado::Argos;
         self.estado.canvas.prompt = None;
         self.lista_do_no = None;
@@ -744,6 +788,15 @@ impl Argos {
                     .any(|c| c.focus_handle(cx).is_focused(window));
                 if na_coluna {
                     self.estado.teclado = Teclado::CampoDoCoordenador;
+                }
+            }
+            Teclado::Nota { .. } => {
+                // Clicked outside the note: it is saved.
+                let f = self.campo_da_nota.focus_handle(cx);
+                if !f.contains_focused(window, cx) && !f.is_focused(window) {
+                    let texto = self.campo_da_nota.read(cx).texto(cx);
+                    self.salvar_nota(Some(texto));
+                    self.estado.teclado = Teclado::Argos;
                 }
             }
             _ => {}
@@ -1083,24 +1136,241 @@ impl Argos {
         c
     }
 
-    pub fn nova_nota(&mut self, cx: &mut Context<Self>) {
-        let c = &mut self.estado.canvas;
-        let centro = c.camera.centro;
-        let id = format!(
-            "nota-{}",
-            self.relogio.0.elapsed().as_millis() + self.relogio.1 as u128
-        );
-        let t = argos_core::canvas::TAMANHO_NOTA;
-        c.canvas.adicionar_nota(
-            id,
-            Ponto {
-                x: centro.x - t.w / 2.0,
-                y: centro.y - t.h / 2.0,
-            },
-            tr("Note", "Nota"),
-        );
+    /// Saves the local copy of the canvas (for the screenshot demo).
+    pub fn gravar_canvas_publico(&mut self) {
+        self.gravar_canvas();
+    }
+
+    fn gravar_canvas(&mut self) {
         let gravar = self.canvas_para_gravar();
         self.fonte.enviar(Comando::GravarCanvas(Box::new(gravar)));
+    }
+
+    /// `N` (at the mouse) or the bar's button (in the middle of the area): a new note, selected and already being
+    /// edited.
+    pub fn nova_nota(&mut self, no_mouse: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.estado.teclado != Teclado::Argos {
+            self.devolver_ao_canvas(window, cx);
+        }
+        let id = format!("nota-{}", self.agora());
+        let c = &mut self.estado.canvas;
+        let centro = match c.mouse.filter(|_| no_mouse) {
+            Some((x, y)) => camera::para_canvas(&c.camera, c.area, x, y),
+            None => c.camera.centro,
+        };
+        let t = argos_core::canvas::TAMANHO_NOTA;
+        c.canvas.adicionar_nota(
+            id.clone(),
+            Ponto {
+                x: (centro.x - t.w / 2.0).round(),
+                y: (centro.y - t.h / 2.0).round(),
+            },
+            "",
+        );
+        c.selecionar_so(&id);
+        self.gravar_canvas();
+        self.editar_nota(&id, window, cx);
+    }
+
+    /// Double-click or `Enter` on a note: the text becomes a multiline field.
+    pub fn editar_nota(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(texto) = self
+            .estado
+            .canvas
+            .canvas
+            .no(id)
+            .and_then(|n| match &n.tipo {
+                argos_core::canvas::TipoNo::Nota { texto } => Some(texto.clone()),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        self.estado.canvas.editando = Some(id.to_owned());
+        self.estado.canvas.selecionar_so(id);
+        self.estado.teclado = Teclado::Nota { id: id.to_owned() };
+        self.campo_da_nota.update(cx, |c, cx| {
+            c.definir_texto(&texto, window, cx);
+            // The caret goes to the end: editing again goes on from where the text stops.
+            let fim = texto.len();
+            c.estado()
+                .update(cx, |e, cx| e.set_selected_range(fim..fim, cx));
+        });
+        focar_campo(&self.campo_da_nota, window, cx);
+        cx.notify();
+    }
+
+    /// Ends editing the note with the given text. A note left empty is deleted, with Undo.
+    pub fn salvar_nota(&mut self, texto: Option<String>) {
+        let Some(id) = self.estado.canvas.editando.take() else {
+            return;
+        };
+        let texto = texto.unwrap_or_default();
+        let c = &mut self.estado.canvas;
+        let antes = c.canvas.no(&id).cloned();
+        let Some(antes) = antes else { return };
+        if texto.trim().is_empty() {
+            let cabos: Vec<argos_core::canvas::Cabo> =
+                gestos::cabos_de(&c.canvas.cabos, std::slice::from_ref(&id))
+                    .into_iter()
+                    .cloned()
+                    .collect();
+            c.canvas.remover(&id);
+            c.selecao.remove(&id);
+            // Only notifies if there was text to lose; a new note that never got text goes away quietly.
+            let tinha_texto = matches!(&antes.tipo, argos_core::canvas::TipoNo::Nota { texto } if !texto.trim().is_empty());
+            if tinha_texto {
+                let agora = self.fonte.modelo().agora_ms;
+                self.estado.canvas.toast = Some(Toast {
+                    agentes: Vec::new(),
+                    notas: vec![antes],
+                    cabos,
+                    ate_ms: agora + gestos::JANELA_DESFAZER_MS,
+                });
+            }
+        } else if let Some(n) = c.canvas.nos.iter_mut().find(|n| n.id == id) {
+            n.tipo = argos_core::canvas::TipoNo::Nota { texto };
+        }
+        self.gravar_canvas();
+    }
+
+    /// `Delete`/`Backspace`: dismisses the selected agents and deletes the selected notes, all in one notice with one
+    /// Undo.
+    pub fn apagar_selecao(&mut self, cx: &mut Context<Self>) {
+        let c = &mut self.estado.canvas;
+        c.normalizar_selecao();
+        let ids = c.ids_selecionados();
+        if ids.is_empty() {
+            return;
+        }
+        let mut agentes = Vec::new();
+        let mut notas = Vec::new();
+        for id in &ids {
+            match self.estado.canvas.sessao_do_no(id) {
+                Some(sessao) => {
+                    let m = self.fonte.modelo();
+                    let Some(ag) = m.agente(&sessao) else {
+                        continue;
+                    };
+                    let vivo = mapear::estado(ag.estado(), m.agora_ms).estado
+                        != crate::modelo::Estado::Encerrado;
+                    if vivo && m.dispensa(&sessao).is_none() {
+                        agentes.push(telas::canvas::Dispensado {
+                            sessao: sessao.clone(),
+                            nome: ag.resumo.nome.clone(),
+                            token: None,
+                        });
+                    }
+                }
+                None if self.estado.canvas.eh_nota(id) => notas.push(id.clone()),
+                None => {}
+            }
+        }
+        let c = &mut self.estado.canvas;
+        let cabos: Vec<argos_core::canvas::Cabo> = gestos::cabos_de(&c.canvas.cabos, &notas)
+            .into_iter()
+            .cloned()
+            .collect();
+        let removidas: Vec<argos_core::canvas::No> =
+            notas.iter().filter_map(|id| c.canvas.remover(id)).collect();
+        c.limpar_selecao();
+        for d in &agentes {
+            self.fonte.enviar(Comando::Dispensar {
+                sessao: d.sessao.clone(),
+            });
+        }
+        if !removidas.is_empty() {
+            self.gravar_canvas();
+        }
+        if !agentes.is_empty() || !removidas.is_empty() {
+            let agora = self.fonte.modelo().agora_ms;
+            self.estado.canvas.toast = Some(Toast {
+                agentes,
+                notas: removidas,
+                cabos,
+                ate_ms: agora + gestos::JANELA_DESFAZER_MS,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Undo of the notice (button or `Ctrl+Z`): the agents come back and the notes come back with their cables.
+    pub fn desfazer(&mut self, cx: &mut Context<Self>) {
+        let Some(t) = self.estado.canvas.toast.take() else {
+            return;
+        };
+        for d in t.agentes {
+            match d.token {
+                Some(token) => self.fonte.enviar(Comando::Desfazer { token }),
+                None => {
+                    self.estado.canvas.desfazer_ao_chegar.insert(d.sessao);
+                }
+            }
+        }
+        if !t.notas.is_empty() {
+            let c = &mut self.estado.canvas.canvas;
+            for n in t.notas {
+                if c.no(&n.id).is_none() {
+                    c.nos.push(n);
+                }
+            }
+            for cb in t.cabos {
+                if c.no(&cb.de).is_some()
+                    && c.no(&cb.para).is_some()
+                    && !c.cabos.iter().any(|x| x.id == cb.id)
+                {
+                    c.cabos.push(cb);
+                }
+            }
+            self.gravar_canvas();
+        }
+        cx.notify();
+    }
+
+    /// Links two nodes with a straight cable and saves.
+    fn ligar(&mut self, de: &str, para: &str, cx: &mut Context<Self>) {
+        let r =
+            self.estado
+                .canvas
+                .canvas
+                .ligar(de, para, argos_core::canvas::FormaCabo::Reto, None);
+        match r {
+            Ok(_) => self.gravar_canvas(),
+            Err(e) => {
+                self.faixa_passageira = Some((
+                    FaixaVm::new(
+                        TomDaFaixa::Aviso,
+                        tr("The cable was not linked.", "O cabo não foi ligado."),
+                    )
+                    .texto(e),
+                    self.agora() + FAIXA_DE_ERRO_MS,
+                ));
+                self.montar_faixas();
+            }
+        }
+        cx.notify();
+    }
+
+    /// `L` with a note selected: the next click on a node links the note to it.
+    fn comecar_ligar(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.estado.canvas.nota_unica() {
+            self.estado.canvas.ligando = Some(id);
+            cx.notify();
+        }
+    }
+
+    /// Click during "Link to…": on a node it links; on empty space it gives up.
+    pub fn ligar_no_clique(&mut self, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        let Some(de) = self.estado.canvas.ligando.take() else {
+            return;
+        };
+        let (lx, ly) = self.ponto_local(ev.position);
+        let c = &self.estado.canvas;
+        let p = camera::para_canvas(&c.camera, c.area, lx, ly);
+        let alvo = gestos::no_em(&c.exibicao(), p).filter(|id| *id != de);
+        if let Some(para) = alvo {
+            self.ligar(&de, &para, cx);
+        }
         cx.notify();
     }
 
@@ -1266,6 +1536,44 @@ impl Argos {
         .into_any_element()
     }
 
+    /// The field of the note being edited, for the canvas to put inside the note.
+    pub fn campo_da_nota_elemento(&self, _z: f32, _cx: &mut Context<Self>) -> gpui::AnyElement {
+        div()
+            .size_full()
+            .child(self.campo_da_nota.clone())
+            .into_any_element()
+    }
+
+    /// `[`, the column's button or the rail's: collapses or expands the column and remembers it.
+    pub fn alternar_coluna(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let estava_no_campo = self.estado.teclado == Teclado::CampoDoCoordenador;
+        self.estado.alternar_coluna();
+        if estava_no_campo && self.estado.coluna_recolhida {
+            window.focus(&self.foco, cx);
+        }
+        let v = self.estado.coluna_recolhida;
+        telas::settings::remember(
+            self,
+            [(argos_core::preferences::COLUMN_COLLAPSED, v.into())],
+            cx,
+        );
+        cx.notify();
+    }
+
+    /// The decision box was asked for with the column collapsed: it comes back (and is remembered). `true` if it was
+    /// collapsed.
+    fn trazer_coluna(&mut self, cx: &mut Context<Self>) -> bool {
+        let estava = self.estado.mostrar_coluna();
+        if estava {
+            telas::settings::remember(
+                self,
+                [(argos_core::preferences::COLUMN_COLLAPSED, false.into())],
+                cx,
+            );
+        }
+        estava
+    }
+
     // ── Gestos do canvas ────────────────────────────────────────────────────────────────────────────────────
 
     fn ponto_local(&self, p: gpui::Point<Pixels>) -> (f32, f32) {
@@ -1273,78 +1581,179 @@ impl Argos {
         (f32::from(p.x) - ox, f32::from(p.y) - oy)
     }
 
+    /// Mouse down on the canvas background: pan (middle button, space or hand tool) or a selection rectangle.
     pub fn canvas_mouse_desce(
         &mut self,
         ev: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Clique fora do terminal ou do campo devolve o teclado ao canvas.
-        if self.estado.teclado != Teclado::Argos {
+        // A click outside the terminal or the field gives the keyboard back to the canvas (and saves the note being
+        // edited).
+        if self.estado.teclado != Teclado::Argos || self.estado.canvas.editando.is_some() {
             self.devolver_ao_canvas(window, cx);
         }
         let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-        self.estado.canvas.arrasto = Some(Arrasto::Fundo { x, y });
-        if ev.button == MouseButton::Left && !self.estado.canvas.espaco {
-            self.estado.canvas.selecionado = None;
+        let local = self.ponto_local(ev.position);
+        let c = &mut self.estado.canvas;
+        let pan = ev.button == MouseButton::Middle
+            || c.espaco
+            || c.ferramenta == telas::canvas::Ferramenta::Mao;
+        if pan {
+            c.arrasto = Some(Arrasto::Fundo { x, y });
+        } else if ev.button == MouseButton::Left {
+            let soma = ev.modifiers.shift || ev.modifiers.control || ev.modifiers.platform;
+            c.normalizar_selecao();
+            if !soma {
+                c.limpar_selecao();
+            }
+            c.arrasto = Some(Arrasto::Retangulo {
+                de: local,
+                ate: local,
+                base: c.ids_selecionados().into_iter().collect(),
+            });
         }
         cx.notify();
     }
 
-    /// Clique num nó (fora do cabeçalho e do terminal): seleciona.
-    pub fn no_clicado(&mut self, sessao: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.estado.teclado != Teclado::Argos
-            && self.estado.teclado
-                != (Teclado::Prompt {
-                    agente: sessao.to_owned(),
-                })
+    /// Mouse down on a node (a note's body, or an agent node outside the header and the terminal). Shift/Ctrl adds or
+    /// removes; double-click on a note edits; `arrasta` starts moving the selection.
+    pub fn no_desce(
+        &mut self,
+        id: &str,
+        ev: &MouseDownEvent,
+        arrasta: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sessao = self.estado.canvas.sessao_do_no(id);
+        let no_proprio_prompt = sessao
+            .as_ref()
+            .is_some_and(|s| self.estado.teclado == Teclado::Prompt { agente: s.clone() });
+        if (self.estado.teclado != Teclado::Argos && !no_proprio_prompt)
+            || self
+                .estado
+                .canvas
+                .editando
+                .as_deref()
+                .is_some_and(|e| e != id)
         {
             self.devolver_ao_canvas(window, cx);
         }
-        self.estado.canvas.selecionado = Some(sessao.to_owned());
+        if self.estado.canvas.espaco
+            || self.estado.canvas.ferramenta == telas::canvas::Ferramenta::Mao
+        {
+            let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+            self.estado.canvas.arrasto = Some(Arrasto::Fundo { x, y });
+            cx.notify();
+            return;
+        }
+        if ev.modifiers.shift || ev.modifiers.control || ev.modifiers.platform {
+            self.estado.canvas.alternar_na_selecao(id);
+            cx.notify();
+            return;
+        }
+        if sessao.is_none() && ev.click_count >= 2 {
+            self.editar_nota(id, window, cx);
+            return;
+        }
+        if !self.estado.canvas.esta_selecionado(id) {
+            self.estado.canvas.selecionar_so(id);
+        }
+        if arrasta {
+            self.comecar_mover(ev);
+        }
         cx.notify();
     }
 
+    /// Mouse down on an agent's header: selects (or adds, with Shift/Ctrl) and starts moving the selection.
     pub fn cabecalho_desce(
         &mut self,
         id_no: &str,
-        sessao: &str,
+        _sessao: &str,
         ev: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         cx.stop_propagation();
-        if self.estado.teclado != Teclado::Argos {
-            self.devolver_ao_canvas(window, cx);
-        }
-        self.estado.canvas.selecionado = Some(sessao.to_owned());
         // Clique duplo no cabeçalho abre o foco.
-        if ev.click_count >= 2 {
+        if ev.click_count >= 2 && !(ev.modifiers.shift || ev.modifiers.control) {
+            if self.estado.teclado != Teclado::Argos {
+                self.devolver_ao_canvas(window, cx);
+            }
+            self.estado.canvas.selecionar_so(id_no);
             self.estado.canvas.arrasto = None;
             self.estado.abrir_foco();
             cx.notify();
             return;
         }
-        if self.estado.canvas.espaco {
-            let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-            self.estado.canvas.arrasto = Some(Arrasto::Fundo { x, y });
-            return;
-        }
-        let c = &self.estado.canvas;
+        self.no_desce(id_no, ev, true, window, cx);
+    }
+
+    /// Starts moving the whole selection from the mouse.
+    fn comecar_mover(&mut self, ev: &MouseDownEvent) {
         let (lx, ly) = self.ponto_local(ev.position);
-        let p = camera::para_canvas(&c.camera, c.area, lx, ly);
-        let exib = c.exibicao();
-        if let (Some(no), Some(na_tela)) = (c.canvas.no(id_no), exib.no(id_no)) {
-            // Distância do mouse ao canto do nó na exibição, mais o deslocamento da exibição (squad dobrado acima).
-            let dx = p.x - na_tela.caixa.x + (na_tela.caixa.x - no.pos.x);
-            let dy = p.y - na_tela.caixa.y + (na_tela.caixa.y - no.pos.y);
-            self.estado.canvas.arrasto = Some(Arrasto::No {
-                id: id_no.to_owned(),
-                dx,
-                dy,
+        let c = &mut self.estado.canvas;
+        let de = camera::para_canvas(&c.camera, c.area, lx, ly);
+        let origens: Vec<(String, Ponto)> = c
+            .ids_selecionados()
+            .into_iter()
+            .filter_map(|id| c.canvas.no(&id).map(|n| (id, n.pos)))
+            .collect();
+        if !origens.is_empty() {
+            c.arrasto = Some(Arrasto::Mover {
+                de,
+                origens,
                 moveu: false,
             });
         }
+    }
+
+    /// Mouse down on a node's edge: starts resizing. The agent's terminal holds the PTY until release.
+    pub fn borda_desce(
+        &mut self,
+        id: &str,
+        borda: gestos::Borda,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.estado.teclado != Teclado::Argos || self.estado.canvas.editando.is_some() {
+            self.devolver_ao_canvas(window, cx);
+        }
+        let (lx, ly) = self.ponto_local(ev.position);
+        let c = &mut self.estado.canvas;
+        if !c.esta_selecionado(id) {
+            c.selecionar_so(id);
+        }
+        let Some(no) = c.canvas.no(id) else { return };
+        let inicio = no.retangulo();
+        let de = camera::para_canvas(&c.camera, c.area, lx, ly);
+        c.arrasto = Some(Arrasto::Redimensionar {
+            id: id.to_owned(),
+            borda,
+            de,
+            inicio,
+            moveu: false,
+        });
+        if let Some(s) = c.sessao_do_no(id)
+            && let Some(t) = self.terminais.get(&s)
+        {
+            t.update(cx, |t, _| {
+                t.definir_adiado(true);
+            });
+        }
+        cx.notify();
+    }
+
+    /// Mouse down on the note's cable handle: pulls a cable to the mouse.
+    pub fn alca_do_cabo_desce(&mut self, id: &str, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        let ate = self.ponto_local(ev.position);
+        self.estado.canvas.ligando = None;
+        self.estado.canvas.arrasto = Some(Arrasto::Cabo {
+            de: id.to_owned(),
+            ate,
+        });
         cx.notify();
     }
 
@@ -1354,41 +1763,93 @@ impl Argos {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let (lx, ly) = self.ponto_local(ev.position);
+        self.estado.canvas.mouse = Some((lx, ly));
+        if self.estado.canvas.ligando.is_some() {
+            cx.notify();
+        }
         if ev.pressed_button.is_none() {
             if self.estado.canvas.arrasto.is_some() {
                 self.terminar_arrasto(cx);
             }
             return;
         }
-        let (lx, ly) = self.ponto_local(ev.position);
         let c = &mut self.estado.canvas;
+        let p = camera::para_canvas(&c.camera, c.area, lx, ly);
         match c.arrasto.clone() {
             Some(Arrasto::Fundo { x, y }) => {
                 let (nx, ny) = (f32::from(ev.position.x), f32::from(ev.position.y));
                 let cam = camera::arrastar(c.camera, nx - x, ny - y);
                 c.mexer(cam);
                 c.arrasto = Some(Arrasto::Fundo { x: nx, y: ny });
-                cx.notify();
             }
-            Some(Arrasto::No { id, dx, dy, .. }) => {
-                let p = camera::para_canvas(&c.camera, c.area, lx, ly);
-                c.canvas.mover(
-                    &id,
-                    Ponto {
-                        x: (p.x - dx).round(),
-                        y: (p.y - dy).round(),
-                    },
-                );
-                c.arrasto = Some(Arrasto::No {
-                    id,
-                    dx,
-                    dy,
+            Some(Arrasto::Mover { de, origens, .. }) => {
+                let (dx, dy) = (p.x - de.x, p.y - de.y);
+                let para = |o: Ponto| Ponto {
+                    x: (o.x + dx).round(),
+                    y: (o.y + dy).round(),
+                };
+                if let [(id, o)] = origens.as_slice() {
+                    // A single node: pushes the neighbours away while it moves, as always.
+                    c.canvas.mover(id, para(*o));
+                } else {
+                    for (id, o) in &origens {
+                        if let Some(n) = c.canvas.nos.iter_mut().find(|n| &n.id == id) {
+                            n.pos = para(*o);
+                        }
+                    }
+                }
+                c.arrasto = Some(Arrasto::Mover {
+                    de,
+                    origens,
                     moveu: true,
                 });
-                cx.notify();
             }
-            None => {}
+            Some(Arrasto::Retangulo { de, base, .. }) => {
+                let ate = (lx, ly);
+                let r = gestos::retangulo_entre(de, ate);
+                let a0 = camera::para_canvas(&c.camera, c.area, r.x, r.y);
+                let a1 = camera::para_canvas(&c.camera, c.area, r.direita(), r.baixo());
+                let no_canvas = gestos::retangulo_entre((a0.x, a0.y), (a1.x, a1.y));
+                let tocados = if r.w < 3.0 && r.h < 3.0 {
+                    Vec::new()
+                } else {
+                    gestos::nos_no_retangulo(&c.exibicao(), &no_canvas)
+                };
+                c.aplicar_retangulo(&base, tocados);
+                c.arrasto = Some(Arrasto::Retangulo { de, ate, base });
+            }
+            Some(Arrasto::Redimensionar {
+                id,
+                borda,
+                de,
+                inicio,
+                ..
+            }) => {
+                let minimo = c
+                    .canvas
+                    .no(&id)
+                    .map(gestos::minimo_de)
+                    .unwrap_or(gestos::MINIMO_NOTA);
+                let r = gestos::redimensionar(inicio, borda, p.x - de.x, p.y - de.y, minimo);
+                if let Some(n) = c.canvas.nos.iter_mut().find(|n| n.id == id) {
+                    n.pos = Ponto { x: r.x, y: r.y };
+                    n.tam = argos_core::canvas::Tamanho { w: r.w, h: r.h };
+                }
+                c.arrasto = Some(Arrasto::Redimensionar {
+                    id,
+                    borda,
+                    de,
+                    inicio,
+                    moveu: true,
+                });
+            }
+            Some(Arrasto::Cabo { de, .. }) => {
+                c.arrasto = Some(Arrasto::Cabo { de, ate: (lx, ly) });
+            }
+            None => return,
         }
+        cx.notify();
     }
 
     pub fn canvas_mouse_sobe(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
@@ -1396,9 +1857,54 @@ impl Argos {
     }
 
     fn terminar_arrasto(&mut self, cx: &mut Context<Self>) {
-        if let Some(Arrasto::No { moveu: true, .. }) = self.estado.canvas.arrasto.take() {
-            let gravar = self.canvas_para_gravar();
-            self.fonte.enviar(Comando::GravarCanvas(Box::new(gravar)));
+        match self.estado.canvas.arrasto.take() {
+            Some(Arrasto::Mover {
+                origens,
+                moveu: true,
+                ..
+            }) => {
+                if origens.len() > 1 {
+                    // Several: pushes away whoever ended up underneath, without disturbing the selection itself.
+                    let c = &mut self.estado.canvas.canvas;
+                    let fixos: Vec<(String, Ponto)> = origens
+                        .iter()
+                        .filter_map(|(id, _)| c.no(id).map(|n| (id.clone(), n.pos)))
+                        .collect();
+                    for (id, _) in &fixos {
+                        c.afastar_vizinhos(id);
+                    }
+                    for (id, pos) in fixos {
+                        if let Some(n) = c.nos.iter_mut().find(|n| n.id == id) {
+                            n.pos = pos;
+                        }
+                    }
+                }
+                self.gravar_canvas();
+            }
+            Some(Arrasto::Redimensionar { id, moveu, .. }) => {
+                if moveu {
+                    self.estado.canvas.canvas.afastar_vizinhos(&id);
+                    self.gravar_canvas();
+                }
+                // Released: the terminal asks for the new PTY size once.
+                if let Some(s) = self.estado.canvas.sessao_do_no(&id)
+                    && let Some(t) = self.terminais.get(&s)
+                {
+                    t.update(cx, |t, cx| {
+                        t.definir_adiado(false);
+                        cx.notify();
+                    });
+                }
+            }
+            Some(Arrasto::Cabo { de, ate }) => {
+                let c = &self.estado.canvas;
+                let p = camera::para_canvas(&c.camera, c.area, ate.0, ate.1);
+                let alvo = gestos::no_em(&c.exibicao(), p).filter(|id| *id != de);
+                if let Some(para) = alvo {
+                    self.ligar(&de, &para, cx);
+                }
+            }
+            _ => {}
         }
         self.estado.canvas.arrasto = None;
         cx.notify();
@@ -1515,13 +2021,18 @@ impl Render for Argos {
         self.conferir_teclado(window, cx);
         let t = tema(cx);
         let eu = cx.entity().downgrade();
-        let trilho = Trilho::new(self.estado.area.destino(), self.estado.esperando()).ao_ir(
-            move |d, _, w, cx| {
+        let eu_coluna = eu.clone();
+        let trilho = Trilho::new(self.estado.area.destino(), self.estado.esperando())
+            .ao_ir(move |d, _, w, cx| {
                 if let Some(e) = eu.upgrade() {
                     e.update(cx, |a, cx| a.ir(d, w, cx));
                 }
-            },
-        );
+            })
+            .coluna(self.estado.coluna_recolhida, move |_, w, cx| {
+                if let Some(e) = eu_coluna.upgrade() {
+                    e.update(cx, |a, cx| a.alternar_coluna(w, cx));
+                }
+            });
 
         let largura_janela = f32::from(window.viewport_size().width);
         let largura_coluna = if largura_janela < JANELA_ESTREITA {
@@ -1533,6 +2044,7 @@ impl Render for Argos {
         let altura_janela = f32::from(window.viewport_size().height);
         let cabem = (((altura_janela - ALTURA_SEM_RECOLHIDAS) / ALTURA_DA_RECOLHIDA).floor() as i32)
             .max(1) as usize;
+        let recolhida = self.estado.coluna_recolhida;
         let mut coluna = ColunaDoCoordenador::new(&self.estado.coluna)
             .cabem(cabem)
             .recrutando(self.estado.canvas.propostos.len())
@@ -1556,6 +2068,12 @@ impl Render for Argos {
                     && self.estado.area != Area::Settings,
             );
         {
+            let eu = cx.entity().downgrade();
+            coluna = coluna.ao_recolher(move |_, w, cx| {
+                if let Some(e) = eu.upgrade() {
+                    e.update(cx, |a, cx| a.alternar_coluna(w, cx));
+                }
+            });
             let eu = cx.entity().downgrade();
             coluna = coluna.ao_abrir(move |i, _, _, cx| {
                 if let Some(e) = eu.upgrade() {
@@ -1704,16 +2222,19 @@ impl Render for Argos {
                 }
             }))
             .on_action(cx.listener(|a, _: &FocarCoordenador, window, cx| {
+                a.trazer_coluna(cx);
                 a.estado.teclado = Teclado::CampoDoCoordenador;
                 focar_campo(&a.campo_do_coordenador, window, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &ProximaDecisao, _, cx| {
+                a.trazer_coluna(cx);
                 let i = (a.estado.coluna.aberta + 1).min(a.esperas.len().saturating_sub(1));
                 a.abrir_decisao(i);
                 cx.notify();
             }))
             .on_action(cx.listener(|a, _: &DecisaoAnterior, _, cx| {
+                a.trazer_coluna(cx);
                 let i = a.estado.coluna.aberta.saturating_sub(1);
                 a.abrir_decisao(i);
                 cx.notify();
@@ -1725,18 +2246,66 @@ impl Render for Argos {
                     cx.propagate();
                     return;
                 }
+                // A selected note: Enter edits it.
+                if a.estado.area == Area::Canvas
+                    && let Some(id) = a.estado.canvas.nota_unica()
+                {
+                    a.editar_nota(&id, w, cx);
+                    return;
+                }
+                // Collapsed column: Enter shows the decision instead of answering blind.
+                if a.trazer_coluna(cx) {
+                    cx.notify();
+                    return;
+                }
                 a.aceitar_recomendada(w, cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|a, _: &Opcao1, w, cx| a.escolher_opcao(1, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao2, w, cx| a.escolher_opcao(2, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao3, w, cx| a.escolher_opcao(3, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao4, w, cx| a.escolher_opcao(4, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao5, w, cx| a.escolher_opcao(5, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao6, w, cx| a.escolher_opcao(6, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao7, w, cx| a.escolher_opcao(7, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao8, w, cx| a.escolher_opcao(8, w, cx)))
-            .on_action(cx.listener(|a, _: &Opcao9, w, cx| a.escolher_opcao(9, w, cx)))
+            .on_action(cx.listener(|a, _: &Opcao1, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(1, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao2, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(2, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao3, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(3, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao4, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(4, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao5, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(5, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao6, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(6, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao7, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(7, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao8, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(8, w, cx)
+                }
+            }))
+            .on_action(cx.listener(|a, _: &Opcao9, w, cx| {
+                if !a.trazer_coluna(cx) {
+                    a.escolher_opcao(9, w, cx)
+                }
+            }))
             .on_action(cx.listener(|a, _: &AbrirTerminalDaDecisao, w, cx| {
                 a.abrir_terminal_da_decisao(w, cx);
             }))
@@ -1751,8 +2320,13 @@ impl Render for Argos {
                     a.estado.canvas.prompt = None;
                     window.focus(&a.foco, cx);
                     cx.notify();
-                } else if a.estado.area == Area::Canvas && a.estado.canvas.selecionado.is_some() {
-                    a.estado.canvas.selecionado = None;
+                } else if a.estado.area == Area::Canvas && a.estado.canvas.ligando.is_some() {
+                    a.estado.canvas.ligando = None;
+                    cx.notify();
+                } else if a.estado.area == Area::Canvas
+                    && !a.estado.canvas.ids_selecionados().is_empty()
+                {
+                    a.estado.canvas.limpar_selecao();
                     cx.notify();
                 } else if let Some(p) = a.fonte.modelo().proposta_na_conversa().cloned() {
                     // Proposta na conversa: Esc cancela e volta às decisões.
@@ -1783,6 +2357,30 @@ impl Render for Argos {
                 a.estado.foco.detalhes_abertos = !a.estado.foco.detalhes_abertos;
                 cx.notify();
             }))
+            .on_action(cx.listener(|a, _: &AlternarColuna, w, cx| a.alternar_coluna(w, cx)))
+            .on_action(cx.listener(|a, _: &ApagarSelecao, w, cx| {
+                // With a button reached by Tab (or anything else) focused, Delete and Backspace are not the canvas's.
+                if !a.foco.is_focused(w) {
+                    cx.propagate();
+                    return;
+                }
+                a.apagar_selecao(cx);
+            }))
+            .on_action(cx.listener(|a, _: &SelecionarTudo, _, cx| {
+                a.estado.canvas.selecionar_todos();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|a, _: &NovaNota, w, cx| a.nova_nota(true, w, cx)))
+            .on_action(cx.listener(|a, _: &LigarA, _, cx| a.comecar_ligar(cx)))
+            .on_action(cx.listener(|a, _: &FerramentaSelecionar, _, cx| {
+                a.estado.canvas.ferramenta = telas::canvas::Ferramenta::Selecionar;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|a, _: &FerramentaMao, _, cx| {
+                a.estado.canvas.ferramenta = telas::canvas::Ferramenta::Mao;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|a, _: &DesfazerAviso, _, cx| a.desfazer(cx)))
             .on_action(cx.listener(|a, _: &Sair, _, cx| {
                 if a.janela_propria {
                     a.fonte.encerrar();
@@ -1804,7 +2402,25 @@ impl Render for Argos {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(div().flex_1().min_h_0().flex().child(coluna).child(area))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .child(if recolhida {
+                                let eu = cx.entity().downgrade();
+                                ColunaRecolhida::new(&self.estado.coluna)
+                                    .ao_expandir(move |_, w, cx| {
+                                        if let Some(e) = eu.upgrade() {
+                                            e.update(cx, |a, cx| a.alternar_coluna(w, cx));
+                                        }
+                                    })
+                                    .into_any_element()
+                            } else {
+                                coluna.into_any_element()
+                            })
+                            .child(area),
+                    )
                     .child(BarraDeEstado::new(&self.estado.barra)),
             )
     }
