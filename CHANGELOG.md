@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- On the canvas: selection as in tldraw (click, **Shift**/**Ctrl** + click, a rectangle dragged on the background, **Ctrl+A**, **Esc**) and moving the whole selection; resizing agents and notes by their edges and corners, with the terminal size sent on release; **Delete**/**Backspace** dismisses and deletes the selection with a single 5 s undo; notes created at the mouse with **N**, edited in place, resized, deleted and linked to an agent. **[** collapses the coordinator's column into a strip that still counts who is waiting, remembered in `preferencias.json` (`column_collapsed`).
+
+### Changed
+
+- Dragging the canvas background now selects. Pan with **Space** + drag, the middle button, the wheel or the hand tool (**H**).
+
 ### Fixed
 
 - Closing the window, by the window manager or with the new **Ctrl+Q**, always ends the app: it saves the canvas, drops the connection to the supervisor and exits within 1.5 s even if something holds the shutdown. The supervisor and the agents keep running.

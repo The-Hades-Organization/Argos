@@ -226,6 +226,26 @@ página pública em 2026-11-28.
   "Coordenador · agora" com o que ele faz ("Pensando…", "Esperando você nas decisões: …", "Seu pedido espera: …").
   Usa só as linhas de conversa que a coluna já tinha. Por quê: o dono pedia e não via resposta; a conversa inteira
   continua no terminal do coordenador e em `argos conversation`.
+- 2026-12-28: a coluna do coordenador recolhe (`[`, botão no cabeçalho dela e no pé do trilho) numa faixa de 44 px
+  com o botão de expandir, o estado do coordenador e, quando alguém espera, a marca rosa com a forma e o número;
+  clicar nela, `J`, `K`, `/` ou `Enter` expandem (o `Enter` recolhido mostra a decisão em vez de responder às cegas).
+  O Argos lembra o estado. Por quê: pedido do dono; o rosa de "esperando você" não pode sumir junto com a coluna.
+- 2026-12-28: canvas segue o tldraw na seleção: arrastar no fundo faz retângulo de seleção (basta encostar),
+  `Shift`/`Ctrl`+clique soma ou tira, `Ctrl+A` pega todos, `Esc` limpa, arrastar um selecionado move a seleção
+  inteira. O pan passa a ser espaço+arrastar, botão do meio, roda ou a ferramenta mão (`H`, `V` volta), que entra
+  no controle do canto ao lado de selecionar. Substitui o pan por arrastar o fundo. Por quê: o dono não conseguia
+  selecionar em área; é o modelo do tldraw, referência do canvas.
+- 2026-12-28: nós (agente e nota) redimensionam pelas oito bordas e cantos, sem alça visível (o cursor muda), até
+  um mínimo legível (agente 360 × 220, nota 140 × 72); o tamanho vai para o canvas gravado e o terminal pede o
+  tamanho novo do PTY uma vez, ao soltar. Por quê: pedido do dono; mudar o PTY a cada pixel faria o agente
+  redesenhar sem parar.
+- 2026-12-28: `Delete`/`Backspace` com o teclado no canvas dispensa os agentes e apaga as notas selecionados, sem
+  confirmação, num aviso só com um Desfazer (`Ctrl+Z`) para tudo; no terminal e nos campos a tecla é deles. Por
+  quê: a decisão de 2026-11-28 (5 s para desfazer, sem confirmação) vale também para vários de uma vez.
+- 2026-12-28: notas: `N` cria no mouse já em edição, duplo clique ou `Enter` edita (várias linhas, `Esc` ou clique
+  fora salva, a que fica vazia sai), move e redimensiona como os nós, e liga a um agente por uma alça com o ícone
+  de cabo na borda direita da nota selecionada (arrastar até o agente) ou por `L` e um clique. Por quê: o dono não
+  conseguia interagir com nota; a alça só aparece na nota selecionada para não poluir o canvas.
 
 ## Perguntas abertas
 

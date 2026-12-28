@@ -85,8 +85,16 @@ does not find one alive.
   In focus, **D** dismisses the agent (5 s to undo).
 - An agent that ended stays on the canvas for 10 minutes and then goes to **History**, with the reason it ended, how
   long it ran and, when Argos knows them, the cost and the start of its last answer (Claude Code and Codex).
-- The bar at the bottom of the canvas adds notes. Dragging the background pans; **Ctrl** + wheel (or pinch) zooms;
-  dragging a node's header moves the node.
+- Selection follows tldraw: a click selects, **Shift** or **Ctrl** + click adds or removes, dragging the background
+  draws a selection rectangle, **Ctrl+A** selects all and **Esc** clears. Dragging a selected node moves the whole
+  selection; dragging an edge or a corner resizes the node. Pan with **Space** + drag, the middle button, the wheel or
+  the hand tool (**H**; **V** goes back); **Ctrl** + wheel (or pinch) zooms. **Delete** or **Backspace**, with the
+  keyboard on the canvas, dismisses the selected agents and deletes the selected notes, with 5 s to undo them all
+  (**Ctrl+Z**).
+- **N** adds a note at the mouse (or the bar at the bottom, in the middle). Double-click or **Enter** edits it, **Esc**
+  saves; **L**, or dragging the cable handle on its right edge to an agent, links the note to that agent.
+- **[** collapses the coordinator's column into a narrow strip that still shows, in pink, how many are waiting for
+  you; Argos remembers it.
 - "Ask the team", at the top of the column, goes to the coordinator (**Enter** sends, **Shift+Enter** breaks the
   line; a click anywhere in the box, or **/**, gives it the keyboard). It is created on the first request (`claude-code`
   adapter, or the one chosen in Settings or in `ARGOS_COORDENADOR`), and not before: opening the app does not start a

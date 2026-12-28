@@ -37,6 +37,29 @@ aparecem lado a lado, e a faixa oferece a última cópia boa.
 | `R` | Abre o recrutamento de um agente avulso |
 | `P` | Com um nó selecionado, abre o campo para mandar prompt a ele; `Ctrl+Enter` envia, `Enter` quebra linha, `Esc` fecha |
 | `Ctrl+]` | Devolve ao canvas o teclado que estava no terminal de um nó (clicar fora do nó também devolve) |
+| `[` | Recolhe a coluna do coordenador numa faixa estreita, que continua mostrando no rosa quantos esperam você; a mesma tecla (ou `J`, `K`, `/`, `Enter`) expande. O Argos lembra o estado |
+| `Ctrl+Q` | Fecha o Argos; o supervisor e os agentes seguem vivos |
+
+## Atalhos do canvas
+
+Valem com o teclado no canvas; no terminal de um nó ou num campo, as teclas são deles.
+
+| Tecla ou gesto | Faz |
+|---|---|
+| Clique | Seleciona o nó (agente pelo cabeçalho, nota em qualquer parte) |
+| `Shift`+clique, `Ctrl`+clique | Soma o nó à seleção ou o tira dela |
+| Arrastar no fundo | Retângulo de seleção: pega todo nó que ele toca (com `Shift` ou `Ctrl`, soma à seleção) |
+| Arrastar um selecionado | Move a seleção inteira (o agente pelo cabeçalho) |
+| Arrastar a borda ou o canto | Redimensiona o nó, até um mínimo legível; o terminal muda de tamanho ao soltar |
+| `Espaço`+arrastar, botão do meio, roda | Pan; com a ferramenta mão (`H`), arrastar no fundo também faz pan; `V` volta a selecionar |
+| `Ctrl`+roda, pinça | Zoom |
+| `Ctrl+A` | Seleciona todos os nós |
+| `Esc` | Limpa a seleção (ou cancela o "Ligar a…") |
+| `Delete`, `Backspace` | Dispensa os agentes e apaga as notas selecionados, sem confirmação, com 5 s para desfazer tudo de uma vez |
+| `Ctrl+Z` | Desfaz o que o aviso mostra (dispensa ou nota apagada) |
+| `N` | Nota nova onde está o mouse, já em edição (o botão da barra a cria no meio) |
+| Duplo clique, `Enter` | Edita a nota selecionada; `Enter` quebra linha, `Esc` ou clicar fora salva; nota que fica vazia sai |
+| `L` | Com uma nota selecionada, liga a nota ao agente do próximo clique; arrastar da alça na borda direita da nota até o agente faz o mesmo |
 
 Nenhum atalho do Argos atual foi pedido pelo dono para continuar (pergunta aberta no [DESIGN.md](../../DESIGN.md)).
 
