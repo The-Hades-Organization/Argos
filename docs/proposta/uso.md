@@ -28,7 +28,7 @@ aparecem lado a lado, e a faixa oferece a última cópia boa.
 
 | Tecla | Faz |
 |---|---|
-| `/` | Foca o campo de pedido ao coordenador |
+| `/` | Foca o campo de pedido ao coordenador (um clique em qualquer ponto da caixa também); nele, `Enter` envia e `Shift+Enter` quebra linha |
 | `J`, `K` | Passa para a próxima ou para a decisão anterior; o canvas enquadra o agente dela |
 | `Enter` | Aceita a opção recomendada da decisão selecionada |
 | `1` a `9` | Escolhe a opção pelo número |

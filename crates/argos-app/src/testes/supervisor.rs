@@ -580,3 +580,186 @@ fn reabrir_o_app_encontra_os_agentes_vivos(cx: &mut TestAppContext) {
     assert!(top.contains("falso pronto"), "{top}");
     assert!(top.contains("linha 0"), "{top}");
 }
+
+/// Fake coordinator: opens with the trust dialog of Claude Code (a blind Enter exits), skips the lines of the brief up
+/// to the first request and writes the conversation to a transcript in the Claude Code format.
+const COORD_SH: &str = r#"#!/bin/sh
+SESSAO="$2"
+SLUG=$(printf '%s' "$PWD" | tr '/.' '--')
+T="$HOME/.claude/projects/$SLUG/$SESSAO.jsonl"
+mkdir -p "$(dirname "$T")"
+echo " Trust this folder?"
+echo " ❯ No, exit"
+echo "   Yes, I trust this folder"
+IFS= read -r r
+case "$r" in *'[B'*) ;; *) exit 1 ;; esac
+printf '\033[2J\033[H'
+echo "confiou"
+fala() {
+  printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$1" >> "$T"
+  printf '{"type":"assistant","message":{"id":"m%s","model":"falso","stop_reason":"end_turn","content":[{"type":"text","text":"%s"}]}}\n' "$(date +%s%N)" "$2" >> "$T"
+}
+lendo_brief=1
+while IFS= read -r linha; do
+  case "$linha" in
+    "Primeiro pedido do dono: "*|"First request of the owner: "*)
+      p="${linha#*: }"
+      lendo_brief=0
+      fala "$p" "Proponho 1 agente shell para: $p"
+      ;;
+    *)
+      [ "$lendo_brief" = 1 ] && continue
+      fala "$linha" "eco: $linha"
+      ;;
+  esac
+done
+"#;
+
+fn coord_toml(script: &Path) -> String {
+    format!(
+        r#"contrato = 1
+
+[identidade]
+id = "coord"
+nome = "Coordenador falso"
+
+[iniciar]
+programa = "{}"
+prazo_pronto_s = 20
+
+[iniciar.prompt_inicial]
+modo = "colar"
+
+[iniciar.sessao]
+fixar = ["--sessao", "{{sessao}}"]
+
+[mandar_prompt]
+modo = "digitar"
+enviar = "<enter>"
+
+[ler_estado]
+pronto_por = "primeira_saida"
+saida_trabalhando_s = 1
+
+[ler_estado.sessao]
+arquivo = "{{casa}}/.claude/projects/{{dir_slug}}/{{sessao}}.jsonl"
+leitor = "claude-jsonl"
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "Trust this folder\\?"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?P<rotulo>(?:Yes|No)\b.*?)\s*$'''
+menu = true
+recomendada = "^Yes"
+
+[responder.pergunta]
+texto = false
+
+[responder.pergunta.menu]
+"#,
+        script.display()
+    )
+}
+
+fn pedir_ao_time(cx: &mut VisualTestContext, a: &Entity<Argos>, texto: &str) {
+    cx.update(|_, cx| {
+        a.update(cx, |a, _| {
+            a.fonte.enviar(Comando::PedirAoTime {
+                texto: texto.into(),
+            })
+        })
+    });
+}
+
+fn conversa(a: &Argos) -> Vec<String> {
+    a.estado.coluna.conversa.clone()
+}
+
+#[gpui::test]
+fn the_coordinator_behind_a_start_dialog_answers_in_the_conversation(cx: &mut TestAppContext) {
+    let amb = Ambiente::novo();
+    let script = amb.raiz.join("coord.sh");
+    std::fs::write(&script, COORD_SH).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        amb.caminhos.adaptadores().join("coord.toml"),
+        coord_toml(&script),
+    )
+    .unwrap();
+    amb.subir();
+    let f = FonteSupervisor::abrir(
+        OpcoesFonte {
+            coordenador: "coord".into(),
+            ..amb.opcoes()
+        },
+        chrono::Utc::now().timestamp_millis(),
+    );
+    let (a, cx) = abrir_com(cx, Box::new(SemAcordar(f)));
+    esperar(cx, &a, "conectar e o coordenador disponível", |a| {
+        let m = a.fonte.modelo();
+        m.supervisor == EstadoSupervisor::Conectado
+            && m.coordenador.indisponivel.is_none()
+            && m.registro.entrada("coord").is_some()
+    });
+
+    // The request starts the coordinator in its own folder; the trust dialog becomes a decision and the conversation says it waits.
+    pedir_ao_time(cx, &a, "revise a PR 1");
+    esperar(cx, &a, "a confiança na caixa de decisões", |a| {
+        !a.estado.coluna.decisoes.is_empty()
+    });
+    esperar(cx, &a, "a conversa dizer que ele espera você", |a| {
+        conversa(a)
+            .last()
+            .is_some_and(|l| l.contains("Esperando você nas decisões: Trust this folder?"))
+    });
+    let (sessao, dir) = a.read_with(&*cx, |a, _| {
+        let m = a.fonte.modelo();
+        let s = m.coordenador.sessao.clone().expect("coordenador recrutado");
+        (s.clone(), m.agente(&s).unwrap().resumo.dir.clone())
+    });
+    assert_eq!(
+        dir,
+        amb.caminhos.estado.join("coordenador").to_string_lossy(),
+        "o coordenador trabalha na pasta própria, não na de onde o app abriu"
+    );
+
+    // Enter in the inbox takes the recommended option ("Yes, I trust this folder"): arrow and Enter, then the request arrives.
+    cx.update(|_, cx| {
+        a.update(cx, |a, cx| {
+            a.estado.teclado = Teclado::Argos;
+            cx.notify();
+        })
+    });
+    andar(cx, 66);
+    cx.simulate_keystrokes("enter");
+    esperar(cx, &a, "a resposta do coordenador na conversa", |a| {
+        conversa(a)
+            .iter()
+            .any(|l| l.contains("Proponho 1 agente shell para: revise a PR 1"))
+    });
+    let c = a.read_with(&*cx, |a, _| conversa(a));
+    let voce: Vec<&String> = c.iter().filter(|l| l.starts_with("Você")).collect();
+    assert_eq!(voce.len(), 1, "o pedido aparece uma vez só: {c:?}");
+    assert!(voce[0].ends_with("revise a PR 1"), "{c:?}");
+    assert!(
+        c.iter().all(|l| !l.contains("Você é o coordenador")),
+        "o brief não entra na conversa: {c:?}"
+    );
+
+    // The second request goes to the live coordinator and the answer comes back.
+    pedir_ao_time(cx, &a, "e os testes?");
+    esperar(cx, &a, "a segunda resposta", |a| {
+        conversa(a).iter().any(|l| l.contains("eco: e os testes?"))
+    });
+    let c = a.read_with(&*cx, |a, _| conversa(a));
+    assert_eq!(
+        c.iter().filter(|l| l.starts_with("Você")).count(),
+        2,
+        "{c:?}"
+    );
+    assert!(
+        a.read_with(&*cx, |a, _| a.fonte.modelo().agente(&sessao).is_some()),
+        "o coordenador segue vivo"
+    );
+}

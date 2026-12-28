@@ -216,6 +216,16 @@ página pública em 2026-11-28.
   existiam por variável ou opção, e nada nela é irreversível.
 - 2026-12-27: o app abre em inglês, com pt-BR na última linha da Configuração. Cada idioma aparece no próprio idioma,
   para quem escolheu o errado achar a volta. A troca vale na hora, sem reabrir.
+- 2026-12-28: o coordenador trabalha numa pasta própria, `<estado do Argos>/coordenador`, e não na pasta de onde o
+  app abriu; a raiz do projeto de onde o app abriu vai no brief como o projeto em foco. Por quê: aberto pela casa do
+  dono, o Claude Code pedia confiança na casa a cada sessão (e o "Yes" ali vale só para a sessão) e o coordenador
+  ganhava o disco inteiro como pasta de trabalho; a pasta própria é estável, pede confiança uma vez só e ele age pelo
+  `argos`, não pelos arquivos.
+- 2026-12-28: a conversa do coordenador na coluna vem do arquivo de sessão dele (o que chegou como prompt, sem o
+  brief, e o que ele respondeu em texto), as 6 falas mais novas com até 600 caracteres cada, e uma última linha
+  "Coordenador · agora" com o que ele faz ("Pensando…", "Esperando você nas decisões: …", "Seu pedido espera: …").
+  Usa só as linhas de conversa que a coluna já tinha. Por quê: o dono pedia e não via resposta; a conversa inteira
+  continua no terminal do coordenador e em `argos conversation`.
 
 ## Perguntas abertas
 

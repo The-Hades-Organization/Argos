@@ -87,9 +87,15 @@ does not find one alive.
   long it ran and, when Argos knows them, the cost and the start of its last answer (Claude Code and Codex).
 - The bar at the bottom of the canvas adds notes. Dragging the background pans; **Ctrl** + wheel (or pinch) zooms;
   dragging a node's header moves the node.
-- "Ask the team", at the top of the column, goes to the coordinator. It is created on the first request (`claude-code`
+- "Ask the team", at the top of the column, goes to the coordinator (**Enter** sends, **Shift+Enter** breaks the
+  line; a click anywhere in the box, or **/**, gives it the keyboard). It is created on the first request (`claude-code`
   adapter, or the one chosen in Settings or in `ARGOS_COORDENADOR`), and not before: opening the app does not start a
-  paid agent. Its cost is part of the cost of the day, and also appears separately in the bar.
+  paid agent. Its cost is part of the cost of the day, and also appears separately in the bar. The column shows the
+  conversation (what you asked and what it answered, read from its session file) and what it does now ("Thinking…",
+  "Waiting for you in the decisions: …"); the whole conversation is in `argos conversation Coordinator`.
+- The coordinator works in its own folder, `<state>/coordenador`, never in the folder the app was opened from (which
+  may be your home). The root of the project the app was opened from goes in its brief, so it proposes the right
+  `--dir`.
 - Closing the window, or **Ctrl+Q**, quits the app; the supervisor and the agents keep running.
 - **Adapters** (in the rail) shows the contract of each adapter, reloads when the file changes and tests it (**T**): a
   trial agent starts separately, the contract steps appear one by one and the cost comes at the end; **Esc** stops the
@@ -124,7 +130,7 @@ An adapter is a TOML file that says how to start an agent, read its state and an
 
 | Adapter | Requests it recognizes | Cost and context |
 | --- | --- | --- |
-| `claude-code` | permission, plan, and whether to trust the folder | context, and the cost for the models in its price table |
+| `claude-code` | permission, plan, and the start dialogs: whether to trust the folder, the mode without permissions, the theme and the login of the first run | context, and the cost for the models in its price table |
 | `codex` | permission, and questions with options | context only |
 | `gemini` | permission, and a single question with options that takes one answer | neither |
 | `opencode` | permission | neither |
@@ -171,7 +177,8 @@ argos recruit shell --prompt -  < script.txt     # `-` reads from standard input
 argos list [--json]
 argos state <agent> [--json]    # state, pending request and numbered options
 argos screen <agent> [--lines 20]
-argos prompt <agent> "text"
+argos prompt <agent> "text"     # an agent that is starting or in a dialog: the prompt waits in a queue
+argos conversation <agent> [--json]   # the conversation read from the session file
 argos answer <agent> recommended | 2 | allow | always | deny | approve | decline
 argos answer <agent> --text "blue"           # question with a free-text answer
 argos dismiss <agent>           # 5 s to undo
@@ -180,7 +187,7 @@ argos switch-model <agent> opus
 argos frame agent|project|summons <id>
 argos adapters list | test <id>
 argos squad list | show <id> | save <folder> | retire <id> | summon <id> --task "…"
-argos coordinator [--adapter claude-code]       # only one alive; --show-brief prints the brief
+argos coordinator [--adapter claude-code]       # only one alive, in <state>/coordenador; --show-brief prints the brief
 argos proposal list | decide <id> accept|change|cancel [--text …]
 argos proposal recruit <type> --count 3 --cost 2.5 | dismiss … | frame … | summon … | save-squad …
 ```
@@ -209,6 +216,15 @@ Supervisor rules:
   one. For an agent you do not trust, run Argos in another user account, a container or a virtual machine. More in [the
   limits](SECURITY.md#limits).
 - **Background processes** that an agent leaves running stay under the supervisor and end with `argos stop`.
+- **A prompt only to a ready agent.** The first prompt and every prompt wait in the session's queue while the agent is
+  starting, waits for you (a start dialog included) or has just drawn its screen; before sending, the supervisor reads
+  the screen of that moment. The answer is `na_fila` (queued) with the position and the reason. So an Enter never
+  confirms a dialog by accident (the trust dialog of Claude Code leaves the cursor on "No, exit"). An agent in error
+  whose process is alive does take the prompt: that is how it leaves the error.
+- **Start dialogs** become a question in the queue through the adapter's screen patterns. A cursor menu (`menu = true`
+  in the pattern) is answered with the arrows from the marked option to the chosen one and Enter
+  (`responder.pergunta.menu`), never by number or by a blind Enter; `recomendada` in the pattern picks the recommended
+  option when it is not the marked one.
 - **Adapter reload.** The `<config>/adapters` folder is checked every second. Read state, Answer, Commands, Cost and
   context and Switch model apply at once to live agents; Identity, Start and Send prompt apply to the next recruits. If a
   version does not load, live agents stay on the last valid one, and the app receives the error.

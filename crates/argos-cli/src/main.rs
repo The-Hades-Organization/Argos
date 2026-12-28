@@ -85,6 +85,14 @@ enum Comando {
         #[arg(long)]
         json: bool,
     },
+    /// An agent's conversation read from its session file: what reached it as a prompt and what it answered.
+    #[command(name = "conversation", alias = "conversa")]
+    Conversa {
+        #[arg(value_name = "AGENT")]
+        agente: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// The last lines of an agent's terminal.
     #[command(name = "screen", alias = "tela")]
     Tela {
@@ -158,6 +166,7 @@ fn rodar(c: Comando) -> cli::Resultado {
         Comando::Dispensar { agente } => cli::agentes::dispensar(&agente),
         Comando::Desfazer { token } => cli::agentes::desfazer(token),
         Comando::Listar { json } => cli::agentes::listar(json),
+        Comando::Conversa { agente, json } => cli::agentes::conversa(&agente, json),
         Comando::Estado { agente, json } => cli::agentes::estado(&agente, json),
         Comando::Tela {
             agente,

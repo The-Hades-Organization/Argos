@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::maquina::SinalEvento;
-use super::{Contexto, TipoPendencia};
+use super::{Contexto, FalaSessao, QuemFala, TipoPendencia};
 use crate::adaptador::molde::Valores;
 use crate::adaptador::{
     CustoContexto, EstadoTela, EventosDiario, Leitor, Molde, PadraoTela, Preco,
@@ -50,6 +50,10 @@ pub struct CasamentoTela {
     /// The line where the pattern matched, trimmed, or what its group `resumo` caught, in one line.
     pub trecho: String,
     pub opcoes: Vec<OpcaoTela>,
+    /// Index in `opcoes` of the recommended one: the one of `recomendada` in the pattern or, without it, the marked one.
+    pub recomendada: Option<usize>,
+    /// Cursor menu: one chooses with the arrows from the marked option.
+    pub menu: bool,
 }
 
 /// Aplica os padrões, na ordem do arquivo, às últimas linhas da tela; o primeiro que casa vale.
@@ -67,7 +71,8 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
                 let fim = janela[m.end()..]
                     .find('\n')
                     .map_or(janela.len(), |i| m.end() + i);
-                (janela[ini..fim].trim().to_owned(), 0)
+                // the options come after the line that matched (the question), never above it
+                (janela[ini..fim].trim().to_owned(), ini)
             }
         };
         let opcoes = p
@@ -75,11 +80,19 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
             .as_ref()
             .map(|o| {
                 o.0.captures_iter(&janela[options_from..])
-                    .filter_map(|c| {
+                    .enumerate()
+                    .filter_map(|(i, c)| {
+                        // without the group `n`, the options are numbered in screen order, from 1
+                        let n = match c.name("n") {
+                            Some(n) => n.as_str().parse().ok()?,
+                            None => i as u32 + 1,
+                        };
                         Some(OpcaoTela {
-                            n: c.name("n")?.as_str().parse().ok()?,
+                            n,
                             rotulo: c.name("rotulo")?.as_str().trim().to_owned(),
-                            marcada: c.name("marca").is_some(),
+                            marcada: c
+                                .name("marca")
+                                .is_some_and(|m| !m.as_str().trim().is_empty()),
                         })
                     })
                     .collect::<Vec<_>>()
@@ -93,11 +106,17 @@ pub fn casar_tela(padroes: &[PadraoTela], tela: &str) -> Option<CasamentoTela> {
         {
             return None;
         }
+        let recomendada = match &p.recomendada {
+            Some(r) => opcoes.iter().position(|o| r.0.is_match(&o.rotulo)),
+            None => opcoes.iter().position(|o| o.marcada),
+        };
         return Some(CasamentoTela {
             estado: p.estado,
             pendencia: p.pendencia,
             trecho,
             opcoes,
+            recomendada,
+            menu: p.menu,
         });
     }
     None
@@ -286,6 +305,46 @@ pub struct LeituraSessao {
     pub contexto: Option<Contexto>,
     /// The last text the agent wrote, in one line.
     pub last_answer: Option<String>,
+    /// New lines of the conversation (what reached the agent as a prompt and what it answered in text), in file order.
+    pub falas: Vec<FalaSessao>,
+}
+
+/// Adds a line of the conversation, without what looks like a secret.
+fn fala(l: &mut LeituraSessao, quem: QuemFala, texto: &str) {
+    let t = texto.trim();
+    if !t.is_empty() {
+        l.falas.push(FalaSessao {
+            quem,
+            texto: hades_core::journal::mask_secrets(t),
+        });
+    }
+}
+
+/// Texts of a Claude `content`: the whole string or the `text` blocks (no tool results).
+fn textos_claude(c: &Value) -> Vec<&str> {
+    match c {
+        Value::String(s) => vec![s.as_str()],
+        Value::Array(v) => v
+            .iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A user message that Claude Code itself writes (local command, notice), not something the owner said.
+fn interna_claude(texto: &str) -> bool {
+    let t = texto.trim_start();
+    [
+        "<command-",
+        "<local-command-",
+        "<system-reminder>",
+        "<bash-",
+        "Caveat:",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p))
 }
 
 /// Longest answer kept.
@@ -565,9 +624,22 @@ impl LeitorSessao {
             return;
         }
         match v.get("type").and_then(Value::as_str) {
-            Some("user") => l.estado = Some(OpiniaoSessao::Trabalhando),
+            Some("user") => {
+                l.estado = Some(OpiniaoSessao::Trabalhando);
+                if v.get("isMeta").and_then(Value::as_bool) != Some(true) {
+                    let c = v.pointer("/message/content").unwrap_or(&Value::Null);
+                    for t in textos_claude(c) {
+                        if !interna_claude(t) {
+                            fala(l, QuemFala::Dono, t);
+                        }
+                    }
+                }
+            }
             Some("assistant") => {
                 let msg = v.get("message").unwrap_or(&Value::Null);
+                for t in textos_claude(msg.get("content").unwrap_or(&Value::Null)) {
+                    fala(l, QuemFala::Agente, t);
+                }
                 let modelo = msg.get("model").and_then(Value::as_str).unwrap_or("");
                 // `<synthetic>`: written by Claude Code itself, not by the model.
                 if !modelo.starts_with('<') {
@@ -621,8 +693,17 @@ impl LeitorSessao {
                 }
             }
             Some("event_msg") => match p.get("type").and_then(Value::as_str) {
-                Some("task_started") | Some("user_message") => {
-                    l.estado = Some(OpiniaoSessao::Trabalhando)
+                Some("task_started") => l.estado = Some(OpiniaoSessao::Trabalhando),
+                Some("user_message") => {
+                    l.estado = Some(OpiniaoSessao::Trabalhando);
+                    if let Some(t) = p.get("message").and_then(Value::as_str) {
+                        fala(l, QuemFala::Dono, t);
+                    }
+                }
+                Some("agent_message") => {
+                    if let Some(t) = p.get("message").and_then(Value::as_str) {
+                        fala(l, QuemFala::Agente, t);
+                    }
                 }
                 Some("task_complete") => {
                     l.estado = Some(OpiniaoSessao::Ocioso);

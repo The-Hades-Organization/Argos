@@ -219,6 +219,17 @@ impl MaquinaEstado {
             _ => false,
         };
         if mesma {
+            // the same request: the cursor of a menu may have moved (the owner used the terminal); the rest stays
+            if let (
+                Some(Voto {
+                    opiniao: Opiniao::Esperando(a),
+                    ..
+                }),
+                Some(Opiniao::Esperando(b)),
+            ) = (&mut self.votos[i], opiniao)
+            {
+                a.cursor = b.cursor;
+            }
             return;
         }
         if opiniao.is_some() {
@@ -317,7 +328,15 @@ impl MaquinaEstado {
                                     escolha: Escolha::Opcao(o.n),
                                 })
                                 .collect();
-                            p.recomendada = c.opcoes.iter().position(|o| o.marcada);
+                            p.recomendada = c.recomendada;
+                            if c.menu {
+                                p.cursor = c
+                                    .opcoes
+                                    .iter()
+                                    .find(|o| o.marcada)
+                                    .and_then(|o| u16::try_from(o.n).ok());
+                                p.aceita_texto = false;
+                            }
                         }
                         Opiniao::Esperando(p)
                     }
@@ -692,6 +711,7 @@ mod tests {
                     janela: Some(100),
                 }),
                 last_answer: Some("done".into()),
+                falas: Vec::new(),
             }),
             1,
         );

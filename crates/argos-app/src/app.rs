@@ -122,7 +122,8 @@ impl Argos {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let campo = cx.new(|cx| CampoDePrompt::new(team_placeholder(), 6, window, cx));
+        let campo = cx
+            .new(|cx| CampoDePrompt::new(team_placeholder(), 6, window, cx).com_enter_que_envia());
         let campo_livre = cx.new(|cx| CampoDePrompt::new(answer_placeholder(), 1, window, cx));
         let campo_do_no = cx.new(|cx| CampoDePrompt::new(node_placeholder(), 4, window, cx));
         let mut assinaturas = Vec::new();
@@ -733,6 +734,16 @@ impl Argos {
                 let f = self.campo_do_no.focus_handle(cx);
                 if !f.contains_focused(window, cx) && !f.is_focused(window) {
                     self.estado.teclado = Teclado::Argos;
+                }
+            }
+            // A click in a box of the column (the request to the team, the free text of a decision) gives it the
+            // keyboard, as `/` does.
+            Teclado::Argos => {
+                let na_coluna = [&self.campo_do_coordenador, &self.campo_livre]
+                    .iter()
+                    .any(|c| c.focus_handle(cx).is_focused(window));
+                if na_coluna {
+                    self.estado.teclado = Teclado::CampoDoCoordenador;
                 }
             }
             _ => {}
@@ -1533,6 +1544,12 @@ impl Render for Argos {
                 .icone(hades_ui::IconName::MessagesSquare),
             )
             .largura(largura_coluna)
+            .campo_focado(
+                self.campo_do_coordenador
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window),
+            )
             .em_foco(
                 self.estado.decisao_em_foco
                     && self.estado.teclado == Teclado::Argos

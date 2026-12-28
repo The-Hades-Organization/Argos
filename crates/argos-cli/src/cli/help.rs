@@ -36,6 +36,10 @@ const PORTUGUESE: &[(&str, &str)] = &[
     ("undo", "Desfaz a última dispensa (ou a do token)."),
     ("list", "Os agentes do supervisor."),
     ("state", "Estado de um agente, com a pendência e as opções."),
+    (
+        "conversation",
+        "A conversa de um agente lida do arquivo de sessão: o que chegou como prompt e o que ele respondeu.",
+    ),
     ("screen", "As últimas linhas do terminal de um agente."),
     ("screen linhas", "Quantas linhas (padrão: a tela inteira)."),
     ("screen rolagem", "Linhas acima do fim."),
@@ -92,7 +96,10 @@ const PORTUGUESE: &[(&str, &str)] = &[
     ("recruit quieto", "Só imprime o id da sessão."),
     ("proposal recruit quieto", "Só imprime o id da sessão."),
     ("coordinator adaptador", "Tipo de agente do coordenador."),
-    ("coordinator dir", "Diretório (padrão: o atual)."),
+    (
+        "coordinator dir",
+        "Diretório (padrão: `<estado do Argos>/coordenador`, a pasta própria dele).",
+    ),
     (
         "coordinator pedido",
         "Primeiro pedido do dono, junto do brief.",

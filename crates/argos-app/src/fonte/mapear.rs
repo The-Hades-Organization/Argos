@@ -333,19 +333,44 @@ pub fn escolha_recomendada(e: &Espera) -> Option<Escolha> {
     }
 }
 
-/// A conversa do coordenador em linhas para a coluna ("Você · 14h10" e o texto).
+/// Lines of the conversation the column shows (the newest); the whole conversation stays in the coordinator's terminal.
+pub const FALAS_NA_COLUNA: usize = 6;
+/// Characters of a line in the column; the rest becomes "…".
+pub const CARACTERES_DA_FALA: usize = 600;
+
+/// The coordinator's conversation as lines for the column ("You · 14h10" and the text), with what it does now at the
+/// end ("Coordinator · now" and "Thinking…").
 pub fn conversa(m: &ModeloDoApp) -> Vec<String> {
-    m.coordenador
+    let c = &m.coordenador;
+    let pular = c.conversa.len().saturating_sub(FALAS_NA_COLUNA);
+    let mut v: Vec<String> = c
         .conversa
         .iter()
+        .skip(pular)
         .map(|f| {
             let quem = match f.quem {
-                Quem::Voce => trf!("You · {}", "Você · {}", hora(f.em_ms, m.fuso_min)),
-                Quem::Coordenador => tr("Coordinator", "Coordenador").to_owned(),
+                Quem::Voce => tr("You", "Você"),
+                Quem::Coordenador => tr("Coordinator", "Coordenador"),
             };
-            format!("{quem}\n{}", f.texto)
+            format!(
+                "{quem} · {}\n{}",
+                hora(f.em_ms, m.fuso_min),
+                cortar(&f.texto, CARACTERES_DA_FALA)
+            )
         })
-        .collect()
+        .collect();
+    if let Some(l) = &c.lendo {
+        v.push(trf!("Coordinator · now\n{l}", "Coordenador · agora\n{l}"));
+    }
+    v
+}
+
+fn cortar(texto: &str, max: usize) -> String {
+    let t = texto.trim();
+    match t.char_indices().nth(max) {
+        Some((i, _)) => format!("{}…", t[..i].trim_end()),
+        None => t.to_owned(),
+    }
 }
 
 /// Coluna do coordenador.
@@ -774,11 +799,48 @@ pub fn acao_do_numero(e: &Espera, pedido: &Pedido, n: usize) -> Option<AcaoDaRes
 
 #[cfg(test)]
 mod tests {
+    use super::super::modelo::Fala;
     use super::*;
     use crate::fonte::{Cenario, Fonte, FonteDemo};
     use argos_core::estado::{Estado, Opcao as OpCore};
 
     const AGORA: i64 = 1_797_847_200_000; // 2026-12-21 10h00 UTC
+
+    #[test]
+    fn the_conversation_shows_the_newest_lines_cut_and_what_it_does_now() {
+        let mut m = ModeloDoApp::vazio(AGORA);
+        m.fuso_min = 0;
+        for i in 0..8 {
+            m.coordenador.conversa.push(Fala {
+                quem: if i % 2 == 0 {
+                    Quem::Voce
+                } else {
+                    Quem::Coordenador
+                },
+                em_ms: AGORA + i * 60_000,
+                texto: format!("fala {i}"),
+            });
+        }
+        m.coordenador.conversa.push(Fala {
+            quem: Quem::Coordenador,
+            em_ms: AGORA + 9 * 60_000,
+            texto: "x".repeat(CARACTERES_DA_FALA + 50),
+        });
+        m.coordenador.lendo = Some("Pensando…".into());
+        let c = conversa(&m);
+        assert_eq!(c.len(), FALAS_NA_COLUNA + 1);
+        assert_eq!(c[0], "Coordenador · 10h03\nfala 3");
+        assert_eq!(c[1], "Você · 10h04\nfala 4");
+        let longa = &c[FALAS_NA_COLUNA - 1];
+        assert!(longa.ends_with('…'));
+        assert_eq!(
+            longa.split('\n').nth(1).unwrap().chars().count(),
+            CARACTERES_DA_FALA + 1
+        );
+        assert_eq!(c[FALAS_NA_COLUNA], "Coordenador · agora\nPensando…");
+        m.coordenador.lendo = None;
+        assert_eq!(conversa(&m).len(), FALAS_NA_COLUNA);
+    }
 
     #[test]
     fn hora_no_fuso() {

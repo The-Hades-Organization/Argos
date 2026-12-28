@@ -36,8 +36,8 @@ O contrato tem oito partes. Só as duas primeiras são obrigatórias; as outras 
 | Iniciar | comando, argumentos, variáveis de ambiente (por referência, nunca valor de segredo), diretório, como retomar uma sessão, prazo para o primeiro sinal de pronto | comando com `{prompt_inicial}` e `{dir}`; argumento de retomada; `prazo_pronto = 120 s` (passado o prazo sem sinal, o agente vai a erro) |
 | Mandar prompt | como o texto chega ao agente | colar entre marcadores de colagem no PTY e mandar Enter; argumento de linha de comando; arquivo |
 | Comandos | os slash commands nativos do agente: nome, descrição, argumento (opcional ou obrigatório, com os valores quando forem fixos) e, opcional, a pasta de comandos do projeto | `compact` com `[instruções]`; `model` com `opus`, `sonnet`, `haiku`; `.claude/commands/*.md`; ausente no shell |
-| Ler estado | de onde vêm os sinais e como viram estado | eventos estruturados; arquivo de sessão; padrões de tela |
-| Responder | como cada tipo de pendência é respondido | permissão: tecla de sim, de não e de "sempre"; pergunta: texto + Enter |
+| Ler estado | de onde vêm os sinais e como viram estado | eventos estruturados; arquivo de sessão; padrões de tela (inclusive os diálogos de início, como a confiança na pasta, que viram pendência com as opções, a marcada e a recomendada) |
+| Responder | como cada tipo de pendência é respondido | permissão: tecla de sim, de não e de "sempre"; pergunta: texto + Enter, número da opção, ou, em menu de cursor, setas da opção marcada até a escolhida e Enter |
 | Custo e contexto | onde ler tokens, custo e uso de contexto | arquivo de sessão e o leitor que o entende; ausente quando o agente não expõe |
 | Trocar modelo (opcional) | como pedir a troca de modelo no meio do trabalho, como confirmar que ela pegou e o prazo | `/model {modelo}` mandado como prompt, uma tecla ou recrutar de novo retomando a sessão; confirmação pelo arquivo de sessão ou por um padrão de tela; `prazo_s = 20` |
 

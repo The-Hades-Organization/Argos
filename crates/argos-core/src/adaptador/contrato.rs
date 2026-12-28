@@ -469,10 +469,18 @@ pub struct PadraoTela {
     /// options are looked for only after it. If then there are none, or their numbers are out of order, the screen is no
     /// request, and the patterns that follow are not tried.
     pub regex: Padrao,
-    /// Extrai as opções da pendência: grupos `n` (número) e `rotulo`, e opcional `marca` (a opção destacada é a
-    /// recomendada).
+    /// Extracts the options of the request: group `rotulo`, and optional `n` (the number the agent shows; without it, the
+    /// options are numbered in screen order, from 1) and `marca` (the option under the cursor).
     #[serde(default)]
     pub opcoes: Option<Padrao>,
+    /// The options are a cursor menu: choosing is walking with the arrows from the marked option to the chosen one and
+    /// confirming (`responder.pergunta.menu`), never typing the number nor a blind Enter. The request takes no text.
+    #[serde(default)]
+    pub menu: bool,
+    /// Label of the option recommended to the owner, when it is not the one under the cursor (the trust dialog of Claude
+    /// Code leaves the cursor on "No, exit"). Without it, the recommended one is the marked one.
+    #[serde(default)]
+    pub recomendada: Option<Padrao>,
     /// Quantas últimas linhas olhar.
     #[serde(default = "linhas_padrao")]
     pub linhas: usize,
@@ -522,6 +530,29 @@ pub struct RespostaPergunta {
     /// Texto livre: vai pelo caminho de Mandar prompt.
     #[serde(default = "verdadeiro")]
     pub texto: bool,
+    /// Keys of a cursor menu (screen pattern with `menu = true`).
+    #[serde(default)]
+    pub menu: Option<MenuCursor>,
+}
+
+/// Keys to choose in a cursor menu: `abaixo`/`acima` as many times as options separate the marked one from the chosen
+/// one, then `confirmar`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct MenuCursor {
+    #[serde(default = "seta_acima")]
+    pub acima: Teclas,
+    #[serde(default = "seta_abaixo")]
+    pub abaixo: Teclas,
+    #[serde(default = "enter")]
+    pub confirmar: Teclas,
+}
+
+fn seta_acima() -> Teclas {
+    Teclas::novas("<cima>").expect("fixed key")
+}
+
+fn seta_abaixo() -> Teclas {
+    Teclas::novas("<baixo>").expect("fixed key")
 }
 
 fn verdadeiro() -> bool {

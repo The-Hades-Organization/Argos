@@ -19,6 +19,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::proposta::Proposta;
 
+/// Who speaks in a conversation read from the agent's session file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuemFala {
+    /// What reached the agent as a prompt (from the owner, Argos or the coordinator).
+    Dono,
+    /// What the agent answered in text.
+    Agente,
+}
+
+/// A line of an agent's conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FalaSessao {
+    pub quem: QuemFala,
+    pub texto: String,
+}
+
 /// The six states of an agent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "estado", rename_all = "snake_case")]
@@ -104,6 +121,11 @@ pub struct Pendencia {
     /// What an agent wants to do, when `tipo = proposta`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposta: Option<Proposta>,
+    /// Cursor menu: the number of the option under the cursor when the screen was read. Choosing is walking with the
+    /// arrows from here to the option and confirming. A `u16` keeps
+    /// `Pendencia` (and the `Estado` that carries it) at the size it had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<u16>,
 }
 
 /// An option of answer.
@@ -231,6 +253,7 @@ impl Pendencia {
             desde_ms,
             inferida: false,
             proposta: None,
+            cursor: None,
         }
     }
 

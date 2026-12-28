@@ -12,7 +12,7 @@ mod cliente;
 mod conexao;
 mod vida;
 
-pub use brief::{ENV_PAPEL, ENV_SESSAO, PAPEL_COORDENADOR, prompt_coordenador};
+pub use brief::{ENV_PAPEL, ENV_SESSAO, PAPEL_COORDENADOR, fala_do_dono, prompt_coordenador};
 pub use cliente::{Cliente, EventoCliente, OpcoesCliente};
 pub use conexao::{Conexao, ErroCliente};
 pub use vida::{ENV_BIN, Vida, ler_pid, programa_argos, subir, vida};
