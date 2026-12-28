@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- An agent you dismiss leaves the canvas for History as soon as the 5 s to undo are over, instead of 10 minutes later. One that ends on its own or with an error still stays 10 minutes, now showing the last lines it left (the last frame of the alternate screen, which Claude Code clears on exit) or the reason it ended, never an empty black terminal; its **X** or **Delete** takes it off at once.
 - Dragging the canvas background now selects. Pan with **Space** + drag, the middle button, the wheel or the hand tool (**H**).
 
 ### Fixed

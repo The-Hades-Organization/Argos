@@ -1129,6 +1129,15 @@ impl Argos {
         cx.notify();
     }
 
+    /// The X of an ended agent: it leaves the canvas for the History now, instead of in 10 minutes.
+    pub fn tirar_do_canvas(&mut self, sessao: &str, cx: &mut Context<Self>) {
+        self.fonte.enviar(Comando::TirarDoCanvas {
+            sessao: sessao.to_owned(),
+        });
+        self.estado.canvas.limpar_selecao();
+        cx.notify();
+    }
+
     /// O canvas local com a câmera atual, para gravar.
     fn canvas_para_gravar(&self) -> argos_core::canvas::Canvas {
         let mut c = self.estado.canvas.canvas.clone();
@@ -1245,6 +1254,7 @@ impl Argos {
         }
         let mut agentes = Vec::new();
         let mut notas = Vec::new();
+        let mut encerrados = Vec::new();
         for id in &ids {
             match self.estado.canvas.sessao_do_no(id) {
                 Some(sessao) => {
@@ -1254,7 +1264,10 @@ impl Argos {
                     };
                     let vivo = mapear::estado(ag.estado(), m.agora_ms).estado
                         != crate::modelo::Estado::Encerrado;
-                    if vivo && m.dispensa(&sessao).is_none() {
+                    if !vivo {
+                        // Already ended: nothing to dismiss, it just leaves the canvas for the History.
+                        encerrados.push(sessao);
+                    } else if m.dispensa(&sessao).is_none() {
                         agentes.push(telas::canvas::Dispensado {
                             sessao: sessao.clone(),
                             nome: ag.resumo.nome.clone(),
@@ -1278,6 +1291,9 @@ impl Argos {
             self.fonte.enviar(Comando::Dispensar {
                 sessao: d.sessao.clone(),
             });
+        }
+        for sessao in encerrados {
+            self.fonte.enviar(Comando::TirarDoCanvas { sessao });
         }
         if !removidas.is_empty() {
             self.gravar_canvas();

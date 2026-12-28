@@ -1224,6 +1224,60 @@ fn sobreposicao(a: &Argos, exib: &Exibicao, t: &Tema, cx: &mut Context<Argos>) -
     camada.into_any_element()
 }
 
+/// The body of an ended agent whose terminal came back empty: the last lines it left, at the bottom, or a short
+/// line with the reason and what to do.
+fn fim_do_agente(
+    sessao: &str,
+    linhas: Vec<String>,
+    motivo: Option<&str>,
+    z: f32,
+    t: &Tema,
+) -> AnyElement {
+    let base = div()
+        .id(ElementId::Name(SharedString::from(format!("{sessao}-fim"))))
+        .size_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .px(px(10.0 * z))
+        .py(px(8.0 * z))
+        .bg(t.fill_1)
+        .text_color(t.text_muted);
+    if linhas.is_empty() {
+        let motivo = motivo.map(str::trim).filter(|m| !m.is_empty()).map_or_else(
+            || tr("It ended", "Encerrou").to_owned(),
+            |m| trf!("It ended: {m}", "Encerrou: {m}"),
+        );
+        return base
+            .justify_center()
+            .gap(px(4.0 * z))
+            .role(Role::Status)
+            .aria_label(motivo.clone())
+            .child(
+                div()
+                    .estilo_z(tipo::BODY, z)
+                    .text_color(t.text)
+                    .child(motivo),
+            )
+            .child(div().estilo_z(tipo::CAPTION, z).child(tr(
+                "Nothing was left on its screen. Delete takes it off the canvas now; on its own it goes to the History in 10 minutes.",
+                "Nada ficou na tela dele. Delete tira do canvas agora; sozinho, ele vai para o Histórico em 10 minutos.",
+            )))
+            .into_any_element();
+    }
+    base.justify_end()
+        .font_family(crate::tema::fonte::MONO)
+        .text_size(px(11.0 * z))
+        .line_height(px(15.0 * z))
+        .children(linhas.into_iter().map(|l| {
+            div()
+                .flex_none()
+                .whitespace_nowrap()
+                .child(SharedString::from(l))
+        }))
+        .into_any_element()
+}
+
 /// Um nó de agente com o terminal vivo e os ouvintes.
 #[allow(clippy::too_many_arguments)]
 fn no_do_agente(
@@ -1236,16 +1290,21 @@ fn no_do_agente(
     window: &mut Window,
     cx: &mut Context<Argos>,
 ) -> AnyElement {
-    let (vm, retomavel, dispensando, supervisor_ligado) = {
+    let (vm, retomavel, dispensando, supervisor_ligado, motivo_do_fim) = {
         let modelo = a.fonte.modelo();
         let Some(agente) = modelo.agente(sessao) else {
             return div().into_any_element();
+        };
+        let motivo_do_fim = match &agente.estado().estado {
+            argos_core::estado::Estado::Encerrado { motivo } => Some(motivo.clone()),
+            _ => None,
         };
         (
             mapear::no_de_agente(agente, modelo),
             agente.retomavel,
             modelo.dispensa(sessao).is_some(),
             modelo.supervisor.ligado(),
+            motivo_do_fim,
         )
     };
     let selecionado = a.estado.canvas.esta_selecionado(id_no);
@@ -1260,8 +1319,26 @@ fn no_do_agente(
     let parado = fica_ate_decidir(&a.estado.canvas, sessao);
     let com_prompt = a.estado.canvas.prompt.as_deref() == Some(sessao);
 
-    // Terminal.
+    // Terminal. An ended agent whose screen came back empty (a program that used the alternate screen, or
+    // nothing at all) shows what it left to read instead of a black terminal.
+    let fim = a
+        .terminais
+        .get(sessao)
+        .filter(|_| encerrado)
+        .map(|term| term.read(cx).tela().clone())
+        .filter(|tela| tela.saiu_da_tela_alt() || tela.ultimas_linhas(1).is_empty())
+        .map(|tela| tela.quadro_final(60));
     let (corpo, novas): (AnyElement, u32) = match a.terminais.get(sessao).cloned() {
+        Some(_) if fim.is_some() => (
+            fim_do_agente(
+                sessao,
+                fim.unwrap_or_default(),
+                motivo_do_fim.as_deref(),
+                z,
+                t,
+            ),
+            0,
+        ),
         Some(term) => {
             let so_leitura = encerrado || !supervisor_ligado;
             term.update(cx, |tm, cx| {
@@ -1375,8 +1452,13 @@ fn no_do_agente(
     };
 
     // Dispensar, no cabeçalho do selecionado.
-    let extra = (principal && !encerrado && !dispensando).then(|| {
+    let extra = (principal && !dispensando).then(|| {
         let s = sessao.to_owned();
+        let rotulo = if encerrado {
+            trf!("Take {} off the canvas", "Tirar {} do canvas", vm.nome)
+        } else {
+            trf!("Dismiss {}", "Dispensar {}", vm.nome)
+        };
         div()
             .id(ElementId::Name(SharedString::from(format!(
                 "{sessao}-dispensar"
@@ -1385,14 +1467,20 @@ fn no_do_agente(
             .p(px(2.0 * z))
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(trf!("Dismiss {}", "Dispensar {}", vm.nome))
+            .aria_label(rotulo)
             .child(
                 Icon::new(IconName::X)
                     .size(px(14.0 * z))
                     .color(t.text_muted),
             )
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |a: &mut Argos, _, _, cx| a.dispensar(&s, cx)))
+            .on_click(cx.listener(move |a: &mut Argos, _, _, cx| {
+                if encerrado {
+                    a.tirar_do_canvas(&s, cx);
+                } else {
+                    a.dispensar(&s, cx);
+                }
+            }))
             .into_any_element()
     });
 

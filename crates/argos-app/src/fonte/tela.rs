@@ -16,6 +16,32 @@ pub struct TelaDoTerminal {
     geracao: Arc<AtomicU64>,
     /// Linhas que rolaram para cima desde a última vez que o dono viu o fim (aviso "↓ N linhas novas").
     novas: Arc<AtomicU64>,
+    /// The last frame of the alternate screen, kept when a program leaves it (Claude Code does on exit, and the
+    /// normal screen it gives back is often empty).
+    quadro_alt: Arc<Mutex<Vec<String>>>,
+}
+
+/// Sequences that leave the alternate screen.
+const SAIR_DA_TELA_ALT: [&[u8]; 3] = [b"\x1b[?1049l", b"\x1b[?1047l", b"\x1b[?47l"];
+
+/// Where the first sequence that leaves the alternate screen starts in `bytes`.
+fn saida_da_tela_alt(bytes: &[u8]) -> Option<usize> {
+    SAIR_DA_TELA_ALT
+        .iter()
+        .filter_map(|seq| bytes.windows(seq.len()).position(|w| w == *seq))
+        .min()
+}
+
+/// The text rows of the visible screen, without the blank ones at the end.
+fn linhas_visiveis(s: &vt100::Screen) -> Vec<String> {
+    let (_, cols) = s.size();
+    let mut v: Vec<String> = s
+        .rows(0, cols.get())
+        .map(|l| l.trim_end().to_owned())
+        .collect();
+    let fim = v.iter().rposition(|l| !l.is_empty()).map_or(0, |i| i + 1);
+    v.truncate(fim);
+    v
 }
 
 impl std::fmt::Debug for TelaDoTerminal {
@@ -40,6 +66,7 @@ impl TelaDoTerminal {
             ))),
             geracao: Arc::new(AtomicU64::new(1)),
             novas: Arc::new(AtomicU64::new(0)),
+            quadro_alt: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -53,7 +80,24 @@ impl TelaDoTerminal {
         let mut g = self.travar();
         let rolagem = g.screen().scrollback();
         let antes = g.screen().scrollback_len();
-        g.process(bytes);
+        let mut resto = bytes;
+        // Leaving the alternate screen: what it showed last is kept before the normal screen comes back.
+        while let Some(i) = saida_da_tela_alt(resto) {
+            g.process(&resto[..i]);
+            if g.screen().alternate_screen() {
+                let quadro = linhas_visiveis(g.screen());
+                if quadro.iter().any(|l| !l.trim().is_empty()) {
+                    *self.quadro_alt.lock().unwrap_or_else(|e| e.into_inner()) = quadro;
+                }
+            }
+            let seq = SAIR_DA_TELA_ALT
+                .iter()
+                .find(|seq| resto[i..].starts_with(seq))
+                .map_or(1, |seq| seq.len());
+            g.process(&resto[i..i + seq]);
+            resto = &resto[i + seq..];
+        }
+        g.process(resto);
         if rolagem > 0 {
             let depois = g.screen().scrollback_len();
             let ganho = depois.saturating_sub(antes) as u64;
@@ -163,6 +207,34 @@ impl TelaDoTerminal {
         })
     }
 
+    /// What an ended agent left to read: the last frame of the alternate screen, if a program left it, followed by
+    /// the text of the normal screen; the last `n` lines with text. Empty when there is nothing.
+    pub fn quadro_final(&self, n: usize) -> Vec<String> {
+        let mut v = self
+            .quadro_alt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        v.extend(self.com(linhas_visiveis));
+        while v.last().is_some_and(|l| l.trim().is_empty()) {
+            v.pop();
+        }
+        while v.first().is_some_and(|l| l.trim().is_empty()) {
+            v.remove(0);
+        }
+        let ini = v.len().saturating_sub(n);
+        v.split_off(ini)
+    }
+
+    /// A program left the alternate screen and its last frame was kept.
+    pub fn saiu_da_tela_alt(&self) -> bool {
+        !self
+            .quadro_alt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    }
+
     /// Modos que o teclado precisa (cursor de aplicação, colagem entre colchetes).
     pub fn modos(&self) -> (bool, bool) {
         self.com(|s| (s.application_cursor(), s.bracketed_paste()))
@@ -181,6 +253,30 @@ mod tests {
         assert!(t.geracao() > g0);
         assert_eq!(t.ultimas_linhas(5), vec!["ola", "mundo"]);
         assert_eq!(t.ultimas_linhas(1), vec!["mundo"]);
+    }
+
+    #[test]
+    fn the_last_frame_of_the_alternate_screen_survives_the_exit() {
+        let t = TelaDoTerminal::nova(4, 30);
+        assert!(t.quadro_final(10).is_empty());
+        // One chunk: enters, draws, leaves and clears what it gave back.
+        t.alimentar(b"\x1b[?1049h\x1b[2J\x1b[Hdone: 3 files\r\nbye\x1b[?1049l\x1b[2J\x1b[H");
+        assert!(t.saiu_da_tela_alt());
+        assert_eq!(
+            t.ultimas_linhas(5),
+            Vec::<String>::new(),
+            "the normal screen is empty"
+        );
+        assert_eq!(t.quadro_final(10), vec!["done: 3 files", "bye"]);
+        // In two chunks, with a line on the normal screen after it.
+        let t = TelaDoTerminal::nova(4, 30);
+        t.alimentar(b"\x1b[?1049hworking");
+        t.alimentar(b"\x1b[?1049lResume with --resume x\r\n");
+        assert_eq!(
+            t.quadro_final(10),
+            vec!["working", "Resume with --resume x"]
+        );
+        assert_eq!(t.quadro_final(1), vec!["Resume with --resume x"]);
     }
 
     #[test]

@@ -805,6 +805,24 @@ impl FonteSupervisor {
             self.canvas_sujo = true;
             self.mudou = true;
         }
+        // Dismissed by the owner (this supervisor or an older one): it does not wait the 10 minutes.
+        let dismissed: Vec<String> = self
+            .m
+            .canvas
+            .nos
+            .iter()
+            .filter_map(|n| n.agente())
+            .filter(|n| n.encerrado_em_ms.is_some() && !n.fica_ate_decidir)
+            .filter_map(|n| self.m.agente(&n.sessao))
+            .filter(|a| match &a.estado().estado {
+                Estado::Encerrado { motivo } => motivo_de_dispensa(motivo),
+                _ => false,
+            })
+            .map(|a| a.id().to_owned())
+            .collect();
+        for session in dismissed {
+            self.tirar_do_canvas(&session);
+        }
         for a in sem_no {
             let r = &a.resumo;
             self.m.canvas.adicionar_recrutado(
@@ -874,18 +892,41 @@ impl FonteSupervisor {
             return;
         }
         for n in saem {
-            let TipoNo::Agente(no) = n.tipo else {
-                continue;
-            };
-            let a = self.m.agente(&no.sessao);
-            let e = history_entry(&no, a.map(|a| &a.resumo), self.m.agora_ms);
-            let _ = self.io.send(PedidoIo::Historico(e.clone()));
-            self.m.historico.push(e);
-            self.m.agentes.retain(|x| x.id() != no.sessao);
-            travar(&self.telas).remove(&no.sessao);
+            self.para_o_historico(n);
         }
+    }
+
+    /// A node that left the canvas goes to the History, and its agent with it.
+    fn para_o_historico(&mut self, n: argos_core::canvas::No) {
+        let TipoNo::Agente(no) = n.tipo else {
+            return;
+        };
+        let a = self.m.agente(&no.sessao);
+        let e = history_entry(&no, a.map(|a| &a.resumo), self.m.agora_ms);
+        let _ = self.io.send(PedidoIo::Historico(e.clone()));
+        self.m.historico.push(e);
+        self.m.agentes.retain(|x| x.id() != no.sessao);
+        travar(&self.telas).remove(&no.sessao);
         self.canvas_sujo = true;
         self.mudou = true;
+    }
+
+    /// Takes the node of an ended session off the canvas now, to the History.
+    fn tirar_do_canvas(&mut self, sessao: &str) {
+        let agora = self.m.agora_ms;
+        // Ended here and now if the supervisor has not said so yet: the History needs the time.
+        self.m.canvas.marcar_encerrado(sessao, agora, false);
+        match self.m.canvas.no_da_sessao(sessao).map(|n| n.id.clone()) {
+            Some(id) => {
+                if let Some(n) = self.m.canvas.remover(&id) {
+                    self.para_o_historico(n);
+                }
+            }
+            None => {
+                self.m.agentes.retain(|a| a.id() != sessao);
+                self.mudou = true;
+            }
+        }
     }
 
     fn custos(&mut self) {
@@ -1172,9 +1213,15 @@ impl FonteSupervisor {
                 let dispensado = self.m.dispensas.iter().any(|d| d.sessao == sessao);
                 self.m.dispensas.retain(|d| d.sessao != sessao);
                 self.encerrar_agente(&sessao, &motivo, false);
-                if dispensado {
-                    self.m.dispensados_hoje += 1;
-                    self.eventos.push(Evento::Encerrado { sessao });
+                if dispensado || motivo_de_dispensa(&motivo) {
+                    self.m.dispensados_hoje += u32::from(dispensado);
+                    // The owner dismissed it and the 5 s to undo are over: it leaves for the History now.
+                    if self.canvas_lido {
+                        self.tirar_do_canvas(&sessao);
+                    }
+                    if dispensado {
+                        self.eventos.push(Evento::Encerrado { sessao });
+                    }
                 }
             }
             CorpoServidor::PropostaNova { proposta } => self.proposta_nova(proposta),
@@ -1646,13 +1693,7 @@ impl FonteSupervisor {
             Comando::CriarWorkRoot => {
                 let _ = self.io.send(PedidoIo::CriarWorkRoot);
             }
-            Comando::TirarDoCanvas { sessao } => {
-                if let Some(id) = self.m.canvas.no_da_sessao(&sessao).map(|n| n.id.clone()) {
-                    self.m.canvas.remover(&id);
-                    self.canvas_sujo = true;
-                }
-                self.m.agentes.retain(|a| a.id() != sessao);
-            }
+            Comando::TirarDoCanvas { sessao } => self.tirar_do_canvas(&sessao),
             Comando::TestarAdaptador { adaptador } => self.pedir(
                 CorpoPedido::TestarAdaptador {
                     adaptador: adaptador.clone(),
@@ -1819,6 +1860,12 @@ fn day_cost<'a>(
 }
 
 /// The line of the History for a node that leaves the canvas.
+/// The reason a supervisor gives for a session the owner dismissed, in either language (and older versions).
+fn motivo_de_dispensa(motivo: &str) -> bool {
+    let m = motivo.trim().to_lowercase();
+    m == "dismissed" || m == "dispensado"
+}
+
 fn history_entry(node: &NoAgente, r: Option<&ResumoSessao>, now_ms: i64) -> EntradaHistorico {
     EntradaHistorico {
         sessao: node.sessao.clone(),

@@ -39,6 +39,18 @@ while IFS= read -r cmd; do
       printf '\033[2J\033[H'
       echo "escolheu $r"
       ;;
+    alt)
+      printf '\033[?1049h\033[2J\033[H'
+      echo "quadro final do falso"
+      ;;
+    sair)
+      printf '\033[?1049l'
+      exit 0
+      ;;
+    falhar)
+      echo "algo deu errado"
+      exit 3
+      ;;
   esac
 done
 "#;
@@ -404,6 +416,81 @@ fn recrutar_responder_pela_caixa_dispensar_e_desfazer(cx: &mut TestAppContext) {
         }
         assert!(Instant::now() < fim, "a dispensa não encerrou o agente");
         std::thread::sleep(Duration::from_millis(100));
+    }
+    // Dismissed by the owner: it leaves for the History at once, it does not wait the 10 minutes.
+    esperar(cx, &a, "the dismissed agent to leave the canvas", |a| {
+        a.estado.canvas.caixa_do_agente(&s).is_none()
+            && a.fonte.modelo().historico.iter().any(|h| h.sessao == s)
+    });
+}
+
+fn escrever(cx: &mut VisualTestContext, a: &Entity<Argos>, s: &str, texto: &str) {
+    cx.update(|_, cx| {
+        a.update(cx, |a, _| {
+            a.fonte.enviar(Comando::Escrever {
+                sessao: s.to_owned(),
+                bytes: texto.as_bytes().to_vec(),
+            })
+        })
+    });
+}
+
+/// An agent that ends on its own stays on the canvas, readable: the last frame of the alternate screen (or the last
+/// lines), never a black terminal. Delete takes it off at once, to the History.
+#[gpui::test]
+fn an_agent_that_ends_on_its_own_stays_readable_and_delete_takes_it_off(cx: &mut TestAppContext) {
+    let amb = Ambiente::novo();
+    amb.subir();
+    let (a, cx) = abrir_app(cx, &amb);
+    esperar(cx, &a, "conectar", |a| {
+        a.fonte.modelo().supervisor == EstadoSupervisor::Conectado
+    });
+    for (comandos, esperado) in [
+        ("alt\nsair\n", "quadro final do falso"),
+        ("falhar\n", "algo deu errado"),
+    ] {
+        recrutar(cx, &a, "falso", &amb.proj);
+        esperar(cx, &a, "the fake agent on the canvas", |a| {
+            vivo_no_canvas(a).is_some()
+        });
+        let s = a.read_with(&*cx, |a, _| vivo_no_canvas(a).unwrap());
+        esperar(cx, &a, "the fake agent's screen", |a| {
+            texto_da_tela(a, &s).contains("falso pronto")
+        });
+        escrever(cx, &a, &s, comandos);
+        esperar(cx, &a, "the agent to end on its own", |a| {
+            a.fonte
+                .modelo()
+                .agente(&s)
+                .is_some_and(|x| x.estado().estado.terminal())
+        });
+        andar(cx, 300);
+        let (no_canvas, quadro) = a.read_with(&*cx, |a, _| {
+            (
+                a.estado.canvas.caixa_do_agente(&s).is_some(),
+                a.fonte
+                    .tela(&s)
+                    .map(|t| t.quadro_final(10).join("\n"))
+                    .unwrap_or_default(),
+            )
+        });
+        assert!(no_canvas, "ended on its own: it stays on the canvas");
+        assert!(quadro.contains(esperado), "{comandos:?}: {quadro:?}");
+
+        // Delete, with the node selected, takes it off now: nothing to dismiss, it goes to the History.
+        cx.update(|window, cx| {
+            a.update(cx, |a, cx| {
+                a.estado.canvas.selecionado = Some(s.clone());
+                window.focus(&gpui::Focusable::focus_handle(a, cx), cx);
+                cx.notify();
+            })
+        });
+        andar(cx, 66);
+        cx.simulate_keystrokes("delete");
+        esperar(cx, &a, "Delete to take the ended agent off", |a| {
+            a.estado.canvas.caixa_do_agente(&s).is_none()
+                && a.fonte.modelo().historico.iter().any(|h| h.sessao == s)
+        });
     }
 }
 

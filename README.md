@@ -83,8 +83,11 @@ does not find one alive.
   terminal of the agent behind the decision.
 - **F** opens the agent in focus, in the place of the canvas; **Esc** goes back to the canvas with the same framing.
   In focus, **D** dismisses the agent (5 s to undo).
-- An agent that ended stays on the canvas for 10 minutes and then goes to **History**, with the reason it ended, how
-  long it ran and, when Argos knows them, the cost and the start of its last answer (Claude Code and Codex).
+- An agent you dismissed goes to **History** as soon as the 5 s to undo are over. One that ended on its own, or with an
+  error, stays on the canvas for 10 minutes, greyed out, with the last lines it left (or the reason it ended, when it
+  left nothing on its screen); its **X** or **Delete** takes it off at once. In **History** you find the reason it
+  ended, how long it ran and, when Argos knows them, the cost and the start of its last answer (Claude Code and
+  Codex).
 - Selection follows tldraw: a click selects, **Shift** or **Ctrl** + click adds or removes, dragging the background
   draws a selection rectangle, **Ctrl+A** selects all and **Esc** clears. Dragging a selected node moves the whole
   selection; dragging an edge or a corner resizes the node. Pan with **Space** + drag, the middle button, the wheel or

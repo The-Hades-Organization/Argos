@@ -87,7 +87,9 @@ Este texto usa os nomes das telas em português.
   decisão.
 - **F** abre o agente em foco, no lugar do canvas; **Esc** volta ao canvas no mesmo enquadramento. No foco, **D**
   dispensa (5 s para desfazer).
-- O agente que terminou fica 10 minutos no canvas e depois vai para o **Histórico**, com o motivo do fim, o tempo que
+- O agente que você dispensou vai para o **Histórico** assim que acabam os 5 s para desfazer. O que terminou sozinho,
+  ou com erro, fica 10 minutos no canvas, apagado, com as últimas linhas que deixou (ou o motivo do fim, quando não
+  deixou nada na tela); o **X** ou o **Delete** dele o tira na hora. No **Histórico** ficam o motivo do fim, o tempo que
   rodou e, quando o Argos sabe, o custo e o começo da última resposta (Claude Code e Codex).
 - A seleção segue o tldraw: clique seleciona, **Shift** ou **Ctrl** + clique soma ou tira, arrastar no fundo faz um
   retângulo de seleção, **Ctrl+A** seleciona todos e **Esc** limpa. Arrastar um nó selecionado move a seleção inteira;

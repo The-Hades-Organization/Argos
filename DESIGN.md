@@ -246,6 +246,11 @@ página pública em 2026-11-28.
   fora salva, a que fica vazia sai), move e redimensiona como os nós, e liga a um agente por uma alça com o ícone
   de cabo na borda direita da nota selecionada (arrastar até o agente) ou por `L` e um clique. Por quê: o dono não
   conseguia interagir com nota; a alça só aparece na nota selecionada para não poluir o canvas.
+- 2026-12-28: o agente dispensado pelo dono vai para o Histórico assim que acabam os 5 s para desfazer; só o que
+  encerra sozinho ou com erro fica os 10 min de 2026-11-28, apagado e legível: as últimas linhas que deixou (o último
+  quadro da tela alternativa, que o Claude Code desfaz ao sair, mais o que sobrou na tela normal) ou, sem nada, o
+  motivo e o que fazer. O `X` e o `Delete` nele tiram do canvas na hora, sem desfazer. Por quê: o dono via um nó
+  preto que não saía depois de fechar o agente; quem dispensou já decidiu, e quem encerrou sozinho precisa ser lido.
 
 ## Perguntas abertas
 

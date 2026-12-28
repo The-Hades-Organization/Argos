@@ -133,8 +133,9 @@ Um agente que encerra com o foco aberto não fecha o foco: ele fica cinza, com o
 ## Dispensar
 
 Pelo menu do nó, pela tecla no foco do agente ou pedindo ao coordenador ("dispense os revisores da PR #1"). Pedido ao
-coordenador vira proposta. Há 5 s para desfazer; depois a sessão fecha, o nó fica apagado no canvas por 10 min e vai para o Histórico com o
-que o agente fez.
+coordenador vira proposta. Há 5 s para desfazer; depois a sessão fecha e o nó vai na hora para o Histórico com o
+que o agente fez. O agente que termina sozinho (ou com erro) fica apagado no canvas por 10 min, mostrando as últimas
+linhas que deixou, e o `X` ou o `Delete` o tira antes.
 
 ## Configurar um adaptador
 
