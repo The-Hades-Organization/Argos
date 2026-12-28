@@ -74,20 +74,46 @@ Comandos (`argos <comando> --help` mostra as opções):
 Briefs de squad têm as seções Objetivo, O que lê, O que entrega, Pronto quando e Limites, e só os marcadores \
 {tarefa}, {dir} e {entrega:<papel>}. Segredo nunca vai para arquivo.";
 
-/// The first prompt of the coordinator, in the current language: the brief and, if there is one, the first request of
-/// the owner.
-pub fn prompt_coordenador(pedido: Option<&str>) -> String {
-    let brief = tr(BRIEF, BRIEF_PORTUGUESE);
-    match pedido.map(str::trim).filter(|p| !p.is_empty()) {
-        Some(p) => trf!(
-            "{brief}\n\nFirst request of the owner: {p}",
-            "{brief}\n\nPrimeiro pedido do dono: {p}"
-        ),
-        None => trf!(
-            "{brief}\n\nWait for the first request of the owner.",
-            "{brief}\n\nEspere o primeiro pedido do dono."
-        ),
+/// Markers of the first request inside the first prompt, in both languages.
+const MARCAS_PEDIDO: [&str; 2] = ["First request of the owner: ", "Primeiro pedido do dono: "];
+
+/// The first prompt of the coordinator, in the current language: the brief, the folder of the project in focus (when the
+/// app knows it) and, if there is one, the first request of the owner.
+pub fn prompt_coordenador(pedido: Option<&str>, projeto: Option<&str>) -> String {
+    let mut s = tr(BRIEF, BRIEF_PORTUGUESE).to_owned();
+    if let Some(p) = projeto.map(str::trim).filter(|p| !p.is_empty()) {
+        s.push_str(&trf!(
+            "\n\nFolder of the project in focus: {p} (use it as --dir when the request does not say another).",
+            "\n\nPasta do projeto em foco: {p} (use como --dir quando o pedido não disser outra)."
+        ));
     }
+    match pedido.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => s.push_str(&trf!(
+            "\n\nFirst request of the owner: {p}",
+            "\n\nPrimeiro pedido do dono: {p}"
+        )),
+        None => s.push_str(tr(
+            "\n\nWait for the first request of the owner.",
+            "\n\nEspere o primeiro pedido do dono.",
+        )),
+    }
+    s
+}
+
+/// What the owner said in a prompt that reached the coordinator: the first prompt becomes only the request (or nothing,
+/// when there was none), in either language; any other text is the owner's as it is.
+pub fn fala_do_dono(prompt: &str) -> Option<&str> {
+    let com_brief = [BRIEF, BRIEF_PORTUGUESE]
+        .iter()
+        .filter_map(|b| b.lines().next())
+        .any(|cabeca| prompt.trim_start().starts_with(cabeca));
+    if !com_brief {
+        return Some(prompt);
+    }
+    MARCAS_PEDIDO
+        .iter()
+        .filter_map(|m| prompt.rfind(m).map(|i| prompt[i + m.len()..].trim()))
+        .find(|p| !p.is_empty())
 }
 
 #[cfg(test)]
@@ -99,7 +125,7 @@ mod tests {
     fn the_brief_teaches_the_same_commands_in_both_languages() {
         for l in [Lang::English, Lang::Portuguese] {
             set_for_this_thread(Some(l));
-            let brief = prompt_coordenador(None);
+            let brief = prompt_coordenador(None, None);
             for c in [
                 "argos recruit",
                 "argos dismiss",
@@ -110,8 +136,23 @@ mod tests {
             ] {
                 assert!(brief.contains(c), "{l:?}: {c}");
             }
-            assert!(prompt_coordenador(Some(" review PR 1 ")).ends_with(": review PR 1"));
+            assert!(prompt_coordenador(Some(" review PR 1 "), None).ends_with(": review PR 1"));
         }
         set_for_this_thread(None);
+    }
+
+    #[test]
+    fn the_owner_line_drops_the_brief_in_both_languages() {
+        for l in [Lang::English, Lang::Portuguese] {
+            set_for_this_thread(Some(l));
+            assert!(prompt_coordenador(Some("x"), Some("/p")).contains(": /p"));
+            assert_eq!(
+                fala_do_dono(&prompt_coordenador(Some("review PR 1"), Some("/p"))),
+                Some("review PR 1")
+            );
+            assert_eq!(fala_do_dono(&prompt_coordenador(None, None)), None);
+        }
+        set_for_this_thread(None);
+        assert_eq!(fala_do_dono("one more"), Some("one more"));
     }
 }

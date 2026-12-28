@@ -7,7 +7,7 @@
 
 use argos_core::tr;
 use argos_core::trf;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,13 +20,13 @@ use argos_core::adaptador::{
 };
 use argos_core::caminhos::{Caminhos, WorkRoot, expandir_casa, work_root};
 use argos_core::estado::{
-    CodexAgent, Estado, EstadoAgente, LeitorDiario, LeitorSessao, MaquinaEstado, Sinal,
+    CodexAgent, Estado, EstadoAgente, FalaSessao, LeitorDiario, LeitorSessao, MaquinaEstado, Sinal,
     arquivo_diario, session_files,
 };
 use argos_core::proposta::{AlvoEnquadrar, Escopo, PedidoRecrutar, Proposta};
 use argos_core::protocolo::{
-    Bytes, CodigoErro, CorpoPedido, CorpoServidor, DecisaoProposta, Dispensas, MensagemServidor,
-    Pedido, Propostas, ResumoSessao, TipoCliente, VERSAO_PROTOCOLO, codificar,
+    Bytes, CodigoErro, CorpoPedido, CorpoServidor, DecisaoProposta, Dispensas, FalaConversa,
+    MensagemServidor, Pedido, Propostas, ResumoSessao, TipoCliente, VERSAO_PROTOCOLO, codificar,
 };
 use argos_core::responder::{self, Envio, PedidoTroca, QuemResponde};
 use argos_core::squad::{
@@ -53,6 +53,12 @@ const FILA_PTY: usize = 256;
 const MANTER_ENCERRADA: Duration = Duration::from_secs(10 * 60);
 /// Time between `SIGHUP` and `SIGKILL` when ending an agent.
 const PRAZO_ENCERRAR: Duration = Duration::from_secs(3);
+/// Lines of conversation kept per session (the oldest go).
+const MAX_FALAS: usize = 500;
+/// Screen quiet for this long after ready: the agent has finished drawing and the prompt can go.
+const SOSSEGO: Duration = Duration::from_millis(500);
+/// Past this time after ready, the prompt goes even with the screen moving (agent with a constant animation).
+const SOSSEGO_MAXIMO: Duration = Duration::from_secs(3);
 
 /// Error of a request: the code, and the message in the language of the supervisor.
 pub type Falha = (CodigoErro, String);
@@ -148,7 +154,11 @@ pub struct Sessao {
     diarios: Option<Vec<LeitorDiario>>,
     leitor_sessao: Option<LeitorSessao>,
     procurou_sessao: Option<Instant>,
-    prompt_depois: Option<String>,
+    /// Prompts waiting for the agent to be able to take them (the first one, when it goes by paste, and the ones sent
+    /// too early).
+    fila: VecDeque<String>,
+    /// The conversation read from the session file.
+    conversa: Vec<FalaConversa>,
     pronto_desde: Option<Instant>,
     ultima_saida: Instant,
     encerrada: Option<(String, Instant)>,
@@ -157,6 +167,52 @@ pub struct Sessao {
 impl Sessao {
     fn viva(&self) -> bool {
         self.encerrada.is_none()
+    }
+
+    /// Why the agent cannot take a prompt yet, or `None` when it can. Reads the screen of now before deciding (without
+    /// waiting for the reading interval), so a dialog that was just drawn never gets the text and the Enter.
+    fn espera_para_prompt(&mut self, agora_ms: i64) -> Option<String> {
+        if !self.viva() {
+            return Some(trf!("{} has ended", "{} já encerrou", self.nome));
+        }
+        if self.tela_mudou {
+            self.tela_mudou = false;
+            self.ultima_tela = Instant::now();
+            let t = tela::texto(&self.tela);
+            self.maquina.aplicar(Sinal::Tela(t), agora_ms);
+        }
+        match &self.maquina.estado().estado {
+            Estado::Iniciando => return Some(tr("Still starting", "Ainda iniciando").into()),
+            Estado::EsperandoVoce { pendencia } => {
+                return Some(trf!(
+                    "Waiting for you: {}",
+                    "Esperando você: {}",
+                    pendencia.resumo
+                ));
+            }
+            Estado::Encerrado { motivo } => return Some(motivo.clone()),
+            // With the process alive, a new prompt is how an agent leaves an error (a limit, an API failure): the
+            // error does not always clear by itself, so holding the prompt could hold it for good.
+            Estado::Erro { .. } | Estado::Trabalhando | Estado::Ocioso => {}
+        }
+        let pronto = *self.pronto_desde.get_or_insert_with(Instant::now);
+        if self.ultima_saida.elapsed() < SOSSEGO && pronto.elapsed() < SOSSEGO_MAXIMO {
+            return Some(
+                tr(
+                    "It just got ready; the screen is still changing",
+                    "Acabou de ficar pronto; a tela ainda está mudando",
+                )
+                .into(),
+            );
+        }
+        None
+    }
+
+    /// Writes the prompt now, by the contract.
+    fn escrever_prompt(&self, texto: &str, env: &Env) -> Result<(), Falha> {
+        let envios = responder::mandar_prompt(&self.adaptador, texto, &self.valores(env))
+            .map_err(|e| falha(CodigoErro::NaoDeclarado, primeira_maiuscula(&e.to_string())))?;
+        self.aplicar_envios(envios)
     }
 
     fn valores(&self, env: &Env) -> Valores<'static> {
@@ -610,6 +666,10 @@ impl Nucleo {
                 Some(_) => Err(so_o_dono(tr("stop a test", "parar um teste"))),
                 None => g.parar_teste(&teste),
             },
+            CorpoPedido::Conversa { sessao } => g.achar(&sessao).map(|s| CorpoServidor::Conversa {
+                sessao: s.id.clone(),
+                falas: s.conversa.clone(),
+            }),
             CorpoPedido::ListarConvocacoes => Ok(CorpoServidor::Convocacoes {
                 convocacoes: g
                     .convocacoes
@@ -808,6 +868,24 @@ impl Nucleo {
         if pedido.nome.is_none() {
             pedido.nome = Some(tr("Coordinator", "Coordenador").into());
         }
+        // Its own stable folder, never the one the app was opened from: the owner's home asks for trust every time and
+        // gives the coordinator the whole disk. The projects come in the request.
+        let pasta = self.caminhos.coordenador();
+        if pedido.dir.trim().is_empty() {
+            pedido.dir = pasta.to_string_lossy().into_owned();
+        }
+        if Path::new(&pedido.dir) == pasta {
+            std::fs::create_dir_all(&pasta).map_err(|e| {
+                falha(
+                    CodigoErro::Interno,
+                    trf!(
+                        "could not create {}: {e}",
+                        "não deu para criar {}: {e}",
+                        pasta.display()
+                    ),
+                )
+            })?;
+        }
         self.recrutar(n, pedido, true)
             .map(|sessao| CorpoServidor::Recrutado { sessao })
     }
@@ -898,7 +976,8 @@ impl Nucleo {
             diarios: None,
             leitor_sessao: None,
             procurou_sessao: None,
-            prompt_depois: proc.prompt_depois.clone(),
+            fila: proc.prompt_depois.clone().into_iter().collect(),
+            conversa: Vec::new(),
             pronto_desde: None,
             ultima_saida: Instant::now(),
             encerrada: None,
@@ -1078,15 +1157,43 @@ impl Nucleo {
 
     // ------------------------------------------------------------------ agir num agente
 
+    /// Sends the prompt if the agent can take it; otherwise it waits in the session's queue (it goes on a tick, when the
+    /// agent can). The contract is checked now, so the error goes back to who asked.
     fn mandar_prompt(&mut self, sessao: &str, texto: &str) -> Result<CorpoServidor, Falha> {
         let env = self.env.clone();
+        let agora_ms = self.agora();
         let s = self.achar_mut(sessao)?;
-        let envios = responder::mandar_prompt(&s.adaptador, texto, &s.valores(&env))
+        responder::mandar_prompt(&s.adaptador, texto, &s.valores(&env))
             .map_err(|e| falha(CodigoErro::NaoDeclarado, primeira_maiuscula(&e.to_string())))?;
-        s.aplicar_envios(envios)?;
-        // the prompt undoes the "ready and quiet" that was holding the first prompt
-        s.prompt_depois = None;
-        Ok(CorpoServidor::Ok)
+        let espera = s.espera_para_prompt(agora_ms).or_else(|| {
+            (!s.fila.is_empty()).then(|| {
+                tr(
+                    "There are prompts before this one in the queue",
+                    "Há prompts antes deste na fila",
+                )
+                .into()
+            })
+        });
+        let id = s.id.clone();
+        let r = match espera {
+            None => {
+                s.escrever_prompt(texto, &env)?;
+                CorpoServidor::Ok
+            }
+            Some(motivo) => {
+                if !s.viva() {
+                    return Err(falha(CodigoErro::SessaoDesconhecida, motivo));
+                }
+                s.fila.push_back(texto.to_owned());
+                CorpoServidor::NaFila {
+                    sessao: id.clone(),
+                    posicao: s.fila.len(),
+                    motivo,
+                }
+            }
+        };
+        self.publicar(&id);
+        Ok(r)
     }
 
     fn escrever(&mut self, sessao: &str, bytes: Bytes) -> Result<CorpoServidor, Falha> {
@@ -1133,6 +1240,10 @@ impl Nucleo {
             .map_err(|e| falha(CodigoErro::NaoDeclarado, primeira_maiuscula(&e.to_string())))?;
         s.aplicar_envios(r.envios)?;
         s.maquina.aplicar(Sinal::Respondido, agora_ms);
+        // the queue waits for the screen after the answer (the dialog is still drawn now)
+        s.pronto_desde = Some(Instant::now());
+        s.ultima_saida = Instant::now();
+        s.tela_mudou = true;
         let ev = r.evento.para_diario(agora_ms);
         let (id, cwd) = (s.id.clone(), s.dir.clone());
         let _ = self.hades.send(Tarefa::Evento {
@@ -1653,7 +1764,7 @@ impl Nucleo {
             return;
         }
         s.encerrada = Some((motivo.clone(), Instant::now()));
-        s.prompt_depois = None;
+        s.fila.clear();
         let _ = self.hades.send(Tarefa::Fim {
             sessao: sessao.to_owned(),
             motivo: motivo.clone(),
@@ -1716,7 +1827,7 @@ impl Nucleo {
             };
             if s.viva() {
                 let unread = s.leitor_sessao.is_none();
-                ler_fontes(s, &env, agora_ms);
+                let falas = ler_fontes(s, &env, agora_ms);
                 s.maquina.tique(agora_ms);
                 let found = (unread && s.leitor_sessao.is_some())
                     .then(|| find_conversation(s, &env))
@@ -1725,7 +1836,8 @@ impl Nucleo {
                 if learned {
                     s.conversation = found;
                 }
-                self.prompt_inicial(id);
+                self.guardar_falas(id, falas, agora_ms);
+                self.entregar_fila(id);
                 if learned {
                     self.announce(id);
                 }
@@ -1755,27 +1867,51 @@ impl Nucleo {
         }
     }
 
-    /// Sends the stored first prompt when the agent is ready and the screen has settled (or 3 s after it was ready).
-    fn prompt_inicial(&mut self, id: &str) {
+    /// Sends the next prompt of the queue when the agent can take it.
+    fn entregar_fila(&mut self, id: &str) {
+        let env = self.env.clone();
+        let agora_ms = self.agora();
         let Some(s) = self.sessoes.get_mut(id) else {
             return;
         };
-        if s.prompt_depois.is_none() {
+        if s.fila.is_empty() || s.espera_para_prompt(agora_ms).is_some() {
             return;
         }
-        if matches!(s.maquina.estado().estado, Estado::Iniciando) {
-            return;
-        }
-        let pronto = *s.pronto_desde.get_or_insert_with(Instant::now);
-        if s.ultima_saida.elapsed() < Duration::from_millis(500)
-            && pronto.elapsed() < Duration::from_secs(3)
-        {
-            return;
-        }
-        let Some(texto) = s.prompt_depois.take() else {
+        let Some(texto) = s.fila.pop_front() else {
             return;
         };
-        let _ = self.mandar_prompt(id, &texto);
+        if let Err((_, m)) = s.escrever_prompt(&texto, &env) {
+            eprintln!("argos: a queued prompt of {} did not go: {m}", s.nome);
+        }
+    }
+
+    /// Keeps the new lines read from the session file and tells who subscribes to the state of the session.
+    fn guardar_falas(&mut self, id: &str, falas: Vec<FalaSessao>, agora_ms: i64) {
+        if falas.is_empty() {
+            return;
+        }
+        let Some(s) = self.sessoes.get_mut(id) else {
+            return;
+        };
+        let novas: Vec<FalaConversa> = falas
+            .into_iter()
+            .map(|f| FalaConversa {
+                quem: f.quem,
+                texto: f.texto,
+                em_ms: agora_ms,
+            })
+            .collect();
+        s.conversa.extend(novas.iter().cloned());
+        let sobra = s.conversa.len().saturating_sub(MAX_FALAS);
+        s.conversa.drain(..sobra);
+        self.da_sessao(
+            id,
+            false,
+            CorpoServidor::Conversa {
+                sessao: id.to_owned(),
+                falas: novas,
+            },
+        );
     }
 
     fn fim_da_dispensa(&mut self, id: &str) {
@@ -2021,8 +2157,8 @@ fn aplicar_tamanho(s: &mut Sessao, t: (u16, u16)) {
     s.tela_mudou = true;
 }
 
-/// Reads the three state sources of the session.
-fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) {
+/// Reads the three state sources of the session; returns the new lines of the conversation.
+fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) -> Vec<FalaSessao> {
     if let Some(ds) = &mut s.diarios {
         let mut sinais = Vec::new();
         for l in ds.iter_mut() {
@@ -2032,16 +2168,17 @@ fn ler_fontes(s: &mut Sessao, env: &Env, agora_ms: i64) {
             s.maquina.aplicar(Sinal::Evento(e), agora_ms);
         }
     }
-    read_session_file(s, env, agora_ms);
+    let falas = read_session_file(s, env, agora_ms);
     if s.tela_mudou && s.ultima_tela.elapsed() >= Duration::from_millis(150) {
         s.tela_mudou = false;
         s.ultima_tela = Instant::now();
         let t = tela::texto(&s.tela);
         s.maquina.aplicar(Sinal::Tela(t), agora_ms);
     }
+    falas
 }
 
-fn read_session_file(s: &mut Sessao, env: &Env, agora_ms: i64) {
+fn read_session_file(s: &mut Sessao, env: &Env, agora_ms: i64) -> Vec<FalaSessao> {
     if s.leitor_sessao.is_none()
         && s.procurou_sessao
             .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
@@ -2052,12 +2189,16 @@ fn read_session_file(s: &mut Sessao, env: &Env, agora_ms: i64) {
     if let Some(l) = &mut s.leitor_sessao
         && let Some(mut leitura) = l.ler()
     {
+        let mut falas = std::mem::take(&mut leitura.falas);
         if s.shared_dir && s.sessao_agente.is_none() {
             // The file may be the one of the other agent.
             leitura.last_answer = None;
+            falas.clear();
         }
         s.maquina.aplicar(Sinal::Sessao(leitura), agora_ms);
+        return falas;
     }
+    Vec::new()
 }
 
 /// Where the adapter reads the session from.

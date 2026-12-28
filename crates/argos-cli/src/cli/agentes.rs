@@ -118,7 +118,7 @@ pub struct Coordenador {
         default_value = "claude-code"
     )]
     pub adaptador: String,
-    /// Directory (default: the current one).
+    /// Directory (default: `<Argos state>/coordenador`, its own folder).
     #[arg(long)]
     pub dir: Option<String>,
     #[arg(long = "model", alias = "modelo", value_name = "MODEL")]
@@ -138,17 +138,22 @@ pub struct Coordenador {
 
 pub fn coordenador(a: Coordenador) -> Resultado {
     if a.mostrar_brief {
-        println!("{}", argos_sessao::prompt_coordenador(None));
+        println!("{}", argos_sessao::prompt_coordenador(None, None));
         return Ok(());
     }
     let prompt = if a.sem_brief {
         a.pedido.clone()
     } else {
-        Some(argos_sessao::prompt_coordenador(a.pedido.as_deref()))
+        let aqui = dir_ou_atual(None).ok();
+        Some(argos_sessao::prompt_coordenador(
+            a.pedido.as_deref(),
+            a.dir.as_deref().or(aqui.as_deref()),
+        ))
     };
     let pedido = PedidoRecrutar {
         adaptador: a.adaptador,
-        dir: dir_ou_atual(a.dir)?,
+        // empty: the supervisor uses the coordinator's own folder
+        dir: a.dir.unwrap_or_default(),
         prompt_inicial: prompt,
         modelo: a.modelo,
         esforco: a.esforco,
@@ -168,10 +173,58 @@ pub fn coordenador(a: Coordenador) -> Resultado {
 pub fn prompt(agente: &str, texto: &str) -> Resultado {
     let texto = texto_ou_stdin(texto)?;
     let (mut c, s) = conectar_e_achar(agente, false)?;
-    c.pedir(CorpoPedido::MandarPrompt {
+    if let CorpoServidor::NaFila {
+        posicao, motivo, ..
+    } = c.pedir(CorpoPedido::MandarPrompt {
         sessao: s.sessao,
         texto,
-    })?;
+    })? {
+        println!(
+            "{}",
+            trf!(
+                "Queued ({posicao}) until {} can take it: {motivo}",
+                "Na fila ({posicao}º) até {} poder receber: {motivo}",
+                s.nome
+            )
+        );
+    }
+    Ok(())
+}
+
+/// The agent's conversation read from its session file.
+pub fn conversa(agente: &str, json: bool) -> Resultado {
+    let (mut c, s) = conectar_e_achar(agente, false)?;
+    let falas = match c.pedir(CorpoPedido::Conversa {
+        sessao: s.sessao.clone(),
+    })? {
+        CorpoServidor::Conversa { falas, .. } => falas,
+        outro => return Err(inesperada(&outro)),
+    };
+    if json {
+        let v: Vec<_> = falas
+            .iter()
+            .map(|f| serde_json::json!({"quem": f.quem, "texto": f.texto, "em_ms": f.em_ms}))
+            .collect();
+        println!("{}", serde_json::Value::Array(v));
+        return Ok(());
+    }
+    if falas.is_empty() {
+        println!(
+            "{}",
+            trf!(
+                "{} has no conversation in its session file yet.",
+                "{} ainda não tem conversa no arquivo de sessão.",
+                s.nome
+            )
+        );
+    }
+    for f in falas {
+        let quem = match f.quem {
+            argos_core::estado::QuemFala::Dono => tr("You", "Você"),
+            argos_core::estado::QuemFala::Agente => s.nome.as_str(),
+        };
+        println!("{quem}: {}\n", f.texto);
+    }
     Ok(())
 }
 

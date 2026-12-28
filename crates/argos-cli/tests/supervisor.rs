@@ -102,6 +102,95 @@ texto = true
     )
 }
 
+/// Fake agent that opens with the trust dialog of Claude Code (a cursor menu with "No, exit" marked): a blind Enter
+/// exits with code 1; arrow down and Enter trusts. Then it echoes each line and writes the conversation to a transcript
+/// in the Claude Code format. The line `fail` leaves an API error on the screen until the next line.
+const CONFIANCA_SH: &str = r#"#!/bin/sh
+SESSAO="$2"
+SLUG=$(printf '%s' "$PWD" | tr '/.' '--')
+T="$HOME/.claude/projects/$SLUG/$SESSAO.jsonl"
+mkdir -p "$(dirname "$T")"
+printf '\033[2J\033[H'
+echo " Trust this folder?"
+echo ""
+echo " $PWD"
+echo ""
+echo " ❯ No, exit"
+echo "   Yes, I trust this folder"
+echo ""
+echo " enter to confirm · esc to cancel"
+IFS= read -r r
+case "$r" in
+  *'[B'*) ;;
+  *) echo "nao confiou"; exit 1 ;;
+esac
+printf '\033[2J\033[H'
+echo "confiou"
+while IFS= read -r linha; do
+  if [ "$linha" = fail ]; then
+    printf '\033[2J\033[H'
+    echo "API Error: overloaded"
+    erro=1
+    continue
+  fi
+  if [ -n "$erro" ]; then printf '\033[2J\033[H'; erro=; fi
+  printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$linha" >> "$T"
+  printf '{"type":"assistant","message":{"id":"m%s","model":"falso","stop_reason":"end_turn","content":[{"type":"text","text":"eco: %s"}]}}\n' "$(date +%s%N)" "$linha" >> "$T"
+  echo "recebi: $linha"
+done
+"#;
+
+fn confianca_toml(script: &Path) -> String {
+    format!(
+        r#"contrato = 1
+
+[identidade]
+id = "confianca"
+nome = "Agente com diálogo"
+
+[iniciar]
+programa = "{}"
+prazo_pronto_s = 20
+
+[iniciar.prompt_inicial]
+modo = "colar"
+
+[iniciar.sessao]
+fixar = ["--sessao", "{{sessao}}"]
+
+[mandar_prompt]
+modo = "digitar"
+enviar = "<enter>"
+
+[ler_estado]
+pronto_por = "primeira_saida"
+saida_trabalhando_s = 1
+
+[ler_estado.sessao]
+arquivo = "{{casa}}/.claude/projects/{{dir_slug}}/{{sessao}}.jsonl"
+leitor = "claude-jsonl"
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "Trust this folder\\?"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?P<rotulo>(?:Yes|No)\b.*?)\s*$'''
+menu = true
+recomendada = "^Yes"
+
+[[ler_estado.tela]]
+estado = "erro"
+regex = "API Error: .*"
+
+[responder.pergunta]
+texto = false
+
+[responder.pergunta.menu]
+"#,
+        script.display()
+    )
+}
+
 /// Pastas temporárias e o ambiente que os processos do teste recebem.
 struct Ambiente {
     _tmp: tempfile::TempDir,
@@ -143,6 +232,32 @@ impl Ambiente {
         )
         .unwrap();
         self
+    }
+
+    fn com_confianca(self) -> Ambiente {
+        let script = self.raiz.join("confianca.sh");
+        std::fs::write(&script, CONFIANCA_SH).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(self.caminhos.adaptadores()).unwrap();
+        std::fs::write(
+            self.caminhos.adaptadores().join("confianca.toml"),
+            confianca_toml(&script),
+        )
+        .unwrap();
+        self
+    }
+
+    /// Waits until the screen of the agent satisfies `pred`.
+    fn esperar_tela(&self, id: &str, o_que: &str, pred: impl Fn(&str) -> bool) -> String {
+        let fim = Instant::now() + Duration::from_secs(20);
+        loop {
+            let t = self.ok(&["tela", id]);
+            if pred(&t) {
+                return t;
+            }
+            assert!(Instant::now() < fim, "esperava {o_que}; tela:\n{t}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     fn vars(&self) -> Vec<(&'static str, String)> {
@@ -377,6 +492,150 @@ fn fluxo_completo_com_o_agente_falso() {
 }
 
 #[test]
+fn a_start_dialog_becomes_a_decision_and_holds_the_prompts() {
+    let a = Ambiente::novo().com_confianca();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&[
+        "recrutar",
+        "confianca",
+        "--dir",
+        &proj,
+        "--quieto",
+        "--prompt",
+        "primeiro",
+    ]);
+    let s = a.esperar(
+        &id,
+        "esperando a confiança",
+        esperando(TipoPendencia::Pergunta),
+    );
+    let Estado::EsperandoVoce { pendencia: p } = &s.estado.estado else {
+        unreachable!()
+    };
+    let rotulos: Vec<&str> = p.opcoes.iter().map(|o| o.rotulo.as_str()).collect();
+    assert_eq!(rotulos, ["No, exit", "Yes, I trust this folder"]);
+    assert_eq!(p.recomendada, Some(1), "confiar é a recomendada");
+    assert_eq!(p.cursor, Some(1), "the cursor is on No, exit");
+    assert!(!p.aceita_texto);
+
+    // stopped at the dialog: still waiting for you (never idle), and the initial prompt was not sent (its Enter would pick "No")
+    std::thread::sleep(Duration::from_millis(1_500));
+    let s = a.sessao(&id);
+    assert!(
+        matches!(s.estado.estado, Estado::EsperandoVoce { .. }),
+        "{:?}",
+        s.estado.estado
+    );
+    let t = a.ok(&["tela", &id]);
+    assert!(!t.contains("primeiro") && !t.contains("nao confiou"), "{t}");
+    let est = a.ok(&["estado", &id]);
+    assert!(
+        est.contains("Yes, I trust this folder (recomendada)"),
+        "{est}"
+    );
+
+    // a request too early goes to the queue, behind the initial one
+    let saida = a.ok(&["prompt", &id, "segundo"]);
+    assert!(saida.contains("Na fila (2º)"), "{saida}");
+    assert!(saida.contains("Trust this folder?"), "{saida}");
+
+    // free text in a menu is refused; the recommended option moves with the arrow and confirms
+    assert_ne!(
+        a.argos(&["responder", &id, "--texto", "sim"]).status.code(),
+        Some(0)
+    );
+    a.ok(&["responder", &id, "recomendada"]);
+    let t = a.esperar_tela(&id, "os dois prompts, na ordem", |t| {
+        t.contains("recebi: segundo")
+    });
+    let i1 = t.find("recebi: primeiro").expect("o inicial chegou");
+    let i2 = t.find("recebi: segundo").unwrap();
+    assert!(t.contains("confiou") && i1 < i2, "{t}");
+
+    // the conversation comes from the transcript: what arrived and what the agent answered
+    let fim = Instant::now() + Duration::from_secs(10);
+    let conversa = loop {
+        let c = a.ok(&["conversa", &id, "--json"]);
+        if c.contains("eco: segundo") {
+            break c;
+        }
+        assert!(Instant::now() < fim, "conversa: {c}");
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let v: serde_json::Value = serde_json::from_str(&conversa).unwrap();
+    let falas: Vec<(&str, &str)> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["quem"].as_str().unwrap(), f["texto"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        falas,
+        [
+            ("dono", "primeiro"),
+            ("agente", "eco: primeiro"),
+            ("dono", "segundo"),
+            ("agente", "eco: segundo"),
+        ]
+    );
+}
+
+#[test]
+fn a_prompt_reaches_an_agent_in_error_while_it_lives() {
+    // An error on the screen does not clear by itself; another prompt is how the agent leaves it, so it is not held.
+    let a = Ambiente::novo().com_confianca();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&["recrutar", "confianca", "--dir", &proj, "--quieto"]);
+    a.esperar(&id, "esperando", esperando(TipoPendencia::Pergunta));
+    a.ok(&["responder", &id, "recomendada"]);
+    a.esperar_tela(&id, "trusted", |t| t.contains("confiou"));
+    a.ok(&["prompt", &id, "fail"]);
+    a.esperar(
+        &id,
+        "in error",
+        |s| matches!(&s.estado.estado, Estado::Erro { motivo } if motivo.contains("overloaded")),
+    );
+    // Past the moment the error was drawn, nothing but the error could hold the prompt.
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert!(
+        matches!(a.sessao(&id).estado.estado, Estado::Erro { .. }),
+        "still in error"
+    );
+    let saida = a.ok(&["prompt", &id, "again"]);
+    assert!(!saida.contains("Na fila"), "{saida}");
+    a.esperar_tela(&id, "the prompt in error", |t| t.contains("recebi: again"));
+    a.esperar(&id, "out of the error", |s| {
+        !matches!(s.estado.estado, Estado::Erro { .. })
+    });
+}
+
+#[test]
+fn no_exit_picked_by_the_owner_ends_the_agent() {
+    // picking option 1 ("No, exit") moves zero places and confirms: the agent exits, as in Claude Code
+    let a = Ambiente::novo().com_confianca();
+    let proj = a.proj.to_string_lossy().into_owned();
+    let id = a.ok(&[
+        "recrutar",
+        "confianca",
+        "--dir",
+        &proj,
+        "--quieto",
+        "--prompt",
+        "oi",
+    ]);
+    a.esperar(&id, "esperando", esperando(TipoPendencia::Pergunta));
+    a.ok(&["responder", &id, "1"]);
+    let s = a.esperar(&id, "saiu", |s| {
+        matches!(s.estado.estado, Estado::Erro { .. }) || s.estado.estado.terminal()
+    });
+    assert!(
+        matches!(&s.estado.estado, Estado::Erro { motivo } if motivo.contains("1")),
+        "{:?}",
+        s.estado.estado
+    );
+}
+
+#[test]
 fn shell_supervisor_sobrevive_ao_cliente_e_erros_tem_codigo() {
     let a = Ambiente::novo();
     // sem supervisor: listar diz que não há; estado sai com 3
@@ -487,19 +746,16 @@ fn shell_supervisor_sobrevive_ao_cliente_e_erros_tem_codigo() {
 fn coordenador_propoe_e_so_executa_depois_de_aceitar() {
     let a = Ambiente::novo();
     let proj = a.proj.to_string_lossy().into_owned();
-    let saida = a.ok(&[
-        "coordenador",
-        "--adaptador",
-        "shell",
-        "--sem-brief",
-        "--dir",
-        &proj,
-    ]);
+    // without --dir: the coordinator's own folder in the Argos state, never the folder it was called from
+    let saida = a.ok(&["coordenador", "--adaptador", "shell", "--sem-brief"]);
     let coord = saida.trim_start_matches("Coordenador: ").to_owned();
     a.esperar(&coord, "coordenador pronto", |s| {
         !matches!(s.estado.estado, Estado::Iniciando)
     });
     assert!(a.sessao(&coord).coordenador);
+    let pasta = a.caminhos.estado.join("coordenador");
+    assert!(pasta.is_dir());
+    assert_eq!(a.sessao(&coord).dir, pasta.to_string_lossy());
     // um só coordenador vivo
     assert_eq!(
         a.ok(&[
