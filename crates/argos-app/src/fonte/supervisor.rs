@@ -1709,6 +1709,17 @@ impl Fonte for FonteSupervisor {
     fn ao_acordar(&mut self, f: Arc<dyn Fn() + Send + Sync>) {
         *travar(&self.acordar) = Some(f);
     }
+
+    fn encerrar(&mut self) {
+        // The canvas not yet on disk is written now, directly (the disk thread may already be stopping).
+        if self.canvas_sujo && self.canvas_lido {
+            self.canvas_sujo = false;
+            let mut c = self.m.canvas.clone();
+            c.revisao = self.revisao_disco;
+            let _ = ArquivoCanvas::novo(self.o.caminhos.canvas()).gravar(&c);
+        }
+        self.cliente.encerrar();
+    }
 }
 
 impl Drop for FonteSupervisor {

@@ -90,6 +90,7 @@ does not find one alive.
 - "Ask the team", at the top of the column, goes to the coordinator. It is created on the first request (`claude-code`
   adapter, or the one chosen in Settings or in `ARGOS_COORDENADOR`), and not before: opening the app does not start a
   paid agent. Its cost is part of the cost of the day, and also appears separately in the bar.
+- Closing the window, or **Ctrl+Q**, quits the app; the supervisor and the agents keep running.
 - **Adapters** (in the rail) shows the contract of each adapter, reloads when the file changes and tests it (**T**): a
   trial agent starts separately, the contract steps appear one by one and the cost comes at the end; **Esc** stops the
   test.

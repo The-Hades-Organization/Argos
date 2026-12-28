@@ -211,6 +211,9 @@ pub trait Fonte {
     /// Função que as threads da fonte chamam quando algo chega (o app acorda a interface na hora, sem esperar o
     /// próximo quadro). A demo não precisa.
     fn ao_acordar(&mut self, _acordar: Arc<dyn Fn() + Send + Sync>) {}
+    /// The window closed: save what is pending and drop the connection without blocking longer than needed. The
+    /// supervisor and the agents stay alive. The demo needs nothing.
+    fn encerrar(&mut self) {}
 }
 
 /// Abre a fonte: a demo no cenário pedido (`--demo`) ou o supervisor real.

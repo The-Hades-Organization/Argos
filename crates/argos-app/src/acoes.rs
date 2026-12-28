@@ -57,6 +57,8 @@ actions!(
         DobrarSquad,
         /// Troca entre escuro e claro.
         AlternarTema,
+        /// `Ctrl+Q`: quits Argos (only in its own window; the supervisor and the agents stay alive).
+        Sair,
     ]
 );
 
@@ -112,6 +114,7 @@ pub const ATALHOS: &[Atalho] = &[
     a("p", "", "prompt the selected node"),
     a("ctrl-]", "", "give the keyboard back from the terminal"),
     a("ctrl-shift-t", "", "switch the theme"),
+    a("ctrl-q", "", "quit Argos"),
     a("l", "Foco", "collapse the session line"),
     a("m", "Foco", "collapse the pending request"),
     a("i", "Foco", "details"),
@@ -145,6 +148,7 @@ fn acao(at: &Atalho) -> Box<dyn Action> {
         ("", "p") => Box::new(PromptNoNo),
         ("", "ctrl-]") => Box::new(DevolverTeclado),
         ("", "ctrl-shift-t") => Box::new(AlternarTema),
+        ("", "ctrl-q") => Box::new(Sair),
         ("Foco", "l") => Box::new(RecolherSessao),
         ("Foco", "m") => Box::new(RecolherPendencia),
         ("Foco", "i") => Box::new(Detalhes),
@@ -158,9 +162,13 @@ fn acao(at: &Atalho) -> Box<dyn Action> {
     }
 }
 
-/// Predicado de contexto de um atalho. `Ctrl+]` e a troca de tema valem até dentro do terminal.
+/// Keys that work even inside the terminal and the fields: give the keyboard back, switch the theme and quit.
+pub const VALEM_SEMPRE: &[&str] = &["ctrl-]", "ctrl-shift-t", "ctrl-q"];
+
+/// Context predicate of a shortcut. Those in [`VALEM_SEMPRE`] work even inside the terminal; other `Ctrl` keys stay
+/// with the terminal and the fields while they have the keyboard.
 pub fn predicado(at: &Atalho) -> String {
-    if at.tecla.starts_with("ctrl-") {
+    if VALEM_SEMPRE.contains(&at.tecla) {
         CONTEXTO.to_owned()
     } else {
         sem_texto(at.area)
