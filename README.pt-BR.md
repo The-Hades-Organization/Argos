@@ -136,6 +136,15 @@ nos dois idiomas, e os nomes em português da 0.2.0 (`argos listar`, `argos adap
 aceitos. O que vai dentro dos arquivos (`depende_de`, as seções do brief de squad, as chaves do `--json`) não muda com o
 idioma.
 
+### Dentro do painel do Hades
+
+O painel do Hades (`hades-panel-app`, compilado com a feature `argos`) mostra o Argos dentro da própria janela, num
+grupo Argos do trilho: Canvas, Squads, Histórico, Adaptadores e Configuração. Ele fala com o mesmo supervisor do app e
+da CLI, e sair dele fecha só essa conexão. Ali o Argos não tem trilho nem barra de estado próprios, segue o tema do
+painel (a linha de tema da Configuração diz isso e não troca) e começa em português, como o painel, a menos que o
+`ARGOS_LANG` ou o idioma escolhido na Configuração diga outro. Os atalhos dele só valem com o foco no Argos; os do
+painel (**Ctrl+K**, **Ctrl+B**) continuam valendo ali.
+
 ## Agentes e adaptadores
 
 Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado dele e responder a ele. O Argos traz seis:

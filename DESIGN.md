@@ -251,6 +251,12 @@ página pública em 2026-11-28.
   quadro da tela alternativa, que o Claude Code desfaz ao sair, mais o que sobrou na tela normal) ou, sem nada, o
   motivo e o que fazer. O `X` e o `Delete` nele tiram do canvas na hora, sem desfazer. Por quê: o dono via um nó
   preto que não saía depois de fechar o agente; quem dispensou já decidiu, e quem encerrou sozinho precisa ser lido.
+- 2026-12-28: dentro do painel do Hades, o Argos é o miolo da janela própria sem o trilho e sem a barra de estado; o
+  painel desenha os dele, com as telas do Argos (Canvas, Squads, Histórico, Adaptadores, Configuração) num grupo do
+  trilho. O tema é o do painel: a linha de tema da Configuração fica travada com o motivo. O idioma é o `ARGOS_LANG`,
+  senão o escolhido na Configuração, senão o português do painel. Teclas que o Argos não usa seguem para o painel.
+  Sair da tela solta a view e a conexão; o supervisor segue. Por quê: dois trilhos e duas barras na mesma janela
+  confundem, e um tema trocado de dentro mudaria a janela inteira.
 
 ## Perguntas abertas
 

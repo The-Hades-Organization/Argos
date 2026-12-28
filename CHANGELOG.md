@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - On the canvas: selection as in tldraw (click, **Shift**/**Ctrl** + click, a rectangle dragged on the background, **Ctrl+A**, **Esc**) and moving the whole selection; resizing agents and notes by their edges and corners, with the terminal size sent on release; **Delete**/**Backspace** dismisses and deletes the selection with a single 5 s undo; notes created at the mouse with **N**, edited in place, resized, deleted and linked to an agent. **[** collapses the coordinator's column into a strip that still counts who is waiting, remembered in `preferencias.json` (`column_collapsed`).
+- Argos can run inside the Hades panel (`argos_app::embed`, the Hades-UI contract for embedded tools): no rail nor status bar of its own, the panel's theme, Brazilian Portuguese unless `ARGOS_LANG` or Settings say otherwise, its keys only while it has the focus, and the same supervisor as the app and the CLI.
 
 ### Changed
 
