@@ -1032,10 +1032,12 @@ fn nota(
         None if vazia => n.child(tr("Empty note", "Nota vazia")),
         None => n.child(SharedString::from(texto.to_owned())),
     };
+    // The brackets stand outside the box, so they go on a wrapper: the note clips its own text.
+    let mut caixa = div().relative().w(px(r.w)).h(px(r.h)).child(n);
     if selecionada {
-        n = n.child(no::colchetes(t));
+        caixa = caixa.child(no::colchetes(t));
     }
-    n.into_any_element()
+    caixa.into_any_element()
 }
 
 /// Sensitive strip of a node's edge (or corner): dragging resizes. Invisible; the cursor tells what it does.
