@@ -404,6 +404,27 @@ pub fn toggled(cx: &App) -> ModoTema {
     }
 }
 
+/// Inside another window: the mode is the host's (the Hades-UI palette it installed), and only the Argos tokens follow
+/// it. The Hades-UI palette and the `gpui-component` theme stay as the host left them.
+pub fn follow_host(cx: &mut App) {
+    let dark = hades_ui::is_dark(cx);
+    if cx
+        .try_global::<TemaAtivo>()
+        .is_some_and(|t| t.tema.escuro == dark)
+    {
+        return;
+    }
+    let modo = if dark {
+        ModoTema::Escuro
+    } else {
+        ModoTema::Claro
+    };
+    cx.set_global(TemaAtivo {
+        tema: Tema::do_modo(dark),
+        modo,
+    });
+}
+
 fn aplicar(cx: &mut App, modo: ModoTema, escuro: bool) {
     hades_ui::set_mode(
         cx,

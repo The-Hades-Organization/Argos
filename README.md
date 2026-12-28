@@ -135,6 +135,15 @@ none, the `ARGOS_LANG` it was started with. Commands and options are the same in
 names that 0.2.0 had (`argos listar`, `argos adaptadores testar`, `--texto`) still work. The names inside files
 (`depende_de`, the sections of a squad brief, the keys of `--json`) do not change with the language.
 
+### Inside the Hades panel
+
+The Hades panel (`hades-panel-app`, built with its `argos` feature) shows Argos inside its own window, in an Argos
+group of its rail: Canvas, Squads, History, Adapters and Settings. It talks to the same supervisor as the app and the
+CLI, and leaving it closes only that connection. There, Argos has no rail nor status bar of its own, follows the
+panel's theme (the theme row of Settings says so and cannot change it), and starts in Brazilian Portuguese, like the
+panel, unless `ARGOS_LANG` or the language chosen in Settings says otherwise. Its keys only work while Argos has the
+focus; the panel's own (**Ctrl+K**, **Ctrl+B**) keep working there.
+
 ## Agents and adapters
 
 An adapter is a TOML file that says how to start an agent, read its state and answer it. Six come with Argos:

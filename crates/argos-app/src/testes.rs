@@ -19,6 +19,7 @@ use crate::fonte::{Cenario, Comando, Fonte, FonteDemo, ModeloDoApp, Passo, TelaD
 use crate::telas::canvas::camera;
 use crate::tema::{self, ModoTema};
 
+mod embed;
 mod interacao;
 mod supervisor;
 

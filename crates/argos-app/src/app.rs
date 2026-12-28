@@ -90,6 +90,9 @@ pub struct Argos {
     pub(crate) versao_das_telas: u64,
     /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
     pedir_foco_raiz: bool,
+    /// Inside another window ([`crate::embed`]): no rail nor status bar, the theme stays the host's, and an `Esc`
+    /// with nothing to go back from goes on to the host.
+    pub(crate) embedded: bool,
     relogio: (Instant, i64),
     /// Opened by its own window ([`abrir_janela`]): only then do `Ctrl+Q` and closing end the process. Embedded in
     /// another app, that app owns the process.
@@ -275,6 +278,7 @@ impl Argos {
             versao_vista: u64::MAX,
             versao_das_telas: u64::MAX,
             pedir_foco_raiz: false,
+            embedded: false,
             relogio: (Instant::now(), agora_inicial),
             janela_propria: false,
             foco,
@@ -864,6 +868,27 @@ impl Argos {
                 c.enquadrar_propostos(r, agora);
             }
             _ => c.enquadrar_na_abertura(sessao.as_deref(), rotulo, agora),
+        }
+        // Inside the Hades panel the area is narrower: rather than open on the summaries, frame who waits for you or
+        // the newest agent, with its terminal legible.
+        if self.embedded && detalhe(self.estado.canvas.camera.zoom) == Detalhe::Resumo {
+            let m = self.fonte.modelo();
+            let alvo = sessao.clone().or_else(|| {
+                m.agentes
+                    .iter()
+                    .filter(|a| {
+                        self.estado
+                            .canvas
+                            .caixa_do_agente(&a.resumo.sessao)
+                            .is_some()
+                    })
+                    .max_by_key(|a| a.resumo.inicio_ms)
+                    .map(|a| a.resumo.sessao.clone())
+            });
+            if let Some(s) = alvo {
+                let rotulo = self.rotulo_do_agente(&s);
+                self.estado.canvas.enquadrar_agente(&s, rotulo, agora);
+            }
         }
         let c = &mut self.estado.canvas;
         c.detalhe = argos_core::canvas::detalhe(c.camera.zoom);
@@ -1590,6 +1615,14 @@ impl Argos {
         estava
     }
 
+    /// `/` and the host's command: the request box gets the keyboard, and the column comes back if it was collapsed.
+    pub(crate) fn focar_coordenador(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.trazer_coluna(cx);
+        self.estado.teclado = Teclado::CampoDoCoordenador;
+        focar_campo(&self.campo_do_coordenador, window, cx);
+        cx.notify();
+    }
+
     // ── Gestos do canvas ────────────────────────────────────────────────────────────────────────────────────
 
     fn ponto_local(&self, p: gpui::Point<Pixels>) -> (f32, f32) {
@@ -2238,10 +2271,7 @@ impl Render for Argos {
                 }
             }))
             .on_action(cx.listener(|a, _: &FocarCoordenador, window, cx| {
-                a.trazer_coluna(cx);
-                a.estado.teclado = Teclado::CampoDoCoordenador;
-                focar_campo(&a.campo_do_coordenador, window, cx);
-                cx.notify();
+                a.focar_coordenador(window, cx);
             }))
             .on_action(cx.listener(|a, _: &ProximaDecisao, _, cx| {
                 a.trazer_coluna(cx);
@@ -2348,6 +2378,8 @@ impl Render for Argos {
                     // Proposta na conversa: Esc cancela e volta às decisões.
                     a.mandar_escolha(&Espera::Proposta(p), Escolha::Cancelar);
                     cx.notify();
+                } else if a.embedded {
+                    cx.propagate();
                 }
             }))
             .on_action(cx.listener(|a, _: &Recrutar, _, cx| {
@@ -2407,10 +2439,14 @@ impl Render for Argos {
                 }
             }))
             .on_action(cx.listener(|a, _: &AlternarTema, window, cx| {
+                if a.embedded {
+                    cx.propagate();
+                    return;
+                }
                 let next = tema::toggled(cx);
                 telas::settings::apply(a, telas::settings::Set::Theme(next), window, cx);
             }))
-            .child(trilho)
+            .children((!self.embedded).then_some(trilho))
             .child(
                 div()
                     .flex_1()
@@ -2437,7 +2473,7 @@ impl Render for Argos {
                             })
                             .child(area),
                     )
-                    .child(BarraDeEstado::new(&self.estado.barra)),
+                    .children((!self.embedded).then(|| BarraDeEstado::new(&self.estado.barra))),
             )
     }
 }
