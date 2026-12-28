@@ -1843,8 +1843,9 @@ impl Fonte for FonteSupervisor {
 
 impl Drop for FonteSupervisor {
     fn drop(&mut self) {
-        // Fecha a conexão; o supervisor e os agentes seguem vivos.
-        self.cliente.encerrar();
+        // Also when a host (the Hades panel) drops the view: the pending canvas is saved and the connection closed. The
+        // supervisor and the agents stay alive.
+        self.encerrar();
     }
 }
 

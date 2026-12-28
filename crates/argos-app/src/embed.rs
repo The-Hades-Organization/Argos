@@ -27,7 +27,7 @@ use hades_ui::{Comando, Embutida, FerramentaEmbutida, FerramentaInfo, TelaInfo};
 use crate::acoes;
 use crate::app::Argos;
 use crate::componentes::Destino;
-use crate::estado::{EstadoDoApp, Teclado};
+use crate::estado::EstadoDoApp;
 use crate::fonte::{Fonte, FonteSupervisor, OpcoesFonte};
 use crate::telas::settings::SettingsState;
 use crate::tema;
@@ -335,12 +335,9 @@ impl FerramentaEmbutida for EmbeddedArgos {
                 window.focus(&a.focus_handle(cx), cx);
                 cx.notify();
             }),
-            ASK_TEAM => self.argos.update(cx, |a, cx| {
-                a.estado.teclado = Teclado::CampoDoCoordenador;
-                let field = a.campo_do_coordenador.read(cx).estado().clone();
-                field.update(cx, |f, cx| f.focus(window, cx));
-                cx.notify();
-            }),
+            ASK_TEAM => self
+                .argos
+                .update(cx, |a, cx| a.focar_coordenador(window, cx)),
             _ => {}
         }
     }

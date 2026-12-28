@@ -217,6 +217,25 @@ fn typing_in_the_coordinator_field_is_not_a_shortcut(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn asking_the_team_from_the_host_brings_the_collapsed_column_back(cx: &mut TestAppContext) {
+    let mut m = mount(cx, Cenario::Padrao, ThemeMode::Dark);
+    let e = m
+        .host
+        .read_with(&*m.j.cx, |h, _| h.embedded.clone().unwrap());
+    m.j.teclas("[");
+    assert!(m.j.ler(|a| a.estado.coluna_recolhida));
+    m.j.cx.update(|window, cx| {
+        e.update(cx, |e, cx| e.executar("coordenador.pedir", window, cx));
+    });
+    andar(m.j.cx, 66);
+    assert!(!m.j.ler(|a| a.estado.coluna_recolhida));
+    assert_eq!(
+        m.j.ler(|a| a.estado.teclado.clone()),
+        Teclado::CampoDoCoordenador
+    );
+}
+
+#[gpui::test]
 fn the_mouse_works_on_the_canvas_beside_the_host_rail(cx: &mut TestAppContext) {
     let mut m = mount(cx, Cenario::NinguemEsperando, ThemeMode::Dark);
     let origin = m.j.ler(|a| a.estado.canvas.origem);

@@ -1615,6 +1615,14 @@ impl Argos {
         estava
     }
 
+    /// `/` and the host's command: the request box gets the keyboard, and the column comes back if it was collapsed.
+    pub(crate) fn focar_coordenador(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.trazer_coluna(cx);
+        self.estado.teclado = Teclado::CampoDoCoordenador;
+        focar_campo(&self.campo_do_coordenador, window, cx);
+        cx.notify();
+    }
+
     // ── Gestos do canvas ────────────────────────────────────────────────────────────────────────────────────
 
     fn ponto_local(&self, p: gpui::Point<Pixels>) -> (f32, f32) {
@@ -2263,10 +2271,7 @@ impl Render for Argos {
                 }
             }))
             .on_action(cx.listener(|a, _: &FocarCoordenador, window, cx| {
-                a.trazer_coluna(cx);
-                a.estado.teclado = Teclado::CampoDoCoordenador;
-                focar_campo(&a.campo_do_coordenador, window, cx);
-                cx.notify();
+                a.focar_coordenador(window, cx);
             }))
             .on_action(cx.listener(|a, _: &ProximaDecisao, _, cx| {
                 a.trazer_coluna(cx);
