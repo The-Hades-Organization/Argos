@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+The commands and the formats on disk are the same. To update, replace both binaries, `argos` and `argos-app`, and run `argos stop` when your agents can end: until then the old supervisor keeps running, without the coordinator's fixes.
+
 ### Added
 
 - On the canvas: selection as in tldraw (click, **Shift**/**Ctrl** + click, a rectangle dragged on the background, **Ctrl+A**, **Esc**) and moving the whole selection; resizing agents and notes by their edges and corners, with the terminal size sent on release; **Delete**/**Backspace** dismisses and deletes the selection with a single 5 s undo; notes created at the mouse with **N**, edited in place, resized, deleted and linked to an agent. **[** collapses the coordinator's column into a strip that still counts who is waiting, remembered in `preferencias.json` (`column_collapsed`).
@@ -221,7 +225,8 @@ First version of Argos in Rust and gpui, for Linux (Wayland and X11). It was tag
 - **Adapter test.** A trial agent checks an adapter's contract step by step and shows the cost at the end.
 - **Canvas file.** The canvas is saved with a revision and an atomic write, next to the last good copy.
 
-[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/The-Hades-Organization/Argos/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/The-Hades-Organization/Argos/compare/v1.0.0-rc.2...v1.0.0-rc.3
