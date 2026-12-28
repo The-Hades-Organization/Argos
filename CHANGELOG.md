@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - Closing the window, by the window manager or with the new **Ctrl+Q**, always ends the app: it saves the canvas, drops the connection to the supervisor and exits within 1.5 s even if something holds the shutdown. The supervisor and the agents keep running.
+- The coordinator answers in the column. It started in the folder the app was opened from (often your home), where
+  Claude Code asks "Trust this folder?" with the cursor on "No, exit"; Argos did not recognize that new text, showed the
+  agent as idle, and the next request's Enter confirmed "No, exit". Now the start dialogs of Claude Code (trust in the
+  folder, the mode without permissions, theme and login of the first run) reach the queue with their options and are
+  answered with the arrow keys; prompts wait in a queue until the agent is ready; the coordinator works in
+  `<state>/coordenador`; and the column shows the conversation read from its session file.
+- "Ask the team" sends with Enter (Shift+Enter breaks the line; Ctrl+Enter still sends), and a click anywhere in a
+  text box, its icon and padding included, gives it the keyboard; before, only a click on the line of text did, and
+  what you typed next went to the shortcuts.
+- A prompt to an agent in error, with its process alive, is delivered at once: another prompt is how an agent leaves
+  an error, so it is not held in the queue.
+- `argos conversation <agent>` prints an agent's conversation; `argos prompt` says when the prompt was queued.
 
 ## [1.0.1] - 2026-12-27
 

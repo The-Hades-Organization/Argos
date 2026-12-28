@@ -91,9 +91,14 @@ Este texto usa os nomes das telas em português.
   rodou e, quando o Argos sabe, o custo e o começo da última resposta (Claude Code e Codex).
 - A barra no pé do canvas cria notas. Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o
   cabeçalho de um nó move o nó.
-- "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
+- "Peça ao time", no topo da coluna, vai ao coordenador (**Enter** envia, **Shift+Enter** quebra a linha; um clique
+  em qualquer ponto da caixa, ou **/**, dá o teclado a ela). Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
   escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele
-  entra no custo do dia e também aparece à parte na barra.
+  entra no custo do dia e também aparece à parte na barra. A coluna mostra a conversa (o que você pediu e o que ele
+  respondeu, lida do arquivo de sessão dele) e o que ele faz agora ("Pensando…", "Esperando você nas decisões: …"); a
+  conversa inteira sai em `argos conversation Coordenador`.
+- O coordenador trabalha numa pasta própria, `<estado>/coordenador`, nunca na pasta de onde o app abriu (que pode ser a
+  sua casa). A raiz do projeto de onde o app abriu vai no brief dele, para ele propor o `--dir` certo.
 - Fechar a janela, ou **Ctrl+Q**, encerra o app; o supervisor e os agentes continuam rodando.
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
@@ -128,7 +133,7 @@ Um adaptador é um arquivo TOML que diz como iniciar um agente, ler o estado del
 
 | Adaptador | Pedidos que reconhece | Custo e contexto |
 | --- | --- | --- |
-| `claude-code` | permissão, plano e se você confia na pasta | o contexto e, para os modelos da tabela de preços dele, o custo |
+| `claude-code` | permissão, plano e os diálogos de início: confiança na pasta, modo sem permissões, tema e login da primeira vez | o contexto e, para os modelos da tabela de preços dele, o custo |
 | `codex` | permissão e perguntas com opções | só o contexto |
 | `gemini` | permissão e uma pergunta só, com opções e uma resposta | nenhum dos dois |
 | `opencode` | permissão | nenhum dos dois |
@@ -175,7 +180,8 @@ argos recruit shell --prompt -  < roteiro.txt     # `-` lê da entrada padrão
 argos list [--json]
 argos state <agente> [--json]    # estado, pendência e opções numeradas
 argos screen <agente> [--lines 20]
-argos prompt <agente> "texto"
+argos prompt <agente> "texto"   # agente iniciando ou num diálogo: o prompt espera na fila
+argos conversation <agente> [--json]   # a conversa lida do arquivo de sessão
 argos answer <agente> recommended | 2 | allow | always | deny | approve | decline
 argos answer <agente> --text "azul"           # pergunta com texto livre
 argos dismiss <agente>           # 5 s para desfazer
@@ -184,7 +190,7 @@ argos switch-model <agente> opus
 argos frame agent|project|summons <id>
 argos adapters list | test <id>
 argos squad list | show <id> | save <pasta> | retire <id> | summon <id> --task "…"
-argos coordinator [--adapter claude-code]       # um só vivo; --show-brief imprime o brief
+argos coordinator [--adapter claude-code]       # um só vivo, em <estado>/coordenador; --show-brief imprime o brief
 argos proposal list | decide <id> accept|change|cancel [--text …]
 argos proposal recruit <tipo> --count 3 --cost 2.5 | dismiss … | frame … | summon … | save-squad …
 ```
@@ -212,6 +218,14 @@ Regras do supervisor:
   que você não confia, rode o Argos em outra conta de usuário, um contêiner ou uma máquina virtual. Mais em [os
   limites](SECURITY.md#limites).
 - **Processos em segundo plano** que um agente deixa rodando ficam sob o supervisor e terminam com `argos stop`.
+- **Prompt só com o agente pronto.** O prompt inicial e todo prompt esperam numa fila da sessão enquanto o agente está
+  iniciando, esperando você (inclusive num diálogo de início) ou acabou de desenhar a tela; antes de mandar, o
+  supervisor relê a tela daquele instante. A resposta é `na_fila` com a posição e o motivo. Assim um Enter nunca
+  confirma um diálogo por acidente (o de confiança do Claude Code deixa o cursor em "No, exit"). Agente em erro com o
+  processo vivo recebe o prompt: é assim que ele sai do erro.
+- **Diálogos de início** viram pergunta na fila pelos padrões de tela do adaptador. Menu de cursor (`menu = true` no
+  padrão) se responde com as setas da opção marcada até a escolhida e Enter (`responder.pergunta.menu`), nunca pelo
+  número nem por Enter às cegas; `recomendada` no padrão escolhe a recomendada quando não é a marcada.
 - **Recarga de adaptadores.** A pasta `<config>/adapters` é conferida a cada segundo. Ler estado, Responder, Comandos,
   Custo e contexto e Trocar modelo valem na hora para os vivos; Identidade, Iniciar e Mandar prompt, para os próximos
   recrutas. Versão que não carrega deixa os vivos na última válida, e o app recebe o erro.
