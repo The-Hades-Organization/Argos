@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the window, by the window manager or with the new **Ctrl+Q**, always ends the app: it saves the canvas, drops the connection to the supervisor and exits within 1.5 s even if something holds the shutdown. The supervisor and the agents keep running.
+
 ## [1.0.1] - 2026-12-27
 
 Fixes for 1.0.0. The commands and the formats on disk are the same. To update, replace both binaries, `argos` and `argos-app`, and run `argos stop` when your agents can end: until then the old supervisor keeps running, without what this version fixes in it.

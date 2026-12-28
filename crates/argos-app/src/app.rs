@@ -89,6 +89,9 @@ pub struct Argos {
     /// O terminal devolveu o teclado: o próximo desenho foca a raiz.
     pedir_foco_raiz: bool,
     relogio: (Instant, i64),
+    /// Opened by its own window ([`abrir_janela`]): only then do `Ctrl+Q` and closing end the process. Embedded in
+    /// another app, that app owns the process.
+    pub janela_propria: bool,
     foco: FocusHandle,
     _assinaturas: Vec<Subscription>,
     _tique: Task<()>,
@@ -247,6 +250,7 @@ impl Argos {
             versao_das_telas: u64::MAX,
             pedir_foco_raiz: false,
             relogio: (Instant::now(), agora_inicial),
+            janela_propria: false,
             foco,
             _assinaturas: assinaturas,
             _tique: tique,
@@ -1762,6 +1766,15 @@ impl Render for Argos {
                 a.estado.foco.detalhes_abertos = !a.estado.foco.detalhes_abertos;
                 cx.notify();
             }))
+            .on_action(cx.listener(|a, _: &Sair, _, cx| {
+                if a.janela_propria {
+                    a.fonte.encerrar();
+                    sair_com_prazo();
+                    cx.quit();
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|a, _: &AlternarTema, window, cx| {
                 let next = tema::toggled(cx);
                 telas::settings::apply(a, telas::settings::Set::Theme(next), window, cx);
@@ -1780,7 +1793,26 @@ impl Render for Argos {
     }
 }
 
-/// Abre a janela principal.
+/// How long the process waits after the window closes before exiting anyway, in case something (a thread, a
+/// `Drop`, a clipboard handover) holds up the normal shutdown.
+const PRAZO_PARA_SAIR: Duration = Duration::from_millis(1500);
+
+/// Makes sure the process exits: a separate thread ends it after [`PRAZO_PARA_SAIR`]. Calling it twice is harmless.
+pub fn sair_com_prazo() {
+    static ARMADO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ARMADO.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("argos-saida".into())
+        .spawn(|| {
+            std::thread::sleep(PRAZO_PARA_SAIR);
+            std::process::exit(0);
+        });
+}
+
+/// Opens the main window. Closing it (by the compositor, by X, by `Ctrl+Q`) saves what is pending, drops the
+/// connection to the supervisor and ends the process; the supervisor and the agents stay alive.
 pub fn abrir_janela(
     cx: &mut App,
     estado: EstadoDoApp,
@@ -1798,12 +1830,33 @@ pub fn abrir_janela(
     let aberta = cx.open_window(opcoes, |window, cx| {
         window.set_window_title(crate::NOME);
         tema::seguir_sistema(window, cx);
-        let argos = cx.new(|cx| Argos::new(estado, fonte, window, cx));
+        let argos = cx.new(|cx| {
+            let mut a = Argos::new(estado, fonte, window, cx);
+            a.janela_propria = true;
+            a
+        });
+        let fraco = argos.downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            if let Some(a) = fraco.upgrade() {
+                a.update(cx, |a, _| a.fonte.encerrar());
+            }
+            sair_com_prazo();
+            true
+        });
         cx.new(|cx| gpui_component::Root::new(argos, window, cx))
     });
     if aberta.is_err() {
         cx.quit();
+        return;
     }
+    // The last window closed: quit (gpui already does on Linux; this holds on every platform and has a deadline).
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            sair_com_prazo();
+            cx.quit();
+        }
+    })
+    .detach();
 }
 
 /// Opções da janela: 1440 × 900, centralizada.

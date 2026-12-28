@@ -153,4 +153,6 @@ fn main() {
             }
         }
     });
+    // The window loop is over: exit now, without waiting on any `Drop` or thread (the supervisor owns the agents).
+    std::process::exit(0);
 }

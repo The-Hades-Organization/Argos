@@ -94,6 +94,7 @@ Este texto usa os nomes das telas em português.
 - "Peça ao time", no topo da coluna, vai ao coordenador. Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
   escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele
   entra no custo do dia e também aparece à parte na barra.
+- Fechar a janela, ou **Ctrl+Q**, encerra o app; o supervisor e os agentes continuam rodando.
 - **Adaptadores** (trilho) mostra o contrato de cada adaptador, recarrega quando o arquivo muda e testa (**T**): um
   agente de prova sobe à parte, os passos do contrato aparecem um a um e o custo vem no fim; **Esc** para o teste.
 - **Squads**: na tela Squads, **S** abre a paleta; escolher um squad e soltar no quadro pede a tarefa; a confirmação
