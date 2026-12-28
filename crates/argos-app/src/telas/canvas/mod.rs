@@ -1498,7 +1498,8 @@ fn no_do_agente(
         r.h,
         z,
         selecionado,
-        encerrado || dispensando,
+        // Only while the 5 s to undo run: an ended one has its own muted colours and must stay readable.
+        dispensando,
         movimento,
         move |cab| {
             cab.id(ElementId::Name(SharedString::from(format!("{s_cab}-cab"))))

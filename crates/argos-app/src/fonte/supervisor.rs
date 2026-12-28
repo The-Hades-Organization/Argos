@@ -1859,13 +1859,13 @@ fn day_cost<'a>(
         .sum()
 }
 
-/// The line of the History for a node that leaves the canvas.
 /// The reason a supervisor gives for a session the owner dismissed, in either language (and older versions).
 fn motivo_de_dispensa(motivo: &str) -> bool {
     let m = motivo.trim().to_lowercase();
     m == "dismissed" || m == "dispensado"
 }
 
+/// The line of the History for a node that leaves the canvas.
 fn history_entry(node: &NoAgente, r: Option<&ResumoSessao>, now_ms: i64) -> EntradaHistorico {
     EntradaHistorico {
         sessao: node.sessao.clone(),
