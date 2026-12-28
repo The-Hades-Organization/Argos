@@ -20,14 +20,14 @@ See it at [argos-hades.vercel.app](https://argos-hades.vercel.app).
 The [releases](https://github.com/The-Hades-Organization/Argos/releases) carry both binaries for Linux x86_64:
 
 ```sh
-V=1.0.1
+V=1.1.0
 P=argos-$V-x86_64-unknown-linux-gnu
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/$P.tar.gz"
 curl -fLO "https://github.com/The-Hades-Organization/Argos/releases/download/v$V/SHA256SUMS"
 sha256sum --check SHA256SUMS
 tar -xzf "$P.tar.gz"
 install -Dm755 -t ~/.local/bin "$P/argos" "$P/argos-app"     # any folder on the PATH
-argos --version     # argos 1.0.1
+argos --version     # argos 1.1.0
 ```
 
 If the shell does not find `argos`, `~/.local/bin` is not on your `PATH` yet: add it, or log in again on Ubuntu.
@@ -275,7 +275,7 @@ Supervisor rules:
 
 ## Status
 
-Version 1.0.1, stable, with binaries for Linux x86_64. Every 1.x keeps your commands, `--json` keys, adapters, squads and
+Version 1.1.0, stable, with binaries for Linux x86_64. Every 1.x keeps your commands, `--json` keys, adapters, squads and
 saved state working, except for a security fix that cannot be done otherwise. Going back to an older version is not
 promised. The details are in [COMPATIBILITY.md](COMPATIBILITY.md).
 
