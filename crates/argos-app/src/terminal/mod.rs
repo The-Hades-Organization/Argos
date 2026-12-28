@@ -79,6 +79,8 @@ pub struct Terminal {
     medida: Rc<Cell<Option<Medida>>>,
     /// Último tamanho pedido (colunas, linhas).
     pedido: Option<(u16, u16)>,
+    /// The node is being resized: the PTY changes size only on release, not at every pixel.
+    adiado: bool,
 }
 
 impl EventEmitter<EventoDoTerminal> for Terminal {}
@@ -102,7 +104,16 @@ impl Terminal {
             cache: None,
             medida: Rc::new(Cell::new(None)),
             pedido: None,
+            adiado: false,
         }
+    }
+
+    /// Holds (or releases) the PTY size request; `true` when it changed (the caller redraws, and drawing asks for the
+    /// new size).
+    pub fn definir_adiado(&mut self, a: bool) -> bool {
+        let mudou = a != self.adiado;
+        self.adiado = a;
+        mudou
     }
 
     /// Fonte a 100% (tamanho, altura de linha).
@@ -420,6 +431,7 @@ impl Render for Terminal {
         let medida = self.medida.clone();
         let eu = cx.entity().downgrade();
         let pedido = self.pedido;
+        let adiado = self.adiado;
         let medidor = canvas(
             move |bounds, _, cx| {
                 medida.set(Some((bounds, cel_l, alt)));
@@ -430,7 +442,7 @@ impl Render for Terminal {
                     cel_base,
                     base_a,
                 );
-                if pedido != Some((cols, linhas)) {
+                if pedido != Some((cols, linhas)) && !adiado {
                     let eu = eu.clone();
                     cx.defer(move |cx| {
                         if let Some(e) = eu.upgrade() {

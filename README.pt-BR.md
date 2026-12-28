@@ -87,10 +87,19 @@ Este texto usa os nomes das telas em português.
   decisão.
 - **F** abre o agente em foco, no lugar do canvas; **Esc** volta ao canvas no mesmo enquadramento. No foco, **D**
   dispensa (5 s para desfazer).
-- O agente que terminou fica 10 minutos no canvas e depois vai para o **Histórico**, com o motivo do fim, o tempo que
+- O agente que você dispensou vai para o **Histórico** assim que acabam os 5 s para desfazer. O que terminou sozinho,
+  ou com erro, fica 10 minutos no canvas, apagado, com as últimas linhas que deixou (ou o motivo do fim, quando não
+  deixou nada na tela); o **X** ou o **Delete** dele o tira na hora. No **Histórico** ficam o motivo do fim, o tempo que
   rodou e, quando o Argos sabe, o custo e o começo da última resposta (Claude Code e Codex).
-- A barra no pé do canvas cria notas. Arrastar o fundo faz pan; **Ctrl** + roda (ou pinça) dá zoom; arrastar o
-  cabeçalho de um nó move o nó.
+- A seleção segue o tldraw: clique seleciona, **Shift** ou **Ctrl** + clique soma ou tira, arrastar no fundo faz um
+  retângulo de seleção, **Ctrl+A** seleciona todos e **Esc** limpa. Arrastar um nó selecionado move a seleção inteira;
+  arrastar uma borda ou um canto redimensiona o nó. Pan com **Espaço** + arrastar, botão do meio, roda ou a ferramenta
+  mão (**H**; **V** volta); **Ctrl** + roda (ou pinça) dá zoom. **Delete** ou **Backspace**, com o teclado no canvas,
+  dispensa os agentes e apaga as notas selecionados, com 5 s para desfazer tudo (**Ctrl+Z**).
+- **N** cria uma nota no mouse (ou a barra no pé, no meio). Duplo clique ou **Enter** edita, **Esc** salva; **L**, ou
+  arrastar a alça de cabo da borda direita até um agente, liga a nota a ele.
+- **[** recolhe a coluna do coordenador numa faixa estreita, que continua mostrando no rosa quantos esperam você; o
+  Argos lembra o estado.
 - "Peça ao time", no topo da coluna, vai ao coordenador (**Enter** envia, **Shift+Enter** quebra a linha; um clique
   em qualquer ponto da caixa, ou **/**, dá o teclado a ela). Ele nasce no primeiro pedido (adaptador `claude-code`, ou o
   escolhido na Configuração ou em `ARGOS_COORDENADOR`), e não antes: abrir o app não liga agente pago. O custo dele

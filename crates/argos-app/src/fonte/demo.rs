@@ -1401,6 +1401,47 @@ impl FonteDemo {
 
     // ── Efeitos ───────────────────────────────────────────────────────────────────────────────────────────
 
+    /// Takes the node of the session off the canvas now, to the History.
+    fn tirar_do_canvas(&mut self, sessao: &str, agora: i64) {
+        self.m.canvas.marcar_encerrado(sessao, agora, false);
+        match self.m.canvas.no_da_sessao(sessao).map(|n| n.id.clone()) {
+            Some(id) => {
+                if let Some(n) = self.m.canvas.remover(&id) {
+                    self.para_o_historico(n, agora);
+                }
+            }
+            None => self.m.agentes.retain(|a| a.id() != sessao),
+        }
+        self.mudou = true;
+    }
+
+    /// A node that left the canvas goes to the History, and its agent with it.
+    fn para_o_historico(&mut self, n: argos_core::canvas::No, agora: i64) {
+        let Some(a) = n.agente() else { return };
+        let sessao = a.sessao.clone();
+        if let Some(ag) = self.m.agente(&sessao) {
+            let motivo = match &ag.estado().estado {
+                Estado::Encerrado { motivo } | Estado::Erro { motivo } => motivo.clone(),
+                _ => tr("ended", "encerrado").into(),
+            };
+            self.m.historico.push(argos_core::canvas::EntradaHistorico {
+                sessao: sessao.clone(),
+                nome: ag.resumo.nome.clone(),
+                adaptador: ag.resumo.adaptador.clone(),
+                projeto: ag.resumo.projeto.clone(),
+                convocacao: ag.resumo.convocacao.clone(),
+                sessao_agente: ag.resumo.sessao_agente.clone(),
+                inicio_ms: Some(ag.resumo.inicio_ms),
+                encerrado_em_ms: a.encerrado_em_ms.unwrap_or(agora),
+                motivo,
+                custo_usd: ag.estado().custo_usd,
+                resumo: None,
+            });
+        }
+        self.m.agentes.retain(|x| x.id() != sessao);
+        self.mudou = true;
+    }
+
     fn tocar(&mut self) {
         self.mudou = true;
     }
@@ -1763,10 +1804,7 @@ impl FonteDemo {
                 }
             }
             Comando::TirarDoCanvas { sessao } => {
-                if let Some(id) = self.m.canvas.no_da_sessao(&sessao).map(|n| n.id.clone()) {
-                    self.m.canvas.remover(&id);
-                }
-                self.m.agentes.retain(|a| a.id() != sessao);
+                self.tirar_do_canvas(&sessao, agora);
                 self.tocar();
             }
             Comando::TestarAdaptador { adaptador } => {
@@ -1927,6 +1965,8 @@ impl FonteDemo {
                         "\r\n{APAGADO}[sessão encerrada]{FIM}\r\n"
                     ),
                 );
+                // Dismissed by the owner, with the 5 s to undo over: it leaves for the History now.
+                self.tirar_do_canvas(&s, agora);
                 self.eventos.push(Evento::Encerrado { sessao: s });
             }
             Agenda::TentarSupervisor => {
@@ -2010,31 +2050,9 @@ impl Fonte for FonteDemo {
                 self.escrever_na_tela(&s, &l);
             }
         }
-        // Encerrados há 10 min saem do canvas.
-        let saem = self.m.canvas.expirar_encerrados(agora);
-        if !saem.is_empty() {
-            for n in saem {
-                if let Some(a) = n.agente() {
-                    let sessao = a.sessao.clone();
-                    if let Some(ag) = self.m.agente(&sessao) {
-                        self.m.historico.push(argos_core::canvas::EntradaHistorico {
-                            sessao: sessao.clone(),
-                            nome: ag.resumo.nome.clone(),
-                            adaptador: ag.resumo.adaptador.clone(),
-                            projeto: ag.resumo.projeto.clone(),
-                            convocacao: ag.resumo.convocacao.clone(),
-                            sessao_agente: ag.resumo.sessao_agente.clone(),
-                            inicio_ms: Some(ag.resumo.inicio_ms),
-                            encerrado_em_ms: a.encerrado_em_ms.unwrap_or(agora),
-                            motivo: tr("dismissed", "dispensado").into(),
-                            custo_usd: ag.estado().custo_usd,
-                            resumo: None,
-                        });
-                    }
-                    self.m.agentes.retain(|x| x.id() != sessao);
-                }
-            }
-            self.mudou = true;
+        // Ended 10 min ago: they leave the canvas.
+        for n in self.m.canvas.expirar_encerrados(agora) {
+            self.para_o_historico(n, agora);
         }
         let mudou = std::mem::take(&mut self.mudou);
         if mudou {
@@ -2144,7 +2162,7 @@ mod tests {
             f.m.agente("s-lock-ttl").unwrap().estado().estado,
             Estado::Trabalhando
         );
-        // Sem desfazer, encerra e fica no canvas até 10 min.
+        // Without undo, it ends and leaves for the History at once (it does not wait the 10 min).
         f.enviar(Comando::Dispensar {
             sessao: "s-lock-ttl".into(),
         });
@@ -2155,8 +2173,6 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Evento::Encerrado { .. }))
         );
-        assert!(f.m.canvas.no_da_sessao("s-lock-ttl").is_some());
-        f.passo(AGORA + 12_100 + argos_core::canvas::ENCERRADO_NO_CANVAS_MS);
         assert!(f.m.canvas.no_da_sessao("s-lock-ttl").is_none());
         assert!(f.m.historico.iter().any(|h| h.sessao == "s-lock-ttl"));
     }

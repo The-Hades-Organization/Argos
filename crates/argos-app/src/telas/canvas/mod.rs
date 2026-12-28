@@ -1,14 +1,17 @@
-//! Canvas: os agentes vivos num quadro infinito. Pan (arrastar o fundo, roda, espaço + arrastar), zoom (Ctrl + roda,
-//! pinça, controle no canto) com zoom semântico e histerese, quadros por projeto e por convocação (o squad
-//! convocado dobra numa faixa), cabos, notas, seleção em colchetes, mover arrastando o cabeçalho (gravado pela
-//! fonte), enquadrar com transição curta, nós tracejados de proposta, toast de dispensa com Desfazer.
+//! Canvas: the live agents on an infinite board. Pan (space + drag, middle button, wheel, hand tool), zoom
+//! (Ctrl + wheel, pinch, corner control) with semantic zoom and hysteresis, frames per project and per summons (a
+//! summoned squad folds into a strip), cables, notes (create, edit, link), selection in brackets (click, Shift,
+//! rectangle on the background, Ctrl+A), moving the selection by dragging, resizing by the edges (saved by the source),
+//! framing with a short transition, dashed proposal nodes, a notice for dismissals and deleted notes with a single Undo.
 //!
 //! O desenho lê o [`EstadoDoCanvas`] (câmera, seleção, cópia local do canvas) e o retrato da fonte; os gestos mudam
 //! o estado aqui e pedem à fonte o que é do disco ou do supervisor.
 
 pub mod camera;
+pub mod gestos;
 pub mod layout;
 pub mod no;
+pub mod selecao;
 
 use argos_core::tr;
 use argos_core::trf;
@@ -45,22 +48,92 @@ pub const TRANSICAO_MS: i64 = 250;
 pub enum Arrasto {
     /// Pan: última posição do mouse na janela.
     Fundo { x: f32, y: f32 },
-    /// Mover um nó pelo cabeçalho: id do nó e a distância do mouse ao canto, no canvas.
-    No {
-        id: String,
-        dx: f32,
-        dy: f32,
+    /// Moving the selection: the canvas point where the mouse went down and each node's position at the start.
+    Mover {
+        de: Ponto,
+        origens: Vec<(String, Ponto)>,
         moveu: bool,
     },
+    /// Selection rectangle, in the area (px): where it started, where it is and the previous selection (with Shift or
+    /// Ctrl, it adds).
+    Retangulo {
+        de: (f32, f32),
+        ate: (f32, f32),
+        base: BTreeSet<String>,
+    },
+    /// Resizing a node by an edge: the canvas point where the mouse went down and the box at the start (on the canvas).
+    Redimensionar {
+        id: String,
+        borda: gestos::Borda,
+        de: Ponto,
+        inicio: Retangulo,
+        moveu: bool,
+    },
+    /// Pulling a cable from a note's handle to another node; `ate` in the area (px).
+    Cabo { de: String, ate: (f32, f32) },
 }
 
-/// Aviso de dispensa com Desfazer.
+impl Arrasto {
+    /// Ids of the nodes the gesture is changing (their local copy wins over the source's until release).
+    pub fn nos_em_uso(&self) -> Vec<String> {
+        match self {
+            Arrasto::Mover { origens, .. } => origens.iter().map(|(id, _)| id.clone()).collect(),
+            Arrasto::Redimensionar { id, .. } => vec![id.clone()],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Tool of the corner control: select (dragging the background draws a rectangle) or hand (dragging pans).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ferramenta {
+    #[default]
+    Selecionar,
+    Mao,
+}
+
+/// An agent dismissed in the notice; the token comes with the source's event.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Toast {
+pub struct Dispensado {
     pub sessao: String,
     pub nome: String,
-    pub token: String,
+    pub token: Option<String>,
+}
+
+/// Notice of dismissal and deleted notes, with a single Undo for everything that left together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toast {
+    pub agentes: Vec<Dispensado>,
+    /// Deleted notes, with their cables, to come back as they were.
+    pub notas: Vec<argos_core::canvas::No>,
+    pub cabos: Vec<argos_core::canvas::Cabo>,
     pub ate_ms: i64,
+}
+
+impl Toast {
+    /// Notice of a single agent (dismissed by the node's X, by `D` in focus or by the coordinator).
+    pub fn de_um(sessao: String, nome: String, token: String, ate_ms: i64) -> Toast {
+        Toast {
+            agentes: vec![Dispensado {
+                sessao,
+                nome,
+                token: Some(token),
+            }],
+            notas: Vec::new(),
+            cabos: Vec::new(),
+            ate_ms,
+        }
+    }
+
+    pub fn vazio(&self) -> bool {
+        self.agentes.is_empty() && self.notas.is_empty()
+    }
+
+    pub fn texto(&self, agora_ms: i64) -> String {
+        let falta = ((self.ate_ms - agora_ms).max(0) + 999) / 1000;
+        let nomes: Vec<String> = self.agentes.iter().map(|d| d.nome.clone()).collect();
+        gestos::texto_do_aviso(&nomes, self.notas.len(), falta)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +173,17 @@ pub struct EstadoDoCanvas {
     pub movimento: bool,
     /// Nós tracejados das propostas de recrutar abertas.
     pub propostos: Vec<Proposto>,
+    /// Selected nodes (agents and notes, by node id). The agent of `selecionado` is always here.
+    pub selecao: BTreeSet<String>,
+    pub ferramenta: Ferramenta,
+    /// Note whose text is being edited.
+    pub editando: Option<String>,
+    /// "Link to…" (`L` with a note selected): the next click on a node links the note to it.
+    pub ligando: Option<String>,
+    /// Last mouse position in the area (px), so the note is born where it is.
+    pub mouse: Option<(f32, f32)>,
+    /// Dismissals the owner undid before the token arrived: undone when it arrives.
+    pub desfazer_ao_chegar: BTreeSet<String>,
 }
 
 /// Um agente que uma proposta quer recrutar: aparece tracejado, "A recrutar", até o dono aceitar.
@@ -139,6 +223,12 @@ impl Default for EstadoDoCanvas {
             toast: None,
             movimento: crate::tema::movimento::on(),
             propostos: Vec::new(),
+            selecao: BTreeSet::new(),
+            ferramenta: Ferramenta::Selecionar,
+            editando: None,
+            ligando: None,
+            mouse: None,
+            desfazer_ao_chegar: BTreeSet::new(),
         }
     }
 }
@@ -363,18 +453,13 @@ fn grade_de_fundo(c: Camera, area: Tamanho, t: &Tema) -> AnyElement {
     .into_any_element()
 }
 
-/// Cabos (retos ou em ângulo), na tela; os do selecionado acendem.
+/// Cables (straight or angled), on screen; those of the selected nodes light up.
 /// Pontos do cabo na tela, aceso (do selecionado) e rótulo com a posição.
 type LinhaDoCabo = (Vec<(f32, f32)>, bool, Option<(String, (f32, f32))>);
 
 fn cabos(estado: &EstadoDoCanvas, exib: &Exibicao, t: &Tema) -> AnyElement {
     let c = estado.camera;
     let area = estado.area;
-    let sel_no = estado
-        .selecionado
-        .as_deref()
-        .and_then(|s| estado.canvas.no_da_sessao(s))
-        .map(|n| n.id.clone());
     let mut linhas: Vec<LinhaDoCabo> = Vec::new();
     for cb in &estado.canvas.cabos {
         let (Some(a), Some(b)) = (exib.no(&cb.de), exib.no(&cb.para)) else {
@@ -382,9 +467,7 @@ fn cabos(estado: &EstadoDoCanvas, exib: &Exibicao, t: &Tema) -> AnyElement {
         };
         let pts = layout::cabo(&a.caixa, &b.caixa, cb.forma);
         let tela: Vec<(f32, f32)> = pts.iter().map(|p| ponto_na_tela(&c, area, *p)).collect();
-        let ativo = sel_no
-            .as_deref()
-            .is_some_and(|s| s == cb.de || s == cb.para);
+        let ativo = estado.esta_selecionado(&cb.de) || estado.esta_selecionado(&cb.para);
         let meio = cb.rotulo.clone().map(|r| {
             let i = tela.len() / 2;
             let (ax, ay) = tela[i - 1];
@@ -493,6 +576,7 @@ fn posto(el: impl IntoElement, r: &Retangulo) -> gpui::Div {
 /// Desenha o canvas.
 pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> AnyElement {
     let t = tema(cx);
+    a.estado.canvas.normalizar_selecao();
     if a.estado.canvas.canvas.nos.is_empty() && a.estado.canvas.propostos.is_empty() {
         return vazio(&a.estado, cx);
     }
@@ -539,25 +623,56 @@ pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> An
                         continue;
                     }
                     let sessao = ag.sessao.clone();
-                    let s = sessao.clone();
+                    let id_no = id.clone();
                     div()
                         .id(ElementId::Name(SharedString::from(format!("no-{sessao}"))))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |a: &mut Argos, _: &MouseDownEvent, w, cx| {
+                            cx.listener(move |a: &mut Argos, ev: &MouseDownEvent, w, cx| {
                                 cx.stop_propagation();
-                                a.no_clicado(&s, w, cx);
+                                a.no_desce(&id_no, ev, false, w, cx);
                             }),
                         )
                         .child(no_do_agente(a, &id, &sessao, &r, z, &t, window, cx))
                         .into_any_element()
                 }
-                TipoNo::Nota { texto } => div()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(nota(&id, &texto, &r, z, &t))
-                    .into_any_element(),
+                TipoNo::Nota { texto } => {
+                    let id_no = id.clone();
+                    let editando = a.estado.canvas.editando.as_deref() == Some(id.as_str());
+                    let corpo = if editando {
+                        Some(a.campo_da_nota_elemento(z, cx))
+                    } else {
+                        None
+                    };
+                    let sel = a.estado.canvas.esta_selecionado(&id);
+                    div()
+                        .id(ElementId::Name(SharedString::from(format!("caixa-{id}"))))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |a: &mut Argos, ev: &MouseDownEvent, w, cx| {
+                                cx.stop_propagation();
+                                a.no_desce(&id_no, ev, true, w, cx);
+                            }),
+                        )
+                        .child(nota(&id, &texto, &r, z, sel, corpo, &t))
+                        .into_any_element()
+                }
             };
-            camada = camada.child(div().absolute().left(px(r.x)).top(px(r.y)).child(el));
+            let mut posto_do_no = div()
+                .absolute()
+                .left(px(r.x))
+                .top(px(r.y))
+                .w(px(r.w))
+                .h(px(r.h))
+                .child(el);
+            let sozinho = a.estado.canvas.ids_selecionados().len() <= 1;
+            for b in gestos::Borda::TODAS {
+                posto_do_no = posto_do_no.child(alca_de_borda(&id, b, cx));
+            }
+            if sozinho && a.estado.canvas.nota_unica().as_deref() == Some(id.as_str()) {
+                posto_do_no = posto_do_no.child(alca_do_cabo(&id, &t, cx));
+            }
+            camada = camada.child(posto_do_no);
         }
         // Propostos (tracejados).
         for p in &a.estado.canvas.propostos {
@@ -571,6 +686,8 @@ pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> An
             );
         }
     }
+
+    camada = camada.child(sobreposicao(a, &exib, &t, cx));
 
     let c = &a.estado.canvas;
     let mut area = div()
@@ -593,6 +710,11 @@ pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> An
             cx.listener(|a, ev: &MouseDownEvent, w, cx| a.canvas_mouse_desce(ev, w, cx)),
         )
         .on_mouse_move(cx.listener(|a, ev: &MouseMoveEvent, w, cx| a.canvas_mouse_move(ev, w, cx)))
+        .on_hover(cx.listener(|a, dentro: &bool, _, _| {
+            if !*dentro {
+                a.estado.canvas.mouse = None;
+            }
+        }))
         .on_mouse_up(
             MouseButton::Left,
             cx.listener(|a, ev: &MouseUpEvent, _, cx| a.canvas_mouse_sobe(ev, cx)),
@@ -604,8 +726,12 @@ pub fn render(a: &mut Argos, window: &mut Window, cx: &mut Context<Argos>) -> An
         .on_scroll(cx.listener(|a, ev: &ScrollEvent, _, cx| a.canvas_roda(ev, cx)))
         .on_pinch(cx.listener(|a, ev: &PinchEvent, _, cx| a.canvas_pinca(ev, cx)));
     let c = &a.estado.canvas;
-    if c.espaco || matches!(c.arrasto, Some(Arrasto::Fundo { .. })) {
+    if matches!(c.arrasto, Some(Arrasto::Fundo { .. })) {
         area = area.cursor(CursorStyle::ClosedHand);
+    } else if c.espaco || c.ferramenta == Ferramenta::Mao {
+        area = area.cursor(CursorStyle::OpenHand);
+    } else if c.ligando.is_some() || matches!(c.arrasto, Some(Arrasto::Cabo { .. })) {
+        area = area.cursor(CursorStyle::Crosshair);
     }
     let medida = a.medida_area.clone();
     div()
@@ -860,21 +986,297 @@ fn faixa_do_squad(
     q.into_any_element()
 }
 
-/// Nota: texto livre num quadrado de fio.
-fn nota(id: &str, texto: &str, r: &Retangulo, z: f32, t: &Tema) -> AnyElement {
-    div()
+/// Note: free text in a wire square. While editing, the field fills the note; selected, it gets the brackets.
+fn nota(
+    id: &str,
+    texto: &str,
+    r: &Retangulo,
+    z: f32,
+    selecionada: bool,
+    campo: Option<AnyElement>,
+    t: &Tema,
+) -> AnyElement {
+    let vazia = texto.trim().is_empty();
+    let mut n = div()
         .id(ElementId::Name(SharedString::from(format!("nota-{id}"))))
+        .relative()
         .w(px(r.w))
         .h(px(r.h))
         .p(px(10.0 * z))
+        .overflow_hidden()
         .bg(t.surface)
         .border_1()
-        .border_color(t.border)
+        .border_color(if campo.is_some() { t.focus } else { t.border })
         .estilo_z(tipo::SMALL, z)
-        .text_color(t.text)
+        .text_color(if vazia { t.text_placeholder } else { t.text })
+        .cursor(CursorStyle::OpenHand)
         .role(Role::Note)
-        .aria_label(trf!("Note: {texto}", "Nota: {texto}"))
-        .child(SharedString::from(texto.to_owned()))
+        .aria_label(if vazia {
+            tr(
+                "Empty note: double-click or Enter to write",
+                "Nota vazia: duplo clique ou Enter para escrever",
+            )
+            .to_owned()
+        } else {
+            trf!("Note: {texto}", "Nota: {texto}")
+        });
+    if campo.is_none() {
+        let hover = t.border_hover;
+        n = n.hover(move |st| st.border_color(hover));
+    }
+    n = match campo {
+        Some(c) => n
+            .cursor(CursorStyle::IBeam)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(c),
+        None if vazia => n.child(tr("Empty note", "Nota vazia")),
+        None => n.child(SharedString::from(texto.to_owned())),
+    };
+    // The brackets stand outside the box, so they go on a wrapper: the note clips its own text.
+    let mut caixa = div().relative().w(px(r.w)).h(px(r.h)).child(n);
+    if selecionada {
+        caixa = caixa.child(no::colchetes(t));
+    }
+    caixa.into_any_element()
+}
+
+/// Sensitive strip of a node's edge (or corner): dragging resizes. Invisible; the cursor tells what it does.
+fn alca_de_borda(id: &str, b: gestos::Borda, cx: &mut Context<Argos>) -> AnyElement {
+    let e = gestos::BORDA_SENSIVEL;
+    let canto = 2.0 * e;
+    let mut d = div()
+        .id(ElementId::Name(SharedString::from(format!(
+            "borda-{id}-{}",
+            b.nome()
+        ))))
+        .absolute();
+    d = if b.canto() {
+        d.w(px(canto)).h(px(canto))
+    } else if b.esquerda || b.direita {
+        d.w(px(e)).top(px(canto / 2.0)).bottom(px(canto / 2.0))
+    } else {
+        d.h(px(e)).left(px(canto / 2.0)).right(px(canto / 2.0))
+    };
+    let fora = if b.canto() { -canto / 2.0 } else { -e / 2.0 };
+    if b.esquerda {
+        d = d.left(px(fora));
+    }
+    if b.direita {
+        d = d.right(px(fora));
+    }
+    if b.cima {
+        d = d.top(px(fora));
+    }
+    if b.baixo {
+        d = d.bottom(px(fora));
+    }
+    let cursor = match (b.esquerda || b.direita, b.cima || b.baixo) {
+        (true, false) => CursorStyle::ResizeLeftRight,
+        (false, true) => CursorStyle::ResizeUpDown,
+        _ if (b.esquerda && b.cima) || (b.direita && b.baixo) => CursorStyle::ResizeUpLeftDownRight,
+        _ => CursorStyle::ResizeUpRightDownLeft,
+    };
+    let id = id.to_owned();
+    d.cursor(cursor)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |a: &mut Argos, ev: &MouseDownEvent, w, cx| {
+                cx.stop_propagation();
+                a.borda_desce(&id, b, ev, w, cx);
+            }),
+        )
+        .into_any_element()
+}
+
+/// Cable handle on the right edge of the selected note: dragging from it to an agent links the two.
+fn alca_do_cabo(id: &str, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
+    let id = id.to_owned();
+    let lado = 20.0;
+    div()
+        .id(ElementId::Name(SharedString::from(format!("cabo-de-{id}"))))
+        .absolute()
+        .right(px(-lado - 6.0))
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .id(ElementId::Name(SharedString::from(format!("alca-{id}"))))
+                .size(px(lado))
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.surface)
+                .border_1()
+                .border_color(t.border_hover)
+                .cursor(CursorStyle::Crosshair)
+                .role(Role::Button)
+                .aria_label(tr(
+                    "Link the note to an agent: drag to it or press L",
+                    "Ligar a nota a um agente: arraste até ele ou aperte L",
+                ))
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr(
+                        "Drag to an agent to link (L)",
+                        "Arraste até um agente para ligar (L)",
+                    ))
+                    .build(w, cx)
+                })
+                .hover({
+                    let h = t.text;
+                    move |s| s.border_color(h)
+                })
+                .child(
+                    Icon::new(IconName::Cable)
+                        .size(px(12.0))
+                        .color(t.text_muted),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |a: &mut Argos, ev: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        a.alca_do_cabo_desce(&id, ev, cx);
+                    }),
+                ),
+        )
+        .into_any_element()
+}
+
+/// Above the nodes: the selection rectangle, the cable being pulled and, during "Link to…", the layer that takes the
+/// click.
+fn sobreposicao(a: &Argos, exib: &Exibicao, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
+    let c = &a.estado.canvas;
+    let mut camada = div().absolute().inset_0();
+    if let Some(Arrasto::Retangulo { de, ate, .. }) = &c.arrasto {
+        let r = gestos::retangulo_entre(*de, *ate);
+        camada = camada.child(
+            div()
+                .absolute()
+                .left(px(r.x))
+                .top(px(r.y))
+                .w(px(r.w))
+                .h(px(r.h))
+                .bg(t.tint_selected)
+                .border_1()
+                .border_color(t.select_mark),
+        );
+    }
+    // Cable being drawn: from the note's right edge to the mouse.
+    let puxando = match (&c.arrasto, &c.ligando, c.mouse) {
+        (Some(Arrasto::Cabo { de, ate }), _, _) => Some((de.clone(), *ate)),
+        (_, Some(de), Some(m)) => Some((de.clone(), m)),
+        _ => None,
+    };
+    if let Some((de, (mx, my))) = puxando
+        && let Some(n) = exib.no(&de)
+    {
+        let r = caixa_tela(c, &n.caixa);
+        let (x0, y0) = (r.direita(), r.y + r.h / 2.0);
+        let cor = t.cable_active;
+        camada = camada.child(
+            pintar(
+                |_, _, _| (),
+                move |b, _, window, _| {
+                    let o = b.origin;
+                    let mut p = PathBuilder::stroke(px(1.5));
+                    p.move_to(point(o.x + px(x0), o.y + px(y0)));
+                    p.line_to(point(o.x + px(mx), o.y + px(my)));
+                    if let Ok(path) = p.build() {
+                        window.paint_path(path, cor);
+                    }
+                },
+            )
+            .absolute()
+            .size_full(),
+        );
+        // The node under the mouse that will receive the cable.
+        let alvo = gestos::no_em(exib, camera::para_canvas(&c.camera, c.area, mx, my))
+            .filter(|id| *id != de)
+            .and_then(|id| exib.no(&id).map(|n| caixa_tela(c, &n.caixa)));
+        if let Some(r) = alvo {
+            camada = camada.child(
+                div()
+                    .absolute()
+                    .left(px(r.x))
+                    .top(px(r.y))
+                    .w(px(r.w))
+                    .h(px(r.h))
+                    .border_1()
+                    .border_color(t.cable_active),
+            );
+        }
+    }
+    if c.ligando.is_some() {
+        camada = camada.child(
+            div()
+                .id("ligando")
+                .absolute()
+                .inset_0()
+                .cursor(CursorStyle::Crosshair)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|a: &mut Argos, ev: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        a.ligar_no_clique(ev, cx);
+                    }),
+                ),
+        );
+    }
+    camada.into_any_element()
+}
+
+/// The body of an ended agent whose terminal came back empty: the last lines it left, at the bottom, or a short
+/// line with the reason and what to do.
+fn fim_do_agente(
+    sessao: &str,
+    linhas: Vec<String>,
+    motivo: Option<&str>,
+    z: f32,
+    t: &Tema,
+) -> AnyElement {
+    let base = div()
+        .id(ElementId::Name(SharedString::from(format!("{sessao}-fim"))))
+        .size_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .px(px(10.0 * z))
+        .py(px(8.0 * z))
+        .bg(t.fill_1)
+        .text_color(t.text_muted);
+    if linhas.is_empty() {
+        let motivo = motivo.map(str::trim).filter(|m| !m.is_empty()).map_or_else(
+            || tr("It ended", "Encerrou").to_owned(),
+            |m| trf!("It ended: {m}", "Encerrou: {m}"),
+        );
+        return base
+            .justify_center()
+            .gap(px(4.0 * z))
+            .role(Role::Status)
+            .aria_label(motivo.clone())
+            .child(
+                div()
+                    .estilo_z(tipo::BODY, z)
+                    .text_color(t.text)
+                    .child(motivo),
+            )
+            .child(div().estilo_z(tipo::CAPTION, z).child(tr(
+                "Nothing was left on its screen. Delete takes it off the canvas now; on its own it goes to the History in 10 minutes.",
+                "Nada ficou na tela dele. Delete tira do canvas agora; sozinho, ele vai para o Histórico em 10 minutos.",
+            )))
+            .into_any_element();
+    }
+    base.justify_end()
+        .font_family(crate::tema::fonte::MONO)
+        .text_size(px(11.0 * z))
+        .line_height(px(15.0 * z))
+        .children(linhas.into_iter().map(|l| {
+            div()
+                .flex_none()
+                .whitespace_nowrap()
+                .child(SharedString::from(l))
+        }))
         .into_any_element()
 }
 
@@ -890,19 +1292,25 @@ fn no_do_agente(
     window: &mut Window,
     cx: &mut Context<Argos>,
 ) -> AnyElement {
-    let (vm, retomavel, dispensando, supervisor_ligado) = {
+    let (vm, retomavel, dispensando, supervisor_ligado, motivo_do_fim) = {
         let modelo = a.fonte.modelo();
         let Some(agente) = modelo.agente(sessao) else {
             return div().into_any_element();
+        };
+        let motivo_do_fim = match &agente.estado().estado {
+            argos_core::estado::Estado::Encerrado { motivo } => Some(motivo.clone()),
+            _ => None,
         };
         (
             mapear::no_de_agente(agente, modelo),
             agente.retomavel,
             modelo.dispensa(sessao).is_some(),
             modelo.supervisor.ligado(),
+            motivo_do_fim,
         )
     };
-    let selecionado = a.estado.canvas.selecionado.as_deref() == Some(sessao);
+    let selecionado = a.estado.canvas.esta_selecionado(id_no);
+    let principal = a.estado.canvas.selecionado.as_deref() == Some(sessao);
     let teclado = a.estado.teclado
         == Teclado::Terminal {
             agente: sessao.to_owned(),
@@ -913,8 +1321,26 @@ fn no_do_agente(
     let parado = fica_ate_decidir(&a.estado.canvas, sessao);
     let com_prompt = a.estado.canvas.prompt.as_deref() == Some(sessao);
 
-    // Terminal.
+    // Terminal. An ended agent whose screen came back empty (a program that used the alternate screen, or
+    // nothing at all) shows what it left to read instead of a black terminal.
+    let fim = a
+        .terminais
+        .get(sessao)
+        .filter(|_| encerrado)
+        .map(|term| term.read(cx).tela().clone())
+        .filter(|tela| tela.saiu_da_tela_alt() || tela.ultimas_linhas(1).is_empty())
+        .map(|tela| tela.quadro_final(60));
     let (corpo, novas): (AnyElement, u32) = match a.terminais.get(sessao).cloned() {
+        Some(_) if fim.is_some() => (
+            fim_do_agente(
+                sessao,
+                fim.unwrap_or_default(),
+                motivo_do_fim.as_deref(),
+                z,
+                t,
+            ),
+            0,
+        ),
         Some(term) => {
             let so_leitura = encerrado || !supervisor_ligado;
             term.update(cx, |tm, cx| {
@@ -1028,8 +1454,13 @@ fn no_do_agente(
     };
 
     // Dispensar, no cabeçalho do selecionado.
-    let extra = (selecionado && !encerrado && !dispensando).then(|| {
+    let extra = (principal && !dispensando).then(|| {
         let s = sessao.to_owned();
+        let rotulo = if encerrado {
+            trf!("Take {} off the canvas", "Tirar {} do canvas", vm.nome)
+        } else {
+            trf!("Dismiss {}", "Dispensar {}", vm.nome)
+        };
         div()
             .id(ElementId::Name(SharedString::from(format!(
                 "{sessao}-dispensar"
@@ -1038,14 +1469,20 @@ fn no_do_agente(
             .p(px(2.0 * z))
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(trf!("Dismiss {}", "Dispensar {}", vm.nome))
+            .aria_label(rotulo)
             .child(
                 Icon::new(IconName::X)
                     .size(px(14.0 * z))
                     .color(t.text_muted),
             )
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |a: &mut Argos, _, _, cx| a.dispensar(&s, cx)))
+            .on_click(cx.listener(move |a: &mut Argos, _, _, cx| {
+                if encerrado {
+                    a.tirar_do_canvas(&s, cx);
+                } else {
+                    a.dispensar(&s, cx);
+                }
+            }))
             .into_any_element()
     });
 
@@ -1061,7 +1498,8 @@ fn no_do_agente(
         r.h,
         z,
         selecionado,
-        encerrado || dispensando,
+        // Only while the 5 s to undo run: an ended one has its own muted colours and must stay readable.
+        dispensando,
         movimento,
         move |cab| {
             cab.id(ElementId::Name(SharedString::from(format!("{s_cab}-cab"))))
@@ -1330,7 +1768,8 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
         }
     }
 
-    // Ferramentas.
+    // Tools: select (V), hand (H), note (N), recruit (R).
+    let ferr = c.ferramenta;
     let ferramentas = caixa_flutuante(linha_z(2.0, 1.0))
         .h(px(36.0))
         .px(px(3.0))
@@ -1338,19 +1777,39 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             Botao::icone(
                 "ferramenta-selecionar",
                 IconName::MousePointerClick,
-                tr("Select and move", "Selecionar e mover"),
+                tr("Select and move (V)", "Selecionar e mover (V)"),
             )
-            .selecionado(true)
-            .tamanho(TamanhoBotao::Sm),
+            .selecionado(ferr == Ferramenta::Selecionar)
+            .tamanho(TamanhoBotao::Sm)
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+                a.estado.canvas.ferramenta = Ferramenta::Selecionar;
+                cx.notify();
+            })),
+        )
+        .child(
+            Botao::icone(
+                "ferramenta-mao",
+                IconName::Hand,
+                tr(
+                    "Hand: dragging pans the canvas (H)",
+                    "Mão: arrastar move o canvas (H)",
+                ),
+            )
+            .selecionado(ferr == Ferramenta::Mao)
+            .tamanho(TamanhoBotao::Sm)
+            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| {
+                a.estado.canvas.ferramenta = Ferramenta::Mao;
+                cx.notify();
+            })),
         )
         .child(
             Botao::icone(
                 "ferramenta-nota",
                 IconName::StickyNote,
-                tr("New note", "Nova nota"),
+                tr("New note (N)", "Nova nota (N)"),
             )
             .tamanho(TamanhoBotao::Sm)
-            .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.nova_nota(cx))),
+            .ao_clicar(cx.listener(|a: &mut Argos, _, w, cx| a.nova_nota(false, w, cx))),
         )
         .child(div().w(px(1.0)).h(px(20.0)).mx(px(4.0)).bg(t.divider))
         .child(
@@ -1419,10 +1878,52 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             .child(zoom),
     );
 
-    // Dispensa com Desfazer.
+    // "Link to…": says what the next click does.
+    if c.ligando.is_some() {
+        camada = camada.child(
+            div()
+                .absolute()
+                .top(px(topo))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    caixa_flutuante(linha_z(6.0, 1.0))
+                        .id("dica-ligar")
+                        .h(px(32.0))
+                        .px(px(12.0))
+                        .estilo(tipo::CAPTION)
+                        .peso(400.0)
+                        .text_color(t.text)
+                        .role(Role::Status)
+                        .aria_label(tr(
+                            "Click the agent to link the note; Esc cancels",
+                            "Clique no agente para ligar a nota; Esc cancela",
+                        ))
+                        .child(
+                            Icon::new(IconName::Cable)
+                                .size(px(14.0))
+                                .color(t.text_muted),
+                        )
+                        .child(tr(
+                            "Click the agent to link the note",
+                            "Clique no agente para ligar a nota",
+                        ))
+                        .child(div().w(px(6.0)))
+                        .child(crate::componentes::Tecla::new("Esc"))
+                        .child(
+                            div()
+                                .text_color(t.text_muted)
+                                .child(tr("cancels", "cancela")),
+                        ),
+                ),
+        );
+    }
+
+    // Dismissal and deleted note, with a single Undo.
     if let Some(toast) = &c.toast {
-        let falta = ((toast.ate_ms - modelo.agora_ms).max(0) + 999) / 1000;
-        let token = toast.token.clone();
+        let texto = toast.texto(modelo.agora_ms);
         let el = caixa_flutuante(linha_z(12.0, 1.0))
             .h(px(40.0))
             .pl(px(12.0))
@@ -1431,30 +1932,19 @@ fn controles(a: &Argos, t: &Tema, cx: &mut Context<Argos>) -> AnyElement {
             .text_color(t.text)
             .id("aviso-de-dispensa")
             .role(Role::Status)
-            .aria_label(trf!(
-                "{} dismissed, ends in {falta} s",
-                "{} dispensado, encerra em {falta} s",
-                toast.nome
-            ))
-            .child(SharedString::from(trf!(
-                "{} dismissed · ends in {falta} s",
-                "{} dispensado · encerra em {falta} s",
-                toast.nome
-            )))
+            .aria_label(texto.clone())
+            .child(SharedString::from(texto))
             .child(
                 Botao::new("desfazer-dispensa", tr("Undo", "Desfazer"))
                     .tamanho(TamanhoBotao::Sm)
-                    .ao_clicar(cx.listener(move |a: &mut Argos, _, _, cx| {
-                        a.fonte.enviar(crate::fonte::Comando::Desfazer {
-                            token: token.clone(),
-                        });
-                        a.estado.canvas.toast = None;
-                        cx.notify();
-                    })),
+                    .tecla("Ctrl Z")
+                    .ao_clicar(cx.listener(|a: &mut Argos, _, _, cx| a.desfazer(cx))),
             );
-        // Logo abaixo do nó que vai encerrar; fora do quadro, no pé da área.
-        let sob_o_no = c
-            .caixa_do_agente(&toast.sessao)
+        // Right below the node that will end; off the frame or notes only, at the foot of the area.
+        let sob_o_no = toast
+            .agentes
+            .first()
+            .and_then(|d| c.caixa_do_agente(&d.sessao))
             .filter(|r| camera::visivel(&c.camera, c.area, r, 0.0))
             .map(|r| caixa_tela(c, &r));
         camada = match sob_o_no {

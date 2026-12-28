@@ -66,6 +66,8 @@ pub enum Teclado {
     Prompt { agente: String },
     /// Terminal de um agente; só `Ctrl+]` volta.
     Terminal { agente: String },
+    /// Text of a canvas note; `Esc` or clicking outside saves.
+    Nota { id: String },
 }
 
 /// O estado do app.
@@ -88,6 +90,8 @@ pub struct EstadoDoApp {
     pub settings: settings::SettingsState,
     /// Problemas do sistema com faixa (supervisor, canvas salvo, work root).
     pub sistema: crate::telas::vazio_erro::EstadoDoSistema,
+    /// The coordinator's column collapsed into a narrow strip (`[`), remembered between runs.
+    pub coluna_recolhida: bool,
 }
 
 impl Default for EstadoDoApp {
@@ -124,6 +128,7 @@ impl Default for EstadoDoApp {
             recrutar: Default::default(),
             settings: Default::default(),
             sistema: Default::default(),
+            coluna_recolhida: false,
         }
     }
 }
@@ -215,6 +220,19 @@ impl EstadoDoApp {
         }
     }
 
+    /// `[`: collapses or expands the coordinator's column.
+    pub fn alternar_coluna(&mut self) {
+        self.coluna_recolhida = !self.coluna_recolhida;
+        if self.coluna_recolhida && self.teclado == Teclado::CampoDoCoordenador {
+            self.teclado = Teclado::Argos;
+        }
+    }
+
+    /// Something asked for the decision box (`J`, `K`, `/`, the collapsed strip): the column comes back.
+    pub fn mostrar_coluna(&mut self) -> bool {
+        std::mem::replace(&mut self.coluna_recolhida, false)
+    }
+
     /// Faixa que aparece no topo da área agora.
     pub fn faixa_visivel(&self) -> Option<&FaixaVm> {
         crate::modelo::sistema::faixa_da_area(&self.faixas)
@@ -302,6 +320,24 @@ mod tests {
         assert_eq!(e.coluna.aberta, 0);
         assert_eq!(e.coluna.ultima_resposta.as_deref(), Some("14h05"));
         assert_eq!(e.barra.esperando, 1);
+    }
+
+    #[test]
+    fn the_column_collapses_expands_and_releases_the_field_keyboard() {
+        let mut e = EstadoDoApp {
+            teclado: Teclado::CampoDoCoordenador,
+            ..Default::default()
+        };
+        e.alternar_coluna();
+        assert!(e.coluna_recolhida);
+        assert_eq!(
+            e.teclado,
+            Teclado::Argos,
+            "the field went away with the column"
+        );
+        assert!(e.mostrar_coluna());
+        assert!(!e.coluna_recolhida);
+        assert!(!e.mostrar_coluna(), "it was already visible");
     }
 
     #[test]

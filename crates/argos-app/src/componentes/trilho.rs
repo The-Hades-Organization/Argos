@@ -63,7 +63,11 @@ pub struct Trilho {
     esperando: u32,
     ao_ir: Option<AoIr>,
     forcado: Vec<(Destino, Forcado)>,
+    /// Button to collapse/show the coordinator's column (`[`): whether it is collapsed, and what to do.
+    coluna: Option<(bool, AoClicar)>,
 }
+
+type AoClicar = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 impl Trilho {
     pub fn new(atual: Destino, esperando: u32) -> Self {
@@ -72,6 +76,7 @@ impl Trilho {
             esperando,
             ao_ir: None,
             forcado: Vec::new(),
+            coluna: None,
         }
     }
 
@@ -80,6 +85,16 @@ impl Trilho {
         f: impl Fn(Destino, &ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.ao_ir = Some(Rc::new(f));
+        self
+    }
+
+    /// Button of the coordinator's column, at the foot, above Settings.
+    pub fn coluna(
+        mut self,
+        recolhida: bool,
+        f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.coluna = Some((recolhida, Rc::new(f)));
         self
     }
 
@@ -196,6 +211,50 @@ impl RenderOnce for Trilho {
         ] {
             c = c.child(botao(d));
         }
-        c.child(div().flex_1()).child(botao(Destino::Configuracao))
+        c = c.child(div().flex_1());
+        if let Some((recolhida, f)) = self.coluna.clone() {
+            let nome = if recolhida {
+                tr(
+                    "Show the coordinator's column ([)",
+                    "Mostrar a coluna do coordenador ([)",
+                )
+            } else {
+                tr(
+                    "Collapse the coordinator's column ([)",
+                    "Recolher a coluna do coordenador ([)",
+                )
+            };
+            let fundo_hover = t.on_rail.opacity(0.08);
+            let anel = t.anel_de_foco_sobre(t.rail);
+            c = c.child(
+                div()
+                    .id("trilho-coluna")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(medida::BOTAO_TRILHO))
+                    .cursor_pointer()
+                    .tab_stop(true)
+                    .role(Role::Button)
+                    .aria_label(nome)
+                    .aria_keyshortcuts("[")
+                    .hover(move |s| s.bg(fundo_hover))
+                    .focus_visible(move |s| s.shadow(anel.clone()))
+                    .tooltip(move |w, cx| Tooltip::new(nome).build(w, cx))
+                    .child(
+                        div().opacity(0.72).child(
+                            Icon::new(if recolhida {
+                                IconName::PanelLeftOpen
+                            } else {
+                                IconName::PanelLeftClose
+                            })
+                            .size(px(16.0))
+                            .color(t.on_rail),
+                        ),
+                    )
+                    .on_click(move |e, w, cx| f(e, w, cx)),
+            );
+        }
+        c.child(botao(Destino::Configuracao))
     }
 }

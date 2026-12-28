@@ -57,6 +57,22 @@ actions!(
         DobrarSquad,
         /// Troca entre escuro e claro.
         AlternarTema,
+        /// `[`: collapses or expands the coordinator's column.
+        AlternarColuna,
+        /// Canvas: `Delete`/`Backspace` dismisses the selected agents and deletes the selected notes (5 s to undo).
+        ApagarSelecao,
+        /// Canvas: `Ctrl+A` selects every node.
+        SelecionarTudo,
+        /// Canvas: `N` creates a note under the mouse.
+        NovaNota,
+        /// Canvas: `L` links the selected note to the agent of the next click.
+        LigarA,
+        /// Canvas: `V` goes back to the select tool.
+        FerramentaSelecionar,
+        /// Canvas: `H` takes the hand tool (dragging pans).
+        FerramentaMao,
+        /// Canvas: `Ctrl+Z` undoes the dismissal or deleted note of the notice.
+        DesfazerAviso,
         /// `Ctrl+Q`: quits Argos (only in its own window; the supervisor and the agents stay alive).
         Sair,
     ]
@@ -115,6 +131,7 @@ pub const ATALHOS: &[Atalho] = &[
     a("ctrl-]", "", "give the keyboard back from the terminal"),
     a("ctrl-shift-t", "", "switch the theme"),
     a("ctrl-q", "", "quit Argos"),
+    a("[", "", "collapse or expand the coordinator's column"),
     a("l", "Foco", "collapse the session line"),
     a("m", "Foco", "collapse the pending request"),
     a("i", "Foco", "details"),
@@ -124,6 +141,14 @@ pub const ATALHOS: &[Atalho] = &[
     a("t", "Adaptadores", "test the adapter"),
     a("s", "Squads", "squad palette"),
     a("f", "Squads", "fold and unfold"),
+    a("delete", "Canvas", "dismiss and delete the selection"),
+    a("backspace", "Canvas", "dismiss and delete the selection"),
+    a("ctrl-a", "Canvas", "select all"),
+    a("n", "Canvas", "new note"),
+    a("l", "Canvas", "link the note to an agent"),
+    a("v", "Canvas", "select tool"),
+    a("h", "Canvas", "hand tool"),
+    a("ctrl-z", "Canvas", "undo the notice"),
 ];
 
 fn acao(at: &Atalho) -> Box<dyn Action> {
@@ -149,6 +174,14 @@ fn acao(at: &Atalho) -> Box<dyn Action> {
         ("", "ctrl-]") => Box::new(DevolverTeclado),
         ("", "ctrl-shift-t") => Box::new(AlternarTema),
         ("", "ctrl-q") => Box::new(Sair),
+        ("", "[") => Box::new(AlternarColuna),
+        ("Canvas", "delete") | ("Canvas", "backspace") => Box::new(ApagarSelecao),
+        ("Canvas", "ctrl-a") => Box::new(SelecionarTudo),
+        ("Canvas", "n") => Box::new(NovaNota),
+        ("Canvas", "l") => Box::new(LigarA),
+        ("Canvas", "v") => Box::new(FerramentaSelecionar),
+        ("Canvas", "h") => Box::new(FerramentaMao),
+        ("Canvas", "ctrl-z") => Box::new(DesfazerAviso),
         ("Foco", "l") => Box::new(RecolherSessao),
         ("Foco", "m") => Box::new(RecolherPendencia),
         ("Foco", "i") => Box::new(Detalhes),
@@ -225,6 +258,20 @@ mod tests {
         assert!(predicado(j).contains("!Terminal"));
         let c = ATALHOS.iter().find(|a| a.tecla == "ctrl-]").unwrap();
         assert_eq!(predicado(c), CONTEXTO);
+    }
+
+    #[test]
+    fn delete_and_ctrl_a_do_not_fire_in_the_terminal_or_a_field() {
+        for tecla in ["delete", "backspace", "ctrl-a", "ctrl-z", "n"] {
+            let at = ATALHOS.iter().find(|a| a.tecla == tecla).unwrap();
+            let p = predicado(at);
+            assert!(
+                p.contains("!Input") && p.contains("!Terminal") && p.contains("Canvas"),
+                "{p}"
+            );
+        }
+        let q = ATALHOS.iter().find(|a| a.tecla == "ctrl-q").unwrap();
+        assert_eq!(predicado(q), CONTEXTO);
     }
 
     #[test]

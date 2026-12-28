@@ -538,6 +538,89 @@ pub fn abrir_sobre_a_fonte(
         "squads" => a.estado.area = Area::Squads,
         "historico" => a.estado.area = Area::Historico,
         "settings" => a.estado.area = Area::Settings,
+        // Screenshots of the canvas interaction (`fonte-canvas-…`).
+        "canvas-recolhida" => a.estado.coluna_recolhida = true,
+        "canvas-selecao" => {
+            // Two agents and a note selected, and the selection rectangle mid-gesture.
+            let (lx, ly) = (a.estado.canvas.area.w * 0.25, a.estado.canvas.area.h * 0.3);
+            let c = &a.estado.canvas;
+            let p = super::canvas::camera::para_canvas(&c.camera, c.area, lx, ly);
+            a.estado.canvas.canvas.adicionar_nota(
+                "nota-captura",
+                argos_core::canvas::Ponto { x: p.x, y: p.y },
+                tr(
+                    "Check the lock before the merge",
+                    "Conferir o lock antes do merge",
+                ),
+            );
+            let ids: Vec<String> = a
+                .estado
+                .canvas
+                .exibicao()
+                .nos
+                .iter()
+                .map(|n| n.id.clone())
+                .filter(|id| !a.estado.canvas.eh_nota(id))
+                .take(2)
+                .chain(["nota-captura".to_owned()])
+                .collect();
+            a.estado.canvas.aplicar_retangulo(&Default::default(), ids);
+            let w = a.estado.canvas.area.w;
+            a.estado.canvas.arrasto = Some(super::canvas::Arrasto::Retangulo {
+                de: (w * 0.55, 120.0),
+                ate: (w * 0.8, 260.0),
+                base: Default::default(),
+            });
+        }
+        "canvas-nota" => {
+            let c = &a.estado.canvas;
+            let p = c.camera.centro;
+            a.estado.canvas.canvas.adicionar_nota(
+                "nota-ligada",
+                argos_core::canvas::Ponto {
+                    x: p.x - 120.0,
+                    y: p.y - 80.0,
+                },
+                tr(
+                    "Wait for PR #25 before\ntouching the journal",
+                    "Esperar a PR #25 antes\nde mexer no diário",
+                ),
+            );
+            if let Some(alvo) = a
+                .estado
+                .canvas
+                .exibicao()
+                .nos
+                .iter()
+                .map(|n| n.id.clone())
+                .find(|id| !a.estado.canvas.eh_nota(id))
+            {
+                let _ = a.estado.canvas.canvas.ligar(
+                    "nota-ligada",
+                    &alvo,
+                    argos_core::canvas::FormaCabo::Reto,
+                    None,
+                );
+            }
+            a.estado.canvas.selecionar_so("nota-ligada");
+            a.gravar_canvas_publico();
+            a.nova_nota(false, window, cx);
+            cx.notify();
+            return;
+        }
+        "canvas-aviso" => {
+            let ids: Vec<String> = a
+                .estado
+                .canvas
+                .exibicao()
+                .nos
+                .iter()
+                .map(|n| n.id.clone())
+                .take(2)
+                .collect();
+            a.estado.canvas.aplicar_retangulo(&Default::default(), ids);
+            a.apagar_selecao(cx);
+        }
         _ => {}
     }
     cx.notify();
