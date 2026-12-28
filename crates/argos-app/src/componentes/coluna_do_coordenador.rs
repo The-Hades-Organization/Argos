@@ -79,6 +79,8 @@ impl<T: gpui::Styled> Fundo for T {}
 pub struct ColunaDoCoordenador {
     vm: ColunaVm,
     campo: Option<AnyElement>,
+    /// The request to the team has the focus: the foot shows its keys.
+    campo_focado: bool,
     campo_livre: Option<AnyElement>,
     em_foco: bool,
     respondendo: Option<(usize, usize)>,
@@ -99,6 +101,7 @@ impl ColunaDoCoordenador {
         Self {
             vm: vm.clone(),
             campo: None,
+            campo_focado: false,
             campo_livre: None,
             em_foco: true,
             respondendo: None,
@@ -151,6 +154,11 @@ impl ColunaDoCoordenador {
     /// O campo "Peça ao time" (um [`super::Campo`] com [`super::CampoDePrompt`]). Sem ele, mostra o campo parado.
     pub fn campo(mut self, el: impl IntoElement) -> Self {
         self.campo = Some(el.into_any_element());
+        self
+    }
+
+    pub fn campo_focado(mut self, focado: bool) -> Self {
+        self.campo_focado = focado;
         self
     }
 
@@ -446,6 +454,13 @@ impl RenderOnce for ColunaDoCoordenador {
                 "The agents' decisions are still here.",
                 "As decisões dos agentes continuam aqui.",
             ))
+        } else if self.campo_focado {
+            pe.child(Tecla::new("Enter"))
+                .child(tr("sends", "envia"))
+                .child(div().w(px(8.0)))
+                .child(Tecla::new("Shift"))
+                .child(Tecla::new("Enter"))
+                .child(tr("new line", "nova linha"))
         } else if self.recrutando > 0 {
             let recruta = match self.recrutando {
                 1 => tr("recruits", "recruta").to_owned(),

@@ -28,12 +28,12 @@ use argos_core::canvas::{
     ArquivoCanvas, Canvas, EntradaHistorico, ErroGravacao, LeituraCanvas, NoAgente, TipoNo,
     ler_historico, registrar_historico,
 };
-use argos_core::estado::{Escolha, Estado, EstadoAgente};
+use argos_core::estado::{Escolha, Estado, EstadoAgente, QuemFala};
 use argos_core::preferences::Preferences;
 use argos_core::proposta::{PedidoRecrutar, Proposta};
 use argos_core::protocolo::{
-    Cor, CorpoPedido, CorpoServidor, Estilo, Pedaco, PropostaAberta, ResumoConvocacao,
-    ResumoSessao, TrechoTela,
+    Cor, CorpoPedido, CorpoServidor, Estilo, FalaConversa, Pedaco, PropostaAberta,
+    ResumoConvocacao, ResumoSessao, TrechoTela,
 };
 use argos_core::squad::EntradaBiblioteca;
 use argos_sessao::{Cliente, EventoCliente, OpcoesCliente};
@@ -58,7 +58,7 @@ pub struct OpcoesFonte {
     pub subir: Option<PathBuf>,
     /// Intervalo de reconexão (5 s).
     pub intervalo: Duration,
-    /// Pasta de onde o app abriu (squads do projeto, pasta do coordenador).
+    /// Folder the app was opened from (squads of the project; its root goes to the coordinator as the project in focus).
     pub dir_inicial: PathBuf,
     /// Adaptador do coordenador.
     pub coordenador: String,
@@ -439,6 +439,8 @@ impl Disco {
 
     fn rodar(mut self) {
         let _ = self.o.caminhos.garantir();
+        // the coordinator's folder goes explicit in the request; a supervisor of 1.0 does not create it
+        let _ = std::fs::create_dir_all(self.o.caminhos.coordenador());
         if !self.mandar(RespostaIo::Raiz(raiz_projeto(&self.o.dir_inicial))) {
             return;
         }
@@ -533,6 +535,8 @@ enum Pendente {
         resumo: String,
     },
     Decidir,
+    /// Request to the team sent to the living coordinator: an error comes back in the conversation.
+    PedidoAoTime,
     Testar {
         adaptador: String,
     },
@@ -571,6 +575,12 @@ pub struct FonteSupervisor {
     motivo_queda: String,
     /// Último tamanho pedido de cada sessão.
     tamanhos: HashMap<String, (u16, u16)>,
+    /// Lines of the coordinator already in the conversation (session, instant, text), so the whole list that comes on
+    /// reconnecting does not repeat the ones that came by event.
+    falas_vistas: HashSet<(String, i64, String)>,
+    /// What the owner sent to the coordinator and has not come back from the session file yet (already in the
+    /// conversation).
+    falas_locais: Vec<String>,
 }
 
 impl FonteSupervisor {
@@ -638,6 +648,8 @@ impl FonteSupervisor {
             morreu_em: None,
             motivo_queda: String::new(),
             tamanhos: HashMap::new(),
+            falas_vistas: HashSet::new(),
+            falas_locais: Vec::new(),
         }
     }
 
@@ -683,6 +695,14 @@ impl FonteSupervisor {
         end_if_process_gone(&mut r);
         if r.coordenador {
             if !r.estado.estado.terminal() {
+                if self.m.coordenador.sessao.as_deref() != Some(r.sessao.as_str()) {
+                    self.pedir(
+                        CorpoPedido::Conversa {
+                            sessao: r.sessao.clone(),
+                        },
+                        Pendente::Calar,
+                    );
+                }
                 self.m.coordenador.sessao = Some(r.sessao.clone());
             } else if self.m.coordenador.sessao.as_deref() == Some(r.sessao.as_str()) {
                 self.m.coordenador.sessao = None;
@@ -708,9 +728,12 @@ impl FonteSupervisor {
             Estado::Iniciando => {
                 Some(tr("Starting and reading the brief", "Subindo e lendo o brief").into())
             }
-            Estado::Trabalhando => {
-                Some(tr("Working on the request", "Trabalhando no pedido").into())
-            }
+            Estado::Trabalhando => Some(tr("Thinking…", "Pensando…").into()),
+            Estado::EsperandoVoce { pendencia } => Some(trf!(
+                "Waiting for you in the decisions: {}",
+                "Esperando você nas decisões: {}",
+                pendencia.resumo.trim_end_matches(['.', ':'])
+            )),
             _ => None,
         };
         if let Estado::Erro { motivo } | Estado::Encerrado { motivo } = &e.estado
@@ -1058,7 +1081,7 @@ impl FonteSupervisor {
                 Some(Pendente::Convocar { squad }) => self
                     .eventos
                     .push(Evento::ConvocacaoFalhou { squad, mensagem }),
-                Some(Pendente::Coordenador) => {
+                Some(Pendente::Coordenador | Pendente::PedidoAoTime) => {
                     let em_ms = self.m.agora_ms;
                     self.m.coordenador.lendo = None;
                     self.m.coordenador.conversa.push(Fala {
@@ -1069,6 +1092,16 @@ impl FonteSupervisor {
                 }
                 _ => self.aviso(codigo, mensagem),
             },
+            CorpoServidor::Conversa { sessao, falas } => self.falas_do_coordenador(&sessao, falas),
+            CorpoServidor::NaFila { motivo, .. } => {
+                if matches!(p, Some(Pendente::Coordenador | Pendente::PedidoAoTime)) {
+                    let motivo = primeira_minuscula(motivo.trim_end_matches('.'));
+                    self.m.coordenador.lendo = Some(trf!(
+                        "Your request waits: {motivo}",
+                        "Seu pedido espera: {motivo}"
+                    ));
+                }
+            }
             CorpoServidor::Recrutado { sessao } => match p {
                 Some(Pendente::Coordenador) => {
                     self.m.coordenador.sessao = Some(sessao);
@@ -1122,6 +1155,7 @@ impl FonteSupervisor {
 
     fn evento(&mut self, c: CorpoServidor) {
         match c {
+            CorpoServidor::Conversa { sessao, falas } => self.falas_do_coordenador(&sessao, falas),
             CorpoServidor::Estado { sessao, estado } => {
                 if let Some(a) = self.m.agente_mut(&sessao) {
                     a.resumo.estado = estado.clone();
@@ -1386,6 +1420,44 @@ impl FonteSupervisor {
         self.mudou = true;
     }
 
+    /// Lines of the coordinator's conversation read from its session file: what the owner sent (without the brief) and
+    /// what it answered. What the app already put in the conversation when sending is not repeated.
+    fn falas_do_coordenador(&mut self, sessao: &str, falas: Vec<FalaConversa>) {
+        let do_coordenador = self.m.coordenador.sessao.as_deref() == Some(sessao)
+            || self.m.agente(sessao).is_some_and(|a| a.resumo.coordenador);
+        if !do_coordenador {
+            return;
+        }
+        for f in falas {
+            if !self
+                .falas_vistas
+                .insert((sessao.to_owned(), f.em_ms, f.texto.clone()))
+            {
+                continue;
+            }
+            let (quem, texto) = match f.quem {
+                QuemFala::Dono => {
+                    let Some(t) = argos_sessao::fala_do_dono(&f.texto) else {
+                        continue;
+                    };
+                    let t = t.trim().to_owned();
+                    if let Some(i) = self.falas_locais.iter().position(|l| *l == t) {
+                        self.falas_locais.remove(i);
+                        continue;
+                    }
+                    (Quem::Voce, t)
+                }
+                QuemFala::Agente => (Quem::Coordenador, f.texto),
+            };
+            self.m.coordenador.conversa.push(Fala {
+                quem,
+                em_ms: f.em_ms,
+                texto,
+            });
+        }
+        self.mudou = true;
+    }
+
     /// O coordenador tem adaptador pronto? Sem ele, a coluna diz por quê.
     fn coordenador_disponivel(&mut self) {
         let id = &self.o.coordenador;
@@ -1435,10 +1507,11 @@ impl FonteSupervisor {
             });
             return;
         }
+        self.falas_locais.push(texto.trim().to_owned());
         match self.m.coordenador.sessao.clone() {
             Some(s) => self.pedir(
                 CorpoPedido::MandarPrompt { sessao: s, texto },
-                Pendente::Avisar,
+                Pendente::PedidoAoTime,
             ),
             None => {
                 self.m.coordenador.lendo = Some(trf!(
@@ -1446,10 +1519,15 @@ impl FonteSupervisor {
                     "Subindo o coordenador ({})",
                     self.o.coordenador
                 ));
+                let projeto = raiz_projeto(&self.o.dir_inicial);
                 let pedido = PedidoRecrutar {
                     adaptador: self.o.coordenador.clone(),
-                    dir: self.o.dir_inicial.to_string_lossy().into_owned(),
-                    prompt_inicial: Some(argos_sessao::prompt_coordenador(Some(&texto))),
+                    // its own folder, never the one the app was opened from (explicit, so an older supervisor works too)
+                    dir: self.o.caminhos.coordenador().to_string_lossy().into_owned(),
+                    prompt_inicial: Some(argos_sessao::prompt_coordenador(
+                        Some(&texto),
+                        Some(&projeto.to_string_lossy()),
+                    )),
                     nome: Some(tr("Coordinator", "Coordenador").into()),
                     ..Default::default()
                 };
@@ -1770,6 +1848,15 @@ fn end_if_process_gone(r: &mut ResumoSessao) {
         r.estado.estado = Estado::Encerrado {
             motivo: motivo.clone(),
         };
+    }
+}
+
+/// The reason with a lowercase first letter, to follow a colon.
+fn primeira_minuscula(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(p) => p.to_lowercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }
 

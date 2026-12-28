@@ -1,11 +1,12 @@
 //! Campo: resposta de uma linha ou pedido de várias, sempre com o ícone do que faz. E o [`CampoDePrompt`], o campo
-//! de prompt do Argos: `Enter` quebra linha, `Ctrl+Enter` envia, `Esc` fecha.
+//! de prompt do Argos: `Enter` quebra linha, `Ctrl+Enter` envia, `Esc` fecha (no pedido ao time, `Enter` envia e
+//! `Shift+Enter` quebra linha: [`CampoDePrompt::com_enter_que_envia`]).
 
 use argos_core::tr;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, SharedString, Styled,
-    Window, div, px,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, RenderOnce, SharedString,
+    Styled, Window, div, px,
 };
 use gpui_component::Sizable;
 use gpui_component::input::{
@@ -164,6 +165,20 @@ impl RenderOnce for Campo {
         if anel {
             moldura = moldura.shadow(t.anel_de_foco());
         }
+        if !desativado {
+            // A click anywhere in the frame (icon and padding too) focuses the entry, not only on its line of text. It
+            // stops here: an ancestor that tracks focus (the window's root) would take the focus back on the way up.
+            let foco = self.entrada.foco(cx);
+            moldura =
+                moldura
+                    .cursor_text()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if !foco.is_focused(window) {
+                            window.focus(&foco, cx);
+                        }
+                        cx.stop_propagation();
+                    });
+        }
         if let Some(i) = self.icone {
             let mut ic = div()
                 .flex_none()
@@ -194,7 +209,8 @@ fn ajuda(msg: SharedString, cor: Hsla) -> impl IntoElement {
 /// O que o campo de prompt pede a quem o usa.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EventoDoPrompt {
-    /// `Ctrl+Enter`: o texto inteiro (o campo esvazia sozinho).
+    /// `Ctrl+Enter` (ou `Enter`, com [`CampoDePrompt::com_enter_que_envia`]): o texto inteiro (o campo esvazia
+    /// sozinho).
     Enviar(String),
     /// `Esc`: fechar sem enviar (o texto fica).
     Fechar,
@@ -214,6 +230,8 @@ pub struct CampoDePrompt {
     lista_aberta: bool,
     desativado: bool,
     nome_acessivel: SharedString,
+    /// `Enter` envia e `Shift+Enter` quebra linha (o pedido ao time); `Ctrl+Enter` envia do mesmo jeito.
+    enter_envia: bool,
 }
 
 impl EventEmitter<EventoDoPrompt> for CampoDePrompt {}
@@ -245,7 +263,14 @@ impl CampoDePrompt {
             lista_aberta: false,
             desativado: false,
             nome_acessivel,
+            enter_envia: false,
         }
+    }
+
+    /// `Enter` sends and `Shift+Enter` breaks the line, as in a chat box; `Ctrl+Enter` still sends.
+    pub fn com_enter_que_envia(mut self) -> Self {
+        self.enter_envia = true;
+        self
     }
 
     /// Desativa (coordenador com erro); o motivo fica com a moldura ([`Campo::desativado`]).
@@ -351,8 +376,12 @@ fn cx_enter(cx: &mut Context<CampoDePrompt>) -> impl Fn(&Enter, &mut Window, &mu
         } else if this.lista_aberta {
             cx.stop_propagation();
             cx.emit(EventoDoPrompt::Completar);
+        } else if this.enter_envia && !a.shift {
+            // Empty, it does nothing: no blank line and nothing sent.
+            cx.stop_propagation();
+            this.enviar(window, cx);
         }
-        // Sem a lista, `Enter` segue para o campo e quebra a linha.
+        // Otherwise `Enter` goes on to the field and breaks the line.
     })
 }
 

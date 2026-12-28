@@ -668,3 +668,94 @@ fn a_click_on_a_button_leaves_the_keyboard_with_the_shortcuts(cx: &mut TestAppCo
     assert_ne!(j.ler(|a| a.estado.area), Area::Canvas, "the rail was hit");
     assert!(root_has_the_keyboard(&mut j));
 }
+
+/// What the app asked the team for, in order.
+fn requests_to_the_team(j: &Janela) -> Vec<String> {
+    j.enviados()
+        .iter()
+        .filter_map(|c| match c {
+            Comando::PedirAoTime { texto } => Some(texto.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn text_of_the_request(j: &mut Janela) -> String {
+    let a = j.argos.clone();
+    j.cx.read(|cx| a.read(cx).campo_do_coordenador.read(cx).texto(cx))
+}
+
+/// The request to the team is a chat box: Enter sends, Shift+Enter breaks the line, Ctrl+Enter also sends, and Enter
+/// with nothing written does nothing.
+#[gpui::test]
+fn the_request_to_the_team_sends_with_enter(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::NinguemEsperando);
+    j.limpar();
+    j.teclas("/");
+    assert_eq!(
+        j.ler(|a| a.estado.teclado.clone()),
+        Teclado::CampoDoCoordenador
+    );
+    j.cx.simulate_input("line one");
+    j.teclas("shift-enter");
+    j.cx.simulate_input("line two");
+    andar(j.cx, 66);
+    assert!(
+        requests_to_the_team(&j).is_empty(),
+        "Shift+Enter breaks the line"
+    );
+    j.teclas("enter");
+    assert_eq!(requests_to_the_team(&j), ["line one\nline two"]);
+    assert_eq!(text_of_the_request(&mut j), "", "the box empties");
+    j.teclas("enter");
+    assert_eq!(
+        requests_to_the_team(&j).len(),
+        1,
+        "Enter with nothing does nothing"
+    );
+    assert_eq!(text_of_the_request(&mut j), "", "and adds no blank line");
+    j.cx.simulate_input("again");
+    j.teclas("ctrl-enter");
+    assert_eq!(requests_to_the_team(&j), ["line one\nline two", "again"]);
+}
+
+/// A click anywhere in the box (its icon, the space under the line) gives it the keyboard, not only on the line of
+/// text.
+#[gpui::test]
+fn a_click_anywhere_in_the_request_box_focuses_it(cx: &mut TestAppContext) {
+    let mut j = abrir(cx, Cenario::NinguemEsperando);
+    let fora = j.ponto_vazio();
+    // The line of text, the icon, and the empty space at the bottom of the box (56 px high with one line of text).
+    for (x, y, onde) in [
+        (250.0, 62.0, "text"),
+        (88.0, 60.0, "icon"),
+        (250.0, 92.0, "bottom"),
+    ] {
+        j.cx.simulate_click(fora, Modifiers::default());
+        andar(j.cx, 66);
+        assert!(
+            root_has_the_keyboard(&mut j),
+            "{onde}: the canvas has the keyboard first"
+        );
+        j.cx.simulate_click(point(px(x), px(y)), Modifiers::default());
+        andar(j.cx, 66);
+        assert_eq!(
+            j.ler(|a| a.estado.teclado.clone()),
+            Teclado::CampoDoCoordenador,
+            "{onde}"
+        );
+        j.cx.simulate_input("x");
+        andar(j.cx, 66);
+        assert_eq!(
+            text_of_the_request(&mut j),
+            "x",
+            "{onde}: what is typed goes in"
+        );
+        j.cx.update(|window, cx| {
+            j.argos.update(cx, |a, cx| {
+                a.campo_do_coordenador
+                    .update(cx, |c, cx| c.definir_texto("", window, cx))
+            })
+        });
+    }
+}
