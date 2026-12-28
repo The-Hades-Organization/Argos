@@ -18,7 +18,7 @@ use std::io::{self, BufRead, Write};
 use base64::Engine;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::estado::{Escolha, EstadoAgente, Pendencia, TipoPendencia};
+use crate::estado::{Escolha, EstadoAgente, Pendencia, QuemFala, TipoPendencia};
 use crate::proposta::{AlvoEnquadrar, PedidoRecrutar, Proposta};
 
 pub use crate::caminhos::Caminhos;
@@ -181,6 +181,12 @@ pub enum CorpoPedido {
     },
     /// Summons in course (members recruited, waiting for a deliverable, delivered).
     ListarConvocacoes,
+    /// The agent's conversation read from its session file (what reached it as a prompt and what it answered). Answer:
+    /// [`CorpoServidor::Conversa`] with everything the supervisor keeps; new lines come later as the same event to who
+    /// subscribes to the state of the session.
+    Conversa {
+        sessao: String,
+    },
     /// Is it alive? Answers `ok`.
     Ping,
     Tchau,
@@ -423,6 +429,15 @@ pub enum CorpoServidor {
         sessoes: Vec<ResumoSessao>,
     },
     Ok,
+    /// Answer to `MandarPrompt` when the agent cannot take it yet (starting, in a dialog, waiting for you): the prompt
+    /// waits in the session's queue and goes when the agent is ready, in order.
+    NaFila {
+        sessao: String,
+        /// Position in the queue (1 is the next).
+        posicao: usize,
+        /// Why it waited ("Waiting for you: Trust this folder?").
+        motivo: String,
+    },
     Recrutado {
         sessao: String,
     },
@@ -524,8 +539,21 @@ pub enum CorpoServidor {
     ConvocacaoTerminou {
         convocacao: String,
     },
+    /// Lines of an agent's conversation: answer to `Conversa` (all) or event (only the new ones).
+    Conversa {
+        sessao: String,
+        falas: Vec<FalaConversa>,
+    },
     #[serde(other)]
     Desconhecido,
+}
+
+/// A line of an agent's conversation, with the instant the supervisor read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FalaConversa {
+    pub quem: QuemFala,
+    pub texto: String,
+    pub em_ms: i64,
 }
 
 /// Error of the codec.

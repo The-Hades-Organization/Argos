@@ -1,4 +1,5 @@
-# Built-in adapter: Claude Code (Anthropic). Checked against `claude --help` 2.1.353.
+# Built-in adapter: Claude Code (Anthropic). Checked against `claude --help` 2.1.353; the screen patterns, against the
+# real screen of 2.1.356 (start dialogs, tool permission).
 # To change it, copy it to <Argos config>/adapters/claude-code.toml: yours is used instead of this one.
 contrato = 1
 
@@ -122,18 +123,55 @@ permissao = ["permission"]
 arquivo = "{casa}/.claude/projects/{dir_slug}/{sessao}.jsonl"
 leitor = "claude-jsonl"
 
-# Source 3 (inferred): screen patterns, conservative.
+# Source 3 (inferred): screen patterns, conservative. The first one that matches wins: start dialogs come first.
+# Start dialogs are cursor menus (`menu = true`): Argos walks with the arrows from the marked option to the chosen one
+# and confirms. A blind Enter would confirm the marked one, which in the trust dialog is "No, exit".
+
+# Trust in the folder (new folder; in the home folder, "Yes" lasts for the session only):
+#   Trust this folder? / <folder> / ❯ No, exit / Yes, I trust this folder / enter to confirm · esc to cancel
+# Before 2.1.35x: "Do you trust the files in this folder?" with "1. Yes, proceed" and "2. No, exit".
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "pergunta"
-regex = "(?i)Do you trust the files in this folder\\?"
-opcoes = '''^\s*(?P<marca>❯)?\s*(?P<n>\d)\.\s+(?P<rotulo>.+?)\s*$'''
+regex = "(?i)Trust this folder\\?|Do you trust the files in this folder\\?"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?:\d\.\s+)?(?P<rotulo>(?:Yes|No)\b.*?)\s*$'''
+menu = true
+recomendada = "^Yes"
 
+# Warning of the mode without permissions (--dangerously-skip-permissions): ❯ No, exit / Yes, I accept. Recommended: the
+# marked one.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "running in Bypass Permissions mode"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?:\d\.\s+)?(?P<rotulo>(?:Yes|No)\b.*?)\s*$'''
+menu = true
+
+# First time on the machine (new config): theme, then login.
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "Choose the text style that looks best with your terminal"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?:✔\s*)?(?P<rotulo>(?:Auto|Dark mode|Light mode)\b.*?)\s*$'''
+menu = true
+linhas = 40
+
+[[ler_estado.tela]]
+estado = "esperando"
+pendencia = "pergunta"
+regex = "Select login method:"
+opcoes = '''^\s*(?P<marca>❯)?\s*(?P<n>\d)\.\s+(?P<rotulo>.+?)\s*$'''
+menu = true
+
+# Plan (plan mode): not checked against the real screen yet.
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "plano"
 regex = "(?i)Would you like to proceed\\?"
 
+# Tool permission: "Do you want to proceed?" (Bash), "Do you want to make this edit to …?", "Do you want to create …?".
+# Options: ❯ 1. Yes / 2. Yes, and always allow … / 3. Yes, and switch to auto mode / 4. No · esc to cancel. "1" allows
+# at once (checked); "2" is "always"; Esc denies.
 [[ler_estado.tela]]
 estado = "esperando"
 pendencia = "permissao"
@@ -147,6 +185,11 @@ negar = "<esc>"
 [responder.pergunta]
 opcao = "{n}"
 texto = true
+
+[responder.pergunta.menu]
+acima = "<cima>"
+abaixo = "<baixo>"
+confirmar = "<enter>"
 
 [responder.plano]
 aprovar = "2"

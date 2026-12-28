@@ -99,6 +99,11 @@ impl Caminhos {
         self.estado.join("preferencias.json")
     }
 
+    /// `<state>/coordenador`: the coordinator's own working folder.
+    pub fn coordenador(&self) -> PathBuf {
+        self.estado.join("coordenador")
+    }
+
     /// Cria as duas pastas, se faltarem.
     pub fn garantir(&self) -> io::Result<()> {
         std::fs::create_dir_all(&self.config)?;

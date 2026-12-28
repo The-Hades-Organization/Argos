@@ -256,16 +256,43 @@ pub fn responder(
             if !p.opcoes.is_empty() && !p.opcoes.iter().any(|o| o.escolha == Escolha::Opcao(*n)) {
                 return Err(ErroResponder::OpcaoInexistente(*n));
             }
-            let mut v = valores.clone();
-            v.insert("n", n.to_string());
-            teclas(
-                r.pergunta.as_ref().and_then(|x| x.opcao.as_ref()),
-                tr("how to choose an option", "como escolher uma opção"),
-                &v,
-            )?
+            match p.cursor {
+                Some(cursor) => {
+                    let cursor = u32::from(cursor);
+                    let m = r
+                        .pergunta
+                        .as_ref()
+                        .and_then(|x| x.menu.as_ref())
+                        .ok_or_else(|| {
+                            ErroResponder::NaoDeclarado(
+                                tr(
+                                    "how to move in a cursor menu",
+                                    "como andar num menu de cursor",
+                                )
+                                .into(),
+                            )
+                        })?;
+                    let passo = if *n >= cursor { &m.abaixo } else { &m.acima };
+                    let mut b = Vec::new();
+                    for _ in 0..n.abs_diff(cursor) {
+                        b.extend(passo.bytes(valores));
+                    }
+                    b.extend(m.confirmar.bytes(valores));
+                    vec![Envio::Bytes(b)]
+                }
+                None => {
+                    let mut v = valores.clone();
+                    v.insert("n", n.to_string());
+                    teclas(
+                        r.pergunta.as_ref().and_then(|x| x.opcao.as_ref()),
+                        tr("how to choose an option", "como escolher uma opção"),
+                        &v,
+                    )?
+                }
+            }
         }
         Escolha::Texto(t) => {
-            if r.pergunta.as_ref().is_some_and(|x| !x.texto) {
+            if !p.aceita_texto || r.pergunta.as_ref().is_some_and(|x| !x.texto) {
                 return Err(ErroResponder::NaoDeclarado(
                     tr("an answer in text", "resposta em texto").into(),
                 ));

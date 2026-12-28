@@ -10,6 +10,7 @@ use serde::Deserialize;
 use toml::de::{DeTable, DeValue};
 
 use super::contrato::{Adaptador, CONTRATO_ATUAL, ConfirmarTroca, RefEnv, parece_segredo};
+use crate::estado::TipoPendencia;
 
 /// Por que um arquivo de adaptador não carregou.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -353,18 +354,59 @@ fn validar(a: &Adaptador, texto: &str) -> Result<(), ErroCarga> {
                 lugar("estado"),
             ));
         }
-        if let Some(o) = &p.opcoes {
-            let nomes: Vec<_> = o.0.capture_names().flatten().collect();
-            if !nomes.contains(&"n") || !nomes.contains(&"rotulo") {
+        let nomes: Vec<&str> = p
+            .opcoes
+            .as_ref()
+            .map(|o| o.0.capture_names().flatten().collect())
+            .unwrap_or_default();
+        if p.opcoes.is_some() && !nomes.contains(&"rotulo") {
+            return Err(erro(
+                tr(
+                    "`opcoes` needs the group `(?P<rotulo>…)` (and, optional, `n` and `marca`)",
+                    "`opcoes` precisa do grupo `(?P<rotulo>…)` (e, opcionais, `n` e `marca`)",
+                )
+                .into(),
+                lugar("opcoes"),
+            ));
+        }
+        if p.menu {
+            if p.pendencia != Some(TipoPendencia::Pergunta) || !nomes.contains(&"marca") {
                 return Err(erro(
                     tr(
-                        "`opcoes` needs the groups `(?P<n>…)` and `(?P<rotulo>…)`",
-                        "`opcoes` precisa dos grupos `(?P<n>…)` e `(?P<rotulo>…)`",
+                        "`menu = true` is for `pendencia = \"pergunta\"` with `opcoes` that has the group \
+                         `(?P<marca>…)` (the option under the cursor)",
+                        "`menu = true` vale para `pendencia = \"pergunta\"` com `opcoes` que tenha o grupo \
+                         `(?P<marca>…)` (a opção sob o cursor)",
                     )
                     .into(),
-                    lugar("opcoes"),
+                    lugar("menu"),
                 ));
             }
+            let declarado = a
+                .responder
+                .as_ref()
+                .and_then(|r| r.pergunta.as_ref())
+                .is_some_and(|q| q.menu.is_some());
+            if !declarado {
+                return Err(erro(
+                    tr(
+                        "`menu = true` needs `[responder.pergunta.menu]` (the cursor keys)",
+                        "`menu = true` precisa de `[responder.pergunta.menu]` (as teclas do cursor)",
+                    )
+                    .into(),
+                    lugar("menu"),
+                ));
+            }
+        }
+        if p.recomendada.is_some() && p.opcoes.is_none() {
+            return Err(erro(
+                tr(
+                    "`recomendada` picks among the `opcoes`; declare `opcoes` too",
+                    "`recomendada` escolhe entre as `opcoes`; declare `opcoes` também",
+                )
+                .into(),
+                lugar("recomendada"),
+            ));
         }
         if p.linhas == 0 {
             return Err(erro(
