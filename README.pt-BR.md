@@ -13,6 +13,8 @@ ferramentas do Hades e também funciona sem elas.
 
 Conheça em [argos-hades.vercel.app](https://argos-hades.vercel.app/pt-br/).
 
+Se esta ferramenta foi útil para você, considere deixar uma ⭐: ajuda outras pessoas a encontrá-la.
+
 ## Instalar
 
 ### Pela release

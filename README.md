@@ -13,6 +13,8 @@ and also works without them.
 
 See it at [argos-hades.vercel.app](https://argos-hades.vercel.app).
 
+If this tool is useful to you, consider leaving a ⭐: it helps other people find it.
+
 ## Install
 
 ### From the release
